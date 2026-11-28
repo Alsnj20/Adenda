@@ -13,7 +13,12 @@ project:
   # To customize a client, import it into your own code under app/ instead of
   # editing the generated file. Everything here is gitignored except .gitkeep.
   clients-dir: app-lib/clients
-  package-manager: pnpm@10.33.2
+  # NOTE: pnpm must stay for the main workspace, but codegen staging lives at
+  # target/app-lib/clients/* inside the workspace, where `pnpm install` does
+  # not create a local node_modules; `tsc` then resolves to the workspace TS 6
+  # and fails with TS5011. npm installs locally, so generated clients (which
+  # pin typescript ^5) build correctly.
+  package-manager: npm
 
 # Stellar Networks used by your app. Pick one with `--network <name>` or
 # STELLAR_NETWORK; the default is `local`. Built-in names (local, testnet,
