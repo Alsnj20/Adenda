@@ -1,5 +1,10 @@
 [workspace]
+# NOTE: `contracts/adenda` is excluded on purpose: it targets SDK 30 and this
+# plugin embeds the stellar 28.1.0 toolchain, which builds every workspace
+# member and which the SDK 30 build script refuses. adenda is its own crate
+# with its own lockfile; build it with `pnpm build:adenda` (CLI 30).
 members = ["contracts/*"]
+exclude = ["contracts/adenda"]
 resolver = "2"
 
 [workspace.package]

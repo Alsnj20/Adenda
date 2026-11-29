@@ -99,3 +99,9 @@ contracts:
           name: ExampleNFT
           symbol: ENFT
           owner: ${account.me}
+
+  # NOTE: contracts/adenda exists but is excluded from the Cargo workspace on
+  # purpose: it targets SDK 30 and this plugin embeds the stellar 28.1.0
+  # toolchain, which builds every workspace member and which the SDK 30 build
+  # script refuses. Build/deploy/adenda-client via `pnpm build:adenda`
+  # (stellar CLI 30). See contracts/adenda/README.md.

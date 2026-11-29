@@ -6,6 +6,7 @@
     "dev": "pnpm start",
     "prestart": "node scripts/dev-guard.mjs",
     "start": "pnpm --filter ./app start",
+    "build:adenda": "bash scripts/adenda-build.sh",
     "lint": "pnpm -r --if-present lint",
     "format": "prettier . --write",
     "format:check": "prettier . --check"
