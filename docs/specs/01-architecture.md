@@ -1,10 +1,59 @@
 # 01 · Arquitectura — Adenda v1 (Bell / CAP-84)
 
-**Estado:** propuesta para revisión · **Fecha:** 2026-11-29
-**Decisión:** v1 = **Opción 1 Bell** (C_adenda bóveda única + direcciones `W…` por adenda).
-Migración a híbrida (Opción 3) por el puerto `modules::vault_adapter` sin tocar `core/*`.
+**Estado:** propuesta para revisión · **Fecha:** 2026-11-29 · **Decisión custodia:** ABIERTA (ver §0).
+**Diseño de referencia:** este doc detalla la Opción 1 Bell (C_adenda bóveda única + `W…` por adenda).
+Migración a híbrida por `modules::vault_adapter` sin tocar `core/*`, sea cual sea la decisión.
 **Fuente protocolo:** Stellar Docs, guía *Send to and receive payments from Contract Accounts*
 (ver §9); JS SDK ≥ v17.3.0 para parsear `W…`.
+
+## 0. Decisión abierta: Bell vs Trustless Work vs Híbrido
+
+Rescatado de `docs/adenda.md` §3 (corregido: el SAC acredita al `C` subyacente y el ID viaja en
+el evento `to_muxed_id`; el contrato no "descompone la W" solo — ver §4). El contrato maestro
+C_adenda aloja N proyectos y gestiona grafo, firmas, impacto y versiones en las tres opciones:
+
+```
+                 ┌──────────────────────────────────────────────┐
+                  │          CONTRATO MAESTRO: C_ADENDA          │
+                  │ (Gestiona Grafo, Firmas, Impacto y Versiones)│
+                  └──────────────────────┬───────────────────────┘
+                                         │
+        ┌────────────────────────────────┼──────────────────────────────┐
+        ▼                                ▼                              ▼
+┌────────────────────────┐   ┌────────────────────────┐   ┌────────────────────────┐
+│    OPCIÓN 1: BELL      │   │OPCIÓN 2: TRUSTLESS WORK│   │   OPCIÓN 3: HÍBRIDO    │
+│ (Custodia Centralizada)│   │(Custodia Fragmentada)  │   │  (Gateway + Custodia)  │
+├────────────────────────┤   ├────────────────────────┤   ├────────────────────────┤
+│ • C_adenda es la       │   │ • C_adenda delega      │   │ • Recepción vía Bell   │
+│   única bóveda.        │   │   custodia a N         │   │   (W_adenda_ID).       │
+│ • Direcciones W…       │   │   contratos C_escrow.  │   │ • Conciliación por ID  │
+│   (CAP-84) por adenda. │   │ • 1 escrow por cada    │   │   y grafo en C_adenda. │
+│ • Contabilidad interna │   │   adenda/hito.         │   │ • Custodia real en     │
+│   por adenda/nodo.     │   │ • Sin direcciones W…   │   │   C_escrow de TW.      │
+└────────────────────────┘   └────────────────────────┘   └────────────────────────┘
+```
+
+**Opción 1 — Bell (bóveda centralizada).** El cliente transfiere USDC a `W_adenda_ID` (o invoca
+pull con `aid` explícito); el SAC acredita a C_adenda; el ID se concilia por evento y el grafo
+avanza si hay firmas + fondeo; pagos y reembolsos salen de C_adenda a wallets `G…`.
+Pros: 0 contratos extra, menor gas, conciliación nativa sin dependencias.
+Contras: C_adenda asume todo el riesgo de custodia y contabilidad interna (no auditado).
+
+**Opción 2 — Trustless Work (custodia fragmentada).** Al aprobarse cada adenda, C_adenda pide a
+la factoría TW un `C_escrow_ID` y guarda el mapa `adenda → escrow`; el cliente fondea el escrow
+directo; C_adenda lee su estado y avanza el grafo; la liberación se delega por llamadas cruzadas.
+Pros: custodia auditada y estandarizada; dispute resolver nativo (cubre función 13 en producción).
+Contras: gas de N despliegues; sin direcciones `W…`; dependencia de factoría TW en la red objetivo.
+
+**Opción 3 — Híbrida (gateway Bell + custodia TW).** Recepción vía `W…`, C_adenda concilia por ID
+y en la misma transacción fondea el `C_escrow` de TW; la custodia física vive segregada en TW y
+los pagos salen por `release_milestone` tras validar el grafo.
+Pros: conciliación por ID on-chain + custodia segregada auditada; compatible con wallets simples.
+Contras: mayor complejidad y autorizaciones encadenadas Cliente → C_adenda → C_escrow.
+
+Criterios para decidir (sin cerrar): robustez de la demo (1 < 2 < 3 en piezas móviles) vs
+custodia lista para producción (1 < 3 < 2 en auditoría). El puerto `vault_adapter` (§3.2) permite
+empezar en 1 y migrar a 3 sin tocar `core/*`, storage ni eventos.
 
 ## 1. Actores y `require_auth`
 

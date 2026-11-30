@@ -99,6 +99,8 @@ sequenceDiagram
 
 - `release_batch` exige por nodo `Approved + funded ≥ amount`; un solo nodo inelegible revierte
   **todo el lote** (`NotApprovable`). El frontend debe filtrar con `get_dashboard` antes de llamar.
+- Nota función 12 (split payments): es este mismo flujo — un `release_batch` parte el monto en N
+  transfers directos a cada payee en una sola tx, sin pasar por el coordinador.
 - `cancel_project` es terminal e irreversible: `Released` se conservan, `Approved` se pagan,
   `Draft/Funded` se cancelan y su `funded_amount` vuelve al funder en un transfer agregado.
   Retorna el total reembolsado. ⚠ Las `Amendment` pendientes quedan huérfanas (`executed=false`

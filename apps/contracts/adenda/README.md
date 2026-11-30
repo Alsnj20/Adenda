@@ -20,6 +20,8 @@ scaffold (`stellar-tokens 0.8` pinea SDK ^28).
 - ✅ Firmas solo de afectados + funder, ejecución atómica (todo o nada)
 - ✅ `preview_impact` y `get_dashboard` (tablero Funded/Unfunded, cobertura en bps)
 - ✅ Settlement solo-estado (`release_batch`, `cancel_project` calcula reembolsable)
+- ✅ Fondeo génesis `fund_node` (contable, con cap); `approve_node` exige `Funded`
+- ✅ Validaciones: `deadline` futuro, `payee` inmutable, cap anti-overfunding en `fund_amendment`
 - ✅ SDK 30 listo para Bell (CAP-84) cuando se defina el vault
 - ❌ Sin movimientos de tokens: `fund_*` es contabilidad interna
 - ❌ Sin Trustless Work: vive tras el puerto `modules::vault_adapter`
@@ -30,7 +32,7 @@ scaffold (`stellar-tokens 0.8` pinea SDK ^28).
 src/
 ├── lib.rs            # #![no_std] + árbol de módulos
 ├── contract.rs       # fachada #[contractimpl] (solo delega)
-├── error.rs          # AdendaError (13 variantes)
+├── error.rs          # AdendaError (15 variantes)
 ├── core/             # matemática pura: sin storage, auth ni eventos
 │   ├── types.rs      # Project, Node, Amendment, ...
 │   ├── dag.rs        # has_path + assert_valid_dependencies
@@ -58,6 +60,7 @@ src/
 | `create_amendment(pid, changes) -> u64` | admin | valida, calcula firmantes + fondeo, emite evento |
 | `sign_amendment(pid, aid, signer) -> bool` | signer | firma; `true` si con ella se ejecuta |
 | `fund_amendment(pid, aid, from, amount) -> bool` | funder | suma contable; `true` si con ello se ejecuta |
+| `fund_node(pid, nid, from, amount) -> NodeStatus` | funder | acredita nodo génesis (cap en `amount`); Draft→Funded al cubrir |
 | `release_batch(pid, node_ids)` | admin | Approved+fondeado → Released (sin transfers) |
 | `cancel_project(pid) -> i128` | admin | liquida Approved, cancela resto, retorna reembolsable |
 | `preview_impact(pid, changes) -> AmendmentImpact` | — | simulación pura, no escribe |
@@ -70,11 +73,14 @@ src/
 - Tocar un Approved lo devuelve a Funded/Draft (re-aprobación obligatoria).
 - Released/Cancelled son inmutables; nodos jamás se borran.
 - `coverage_bps`: 0–10000; presupuesto 0 → 10000.
+- `Approved ⇒ Funded`: solo nodos totalmente fondeados se aprueban (y liberan).
+- Caps: `fund_node ≤ amount`, `fund_amendment ≤ required_funding`; exceso revierte (`Overfunding = 402`).
+- `deadline` debe ser futuro (`InvalidDeadline = 307`); `payee` inmutable tras crear.
 
 ## Cómo correr (desde `apps/`)
 
 ```sh
-# tests unitarios (10) — crate excluido del workspace, no `cargo test -p`
+# tests unitarios (17) — crate excluido del workspace, no `cargo test -p`
 cargo test --manifest-path contracts/adenda/Cargo.toml
 
 # un archivo / un test
