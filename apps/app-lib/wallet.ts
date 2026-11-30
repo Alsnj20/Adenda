@@ -180,9 +180,9 @@ export const fetchBalances = async (
 		// `getLedgerEntries` rather than `getAccountEntry`, which reports every
 		// failure (including RPC outages) as "Account not found"
 		const { entries } = await server.getLedgerEntries(key)
-		const account = entries[0]?.val.account()
-		if (!account) return {}
-		return { xlm: { balance: formatStroops(account.balance().toBigInt()) } }
+		const val = entries[0]?.val.value
+		if (!val || !("balance" in val)) return {}
+		return { xlm: { balance: formatStroops(BigInt(val.balance.toString())) } }
 	} catch (err) {
 		console.error(err)
 		return {}

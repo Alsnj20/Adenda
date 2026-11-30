@@ -2,73 +2,126 @@
 	min-height: 100vh;
 	display: flex;
 	flex-direction: column;
+	background: #f8fafc;
 }
 
 .header {
 	display: flex;
 	align-items: center;
-	gap: 2rem;
-	padding: 1rem 3rem;
-	border-bottom: 1px solid var(--color-border);
+	gap: 1.75rem;
+	padding: 0.9rem 2.5rem;
+	border-bottom: 1px solid #e2e8f0;
+	background: #ffffff;
+	position: sticky;
+	top: 0;
+	z-index: 100;
+	flex-wrap: wrap;
 }
 
-.logo {
-	font-weight: 600;
-	font-size: 1.1rem;
-	color: var(--color-text);
+.brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
 	text-decoration: none;
 	white-space: nowrap;
 }
 
+.logo {
+	font-weight: 800;
+	font-size: 1.2rem;
+	letter-spacing: -0.03em;
+	color: #0f172a;
+}
+
+.protocolBadge {
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	padding: 0.16rem 0.5rem;
+	border-radius: 999px;
+	background: #eef2ff;
+	color: #4f46e5;
+	border: 1px solid #c7d2fe;
+}
+
 .headerNav {
 	display: flex;
-	gap: 0.5rem;
+	align-items: center;
+	gap: 0.4rem;
 	flex: 1;
+	flex-wrap: wrap;
 }
 
 .headerNav a {
-	color: var(--color-text-muted);
+	color: #475569;
 	text-decoration: none;
-	padding: 0.25rem 0.5rem;
-	border-radius: var(--radius);
-	font-size: 0.9rem;
+	padding: 0.35rem 0.65rem;
+	border-radius: 6px;
+	font-size: 0.88rem;
+	font-weight: 500;
+	transition: background 0.12s ease, color 0.12s ease;
 }
 
 .headerNav a:hover {
-	color: var(--color-text);
-	background: var(--color-surface);
+	color: #0f172a;
+	background: #f1f5f9;
 }
 
 .headerNav a.active {
-	color: var(--color-text);
-	font-weight: 500;
+	color: #4f46e5;
+	background: #eef2ff;
+	font-weight: 600;
 }
 
 .main {
 	flex: 1;
-	padding: 2rem 3rem;
-	max-width: 1200px;
+	padding: 1.75rem 2.5rem 2.5rem;
+	max-width: 1240px;
 	margin: 0 auto;
 	width: 100%;
 }
 
 .footer {
-	border-top: 1px solid var(--color-border);
-	padding: 1rem 3rem;
+	border-top: 1px solid #e2e8f0;
+	background: #ffffff;
+	padding: 1rem 2.5rem;
+}
+
+.footerInner {
+	max-width: 1240px;
+	margin: 0 auto;
+	width: 100%;
 }
 
 .footerNav {
 	display: flex;
+	align-items: center;
+	justify-content: space-between;
 	gap: 1.5rem;
-	justify-content: flex-end;
+	flex-wrap: wrap;
+	font-size: 0.82rem;
+	color: #64748b;
+}
+
+.footerLinks {
+	display: flex;
+	gap: 1.25rem;
 }
 
 .footerNav a {
-	color: var(--color-text-muted);
+	color: #64748b;
 	text-decoration: none;
-	font-size: 0.875rem;
 }
 
 .footerNav a:hover {
-	color: var(--color-text);
+	color: #0f172a;
+}
+
+@media (max-width: 768px) {
+	.header,
+	.main,
+	.footer {
+		padding-left: 1rem;
+		padding-right: 1rem;
+	}
 }

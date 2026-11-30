@@ -3,3 +3,8 @@ packages:
   - "app-lib"
   - "app-lib/clients/*"
   - "e2e"
+allowBuilds:
+  '@reown/appkit': set this to true or false
+  bufferutil: set this to true or false
+  secp256k1: set this to true or false
+  utf-8-validate: set this to true or false

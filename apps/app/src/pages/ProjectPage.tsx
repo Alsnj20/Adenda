@@ -1,0 +1,926 @@
+import { TransactionBuilder, rpc } from "@stellar-scaffold/app-lib/sdk"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import React, { useMemo, useRef, useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
+import { AmendmentWizard } from "../components/AmendmentWizard"
+import { DagGraph } from "../components/DagGraph"
+import { KpiBar } from "../components/KpiBar"
+import { NodeTable } from "../components/NodeTable"
+import { RoleBadge } from "../components/RoleBadge"
+import styles from "../components/adenda.module.css"
+import { bellWatcherQueryKey, useBellWatcher } from "../hooks/useBellWatcher"
+import { dashboardQueryKey, useDashboard } from "../hooks/useDashboard"
+import { useNotification } from "../hooks/useNotification"
+import { useRole } from "../hooks/useRole"
+import { useWallet } from "../hooks/useWallet"
+import { buildBellPushTransferXdr } from "../lib/adenda-bell"
+import {
+	type NodeView,
+	type TxSigner,
+	approveNode,
+	cancelProject,
+	claimNodeDeposit,
+	fetchUsdcBalance,
+	getAdendaConfig,
+	releaseBatch,
+} from "../lib/adenda-client"
+import { parseAdendaError } from "../lib/adenda-errors"
+import {
+	USDC_SCALE,
+	formatDeadline,
+	formatUsdc,
+	parseUsdc,
+	shortAddr,
+} from "../lib/adenda-format"
+import {
+	exportProjectBundle,
+	getAmendmentMeta,
+	getNodeMeta,
+	getProjectMeta,
+	importProjectBundle,
+	setNodeMeta,
+} from "../lib/adenda-meta"
+
+function stroopsToInputString(stroops: bigint): string {
+	const whole = stroops / USDC_SCALE
+	const rem = stroops % USDC_SCALE
+	if (rem === 0n) return whole.toString()
+	const frac = rem.toString().padStart(7, "0").replace(/0+$/, "")
+	return `${whole.toString()}.${frac}`
+}
+
+const ProjectPage: React.FC = () => {
+	const { pid: pidParam } = useParams<{ pid: string }>()
+	const navigate = useNavigate()
+	const queryClient = useQueryClient()
+	const { address, signTransaction } = useWallet()
+	const { addNotification } = useNotification()
+	const fileInputRef = useRef<HTMLInputElement>(null)
+	const cfg = getAdendaConfig()
+
+	const pid = useMemo(() => {
+		if (!pidParam || !/^\d+$/.test(pidParam)) return undefined
+		const val = BigInt(pidParam)
+		return val > 0n ? val : undefined
+	}, [pidParam])
+
+	const { dashboard, project, amendments, isLoading, error, refetch } =
+		useDashboard(pid)
+	const role = useRole(project, dashboard?.nodes)
+	const hasDraftNodes = Boolean(
+		dashboard?.nodes.some((n) => n.status === "Draft"),
+	)
+	const bellWatcher = useBellWatcher(pid, 0n, { enabled: pid != null })
+
+	// Fallback vault balance if contract dashboard doesn't include vault_balance
+	const vaultBalanceQuery = useQuery<bigint>({
+		queryKey: ["adenda", "vault-balance", cfg.adendaContractId],
+		enabled:
+			pid != null &&
+			dashboard?.vault_balance == null &&
+			Boolean(cfg.adendaContractId) &&
+			Boolean(cfg.usdcContractId),
+		refetchInterval: 8_000,
+		queryFn: () => fetchUsdcBalance(cfg.adendaContractId),
+	})
+
+	const vaultBalance =
+		dashboard?.vault_balance ?? vaultBalanceQuery.data ?? 0n
+
+	const unallocatedVault = useMemo(() => {
+		if (!dashboard) return 0n
+		const allocatedNodes = dashboard.nodes
+			.filter((n) => n.status !== "Released" && n.status !== "Cancelled")
+			.reduce((sum, n) => sum + n.funded_amount, 0n)
+		const allocatedAmendments = amendments
+			.filter((a) => !a.executed)
+			.reduce((sum, a) => sum + a.funded_so_far, 0n)
+		const totalAllocated = allocatedNodes + allocatedAmendments
+		return vaultBalance > totalAllocated ? vaultBalance - totalAllocated : 0n
+	}, [dashboard, amendments, vaultBalance])
+
+	// Local UI state
+	const [, setMetaVersion] = useState(0)
+	const [wizardOpen, setWizardOpen] = useState(false)
+	const [cancelModalOpen, setCancelModalOpen] = useState(false)
+	const [selectedNodeId, setSelectedNodeId] = useState<bigint | null>(null)
+	const [busyAction, setBusyAction] = useState<string | null>(null)
+	const [pushAmountInput, setPushAmountInput] = useState("")
+
+	// Node Drawer form state
+	const [drawerTitle, setDrawerTitle] = useState("")
+	const [drawerDesc, setDrawerDesc] = useState("")
+	const [drawerEvidences, setDrawerEvidences] = useState("")
+
+	const projectMeta = pid != null ? getProjectMeta(pid) : null
+
+	const totalDraftDeficit = useMemo(() => {
+		if (!dashboard) return 0n
+		return dashboard.nodes
+			.filter((n) => n.status === "Draft" && n.amount > n.funded_amount)
+			.reduce((sum, n) => sum + (n.amount - n.funded_amount), 0n)
+	}, [dashboard])
+
+	const selectedNode = useMemo(
+		() =>
+			selectedNodeId != null
+				? dashboard?.nodes.find((n) => n.id === selectedNodeId) ?? null
+				: null,
+		[dashboard, selectedNodeId],
+	)
+
+	const cancelPreview = useMemo(() => {
+		if (!dashboard) {
+			return { toPay: 0n, approvedCount: 0, toRefund: 0n, cancelCount: 0 }
+		}
+		let toPay = 0n
+		let approvedCount = 0
+		let toRefund = 0n
+		let cancelCount = 0
+		for (const n of dashboard.nodes) {
+			if (n.status === "Approved") {
+				toPay += n.amount
+				approvedCount++
+			} else if (n.status === "Draft" || n.status === "Funded") {
+				toRefund += n.funded_amount
+				cancelCount++
+			}
+		}
+		return { toPay, approvedCount, toRefund, cancelCount }
+	}, [dashboard])
+
+	const makeSigner = (): TxSigner => {
+		if (!address) {
+			throw new Error("Conecta tu wallet Freighter para firmar la transacción.")
+		}
+		return {
+			publicKey: address,
+			signTransaction: (xdrStr, opts) => signTransaction(xdrStr, opts),
+		}
+	}
+
+	const invalidateAll = async () => {
+		if (pid == null) return
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: dashboardQueryKey(pid) }),
+			queryClient.invalidateQueries({ queryKey: bellWatcherQueryKey(pid, 0n) }),
+			queryClient.invalidateQueries({
+				queryKey: ["adenda", "vault-balance", cfg.adendaContractId],
+			}),
+		])
+	}
+
+	const openNodeDrawer = (nodeId: bigint) => {
+		setSelectedNodeId(nodeId)
+		if (pid != null) {
+			const meta = getNodeMeta(pid, nodeId)
+			setDrawerTitle(meta?.title ?? "")
+			setDrawerDesc(meta?.description ?? "")
+			setDrawerEvidences((meta?.evidenceURIs ?? []).join("\n"))
+		}
+	}
+
+	const handleSaveNodeMeta = (e: React.FormEvent) => {
+		e.preventDefault()
+		if (pid == null || selectedNodeId == null) return
+		const evidenceURIs = drawerEvidences
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean)
+
+		setNodeMeta({
+			pid: Number(pid),
+			nid: Number(selectedNodeId),
+			title:
+				drawerTitle.trim() || `Entregable #${selectedNodeId.toString()}`,
+			description: drawerDesc.trim() || undefined,
+			evidenceURIs,
+		})
+		setMetaVersion((v) => v + 1)
+		addNotification("Metadatos del entregable guardados localmente.", "success")
+		setSelectedNodeId(null)
+	}
+
+	const handleExportJson = () => {
+		if (pid == null) return
+		const json = exportProjectBundle(pid)
+		const blob = new Blob([json], { type: "application/json" })
+		const url = URL.createObjectURL(blob)
+		const a = document.createElement("a")
+		a.href = url
+		a.download = `adenda-proyecto-${pid.toString()}.json`
+		a.click()
+		URL.revokeObjectURL(url)
+		addNotification("Metadatos exportados a JSON.", "success")
+	}
+
+	const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0]
+		if (!file) return
+		try {
+			const text = await file.text()
+			importProjectBundle(text)
+			setMetaVersion((v) => v + 1)
+			addNotification("Metadatos importados correctamente.", "success")
+		} catch (err) {
+			addNotification(
+				err instanceof Error ? err.message : "Error al importar JSON.",
+				"error",
+			)
+		} finally {
+			if (fileInputRef.current) {
+				fileInputRef.current.value = ""
+			}
+		}
+	}
+
+	const handleCopyBellAddress = async () => {
+		if (!bellWatcher.muxedAddress) return
+		try {
+			await navigator.clipboard.writeText(bellWatcher.muxedAddress)
+			addNotification("Dirección Genesis Bell W… copiada.", "success")
+		} catch {
+			addNotification("No se pudo copiar la dirección.", "error")
+		}
+	}
+
+	const handlePushGenesisUsdc = async (e: React.FormEvent) => {
+		e.preventDefault()
+		if (!bellWatcher.muxedAddress || !address) {
+			addNotification("Conecta la wallet del Funder para enviar USDC.", "warning")
+			return
+		}
+		const rawAmount =
+			pushAmountInput.trim() || stroopsToInputString(totalDraftDeficit)
+		let amount: bigint
+		try {
+			amount = parseUsdc(rawAmount)
+			if (amount <= 0n) throw new Error("El monto debe ser mayor a 0.")
+		} catch (err) {
+			addNotification(
+				err instanceof Error ? err.message : "Monto USDC inválido.",
+				"error",
+			)
+			return
+		}
+
+		setBusyAction("push-genesis")
+		try {
+			const xdrStr = await buildBellPushTransferXdr({
+				rpcUrl: cfg.rpcUrl,
+				networkPassphrase: cfg.networkPassphrase,
+				usdcContractId: cfg.usdcContractId,
+				fromAddress: address,
+				muxedContractAddress: bellWatcher.muxedAddress,
+				amount,
+				allowHttp: cfg.allowHttp,
+			})
+
+			const { signedTxXdr } = await signTransaction(xdrStr, {
+				networkPassphrase: cfg.networkPassphrase,
+				address,
+			})
+
+			const server = new rpc.Server(cfg.rpcUrl, {
+				allowHttp: Boolean(cfg.allowHttp),
+			})
+			const signedTx = TransactionBuilder.fromXDR(
+				signedTxXdr,
+				cfg.networkPassphrase,
+			)
+			const sendResp = await server.sendTransaction(signedTx)
+			if (sendResp.status === "ERROR") {
+				const parsed = parseAdendaError(sendResp.errorResult ?? sendResp)
+				throw new Error(parsed.message)
+			}
+
+			const deadline = Date.now() + 30_000
+			let confirmed = false
+			while (Date.now() < deadline) {
+				const txResp = await server.getTransaction(sendResp.hash)
+				if (txResp.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+					confirmed = true
+					break
+				}
+				if (txResp.status === rpc.Api.GetTransactionStatus.FAILED) {
+					const parsed = parseAdendaError(txResp.resultXdr ?? txResp)
+					throw new Error(parsed.message)
+				}
+				await new Promise((r) => setTimeout(r, 1500))
+			}
+
+			if (!confirmed) {
+				throw new Error(
+					`Transacción enviada (${sendResp.hash}) pero agotó el tiempo de confirmación.`,
+				)
+			}
+
+			setPushAmountInput("")
+			addNotification(
+				`Depósito push de ${formatUsdc(amount, { compact: true })} enviado a la Bóveda Bell W…`,
+				"success",
+			)
+			await invalidateAll()
+		} catch (err) {
+			const parsed = parseAdendaError(err)
+			addNotification(parsed.message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleClaimDeposit = async (node: NodeView, claimAmount: bigint) => {
+		if (pid == null) return
+		setBusyAction(`claim-${node.id.toString()}`)
+		try {
+			const signer = makeSigner()
+			await claimNodeDeposit(signer, pid, node.id, claimAmount)
+			addNotification(
+				`Depósito de ${formatUsdc(claimAmount, { compact: true })} reclamado para nodo #${node.id.toString()}.`,
+				"success",
+			)
+			await invalidateAll()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleApproveNode = async (node: NodeView) => {
+		if (pid == null) return
+		setBusyAction(`approve-${node.id.toString()}`)
+		try {
+			const signer = makeSigner()
+			await approveNode(signer, pid, node.id)
+			addNotification(`Nodo #${node.id.toString()} aprobado.`, "success")
+			await invalidateAll()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleReleaseBatch = async (nodeIds: bigint[]) => {
+		if (pid == null || nodeIds.length === 0) return
+		setBusyAction("release-batch")
+		try {
+			const signer = makeSigner()
+			await releaseBatch(signer, pid, nodeIds)
+			addNotification(
+				`Lote de ${nodeIds.length} entregable(s) liberado(s) a los proveedores.`,
+				"success",
+			)
+			await invalidateAll()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleConfirmCancelProject = async () => {
+		if (pid == null) return
+		setBusyAction("cancel-project")
+		try {
+			const signer = makeSigner()
+			const { refunded } = await cancelProject(signer, pid)
+			setCancelModalOpen(false)
+			addNotification(
+				`Proyecto cancelado. Reembolso al Funder: ${formatUsdc(refunded, { compact: true })}.`,
+				"success",
+			)
+			await invalidateAll()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	if (pid == null) {
+		return (
+			<div className={styles.sectionCard}>
+				<div className={`${styles.alertBox} ${styles.alertError}`}>
+					ID de proyecto inválido: <code>{pidParam}</code>.
+				</div>
+				<div style={{ marginTop: "1rem" }}>
+					<Link to="/" className={styles.btn}>
+						Volver al inicio
+					</Link>
+				</div>
+			</div>
+		)
+	}
+
+	if (isLoading && !dashboard) {
+		return (
+			<div className={styles.sectionCard}>
+				<div className={styles.emptyState}>
+					Cargando tablero del Proyecto #{pid.toString()} desde Stellar RPC...
+				</div>
+			</div>
+		)
+	}
+
+	if (error || !dashboard || !project) {
+		const msg = error ? parseAdendaError(error).message : "Proyecto no encontrado."
+		return (
+			<div className={styles.sectionCard}>
+				<div className={`${styles.alertBox} ${styles.alertError}`} role="alert">
+					{msg}
+				</div>
+				<div
+					style={{ display: "flex", gap: "0.75rem", marginTop: "1rem" }}
+				>
+					<button
+						type="button"
+						className={styles.btn}
+						onClick={() => void refetch()}
+					>
+						Reintentar
+					</button>
+					<Link to="/" className={styles.btn}>
+						Volver al inicio
+					</Link>
+				</div>
+			</div>
+		)
+	}
+
+	const sortedAmendments = [...amendments].sort((a, b) => {
+		if (a.executed !== b.executed) return a.executed ? 1 : -1
+		return Number(b.id - a.id)
+	})
+
+	return (
+		<div className={styles.pageStack}>
+			{/* Header */}
+			<header className={styles.pageHeader}>
+				<div>
+					<div className={styles.pageTitleRow}>
+						<h1 className={styles.pageTitle}>
+							{projectMeta?.name || `Proyecto #${pid.toString()}`}
+						</h1>
+						<RoleBadge role={role} />
+					</div>
+					<p className={styles.sectionSubtitle}>
+						Proyecto #{pid.toString()} · Admin:{" "}
+						<code>{shortAddr(project.admin)}</code> · Funder:{" "}
+						<code>{shortAddr(project.funder)}</code>
+						{projectMeta?.client ? ` (${projectMeta.client})` : ""}
+					</p>
+				</div>
+
+				<div className={styles.headerActions}>
+					{role.isAdmin && (
+						<button
+							type="button"
+							className={`${styles.btn} ${styles.btnPrimary}`}
+							onClick={() => setWizardOpen(true)}
+							disabled={Boolean(busyAction)}
+						>
+							+ Nueva Adenda
+						</button>
+					)}
+
+					<button
+						type="button"
+						className={styles.btn}
+						onClick={handleExportJson}
+					>
+						Exportar JSON
+					</button>
+
+					<button
+						type="button"
+						className={styles.btn}
+						onClick={() => fileInputRef.current?.click()}
+					>
+						Importar JSON
+					</button>
+					<input
+						ref={fileInputRef}
+						type="file"
+						accept="application/json"
+						onChange={(e) => void handleImportJson(e)}
+						style={{ display: "none" }}
+					/>
+
+					{role.isAdmin && (
+						<button
+							type="button"
+							className={`${styles.btn} ${styles.btnDanger}`}
+							onClick={() => setCancelModalOpen(true)}
+							disabled={Boolean(busyAction)}
+						>
+							Cancelar proyecto
+						</button>
+					)}
+				</div>
+			</header>
+
+			{/* KPI Bar */}
+			<KpiBar
+				dashboard={dashboard}
+				vaultBalance={vaultBalance}
+				unallocatedVault={unallocatedVault}
+			/>
+
+			{/* Genesis Bell Push+Claim Bar */}
+			{hasDraftNodes && (
+				<section
+					className={styles.bellBanner}
+					aria-label="Fondeo Genesis Bell"
+				>
+					<div className={styles.bellTopRow}>
+						<div>
+							<strong style={{ fontSize: "0.96rem" }}>
+								Bóveda Genesis Bell · W(pid={pid.toString()}, aid=0)
+							</strong>
+							<div className={styles.helperText}>
+								Déficit actual en entregables borrador:{" "}
+								<strong>
+									{formatUsdc(totalDraftDeficit, { compact: true })}
+								</strong>{" "}
+								· Depósitos push detectados (<code>to_muxed_id</code>):{" "}
+								<strong>{bellWatcher.deposits.length}</strong> (
+								{formatUsdc(bellWatcher.totalDetectedAmount, { compact: true })}
+								)
+							</div>
+						</div>
+
+						{bellWatcher.muxedAddress && (
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnSm}`}
+								onClick={() => void handleCopyBellAddress()}
+							>
+								Copiar W…
+							</button>
+						)}
+					</div>
+
+					<div className={styles.bellAddressBox}>
+						{bellWatcher.muxedAddress ||
+							"Configura PUBLIC_ADENDA_CONTRACT_ID para derivar W(pid, 0)"}
+					</div>
+
+					<div className={styles.bellTopRow}>
+						{role.isFunder && bellWatcher.muxedAddress ? (
+							<form
+								onSubmit={(e) => void handlePushGenesisUsdc(e)}
+								className={styles.bellControls}
+							>
+								<input
+									type="text"
+									className={styles.bellInput}
+									value={pushAmountInput}
+									onChange={(e) => setPushAmountInput(e.target.value)}
+									placeholder={
+										totalDraftDeficit > 0n
+											? stroopsToInputString(totalDraftDeficit)
+											: "Monto USDC"
+									}
+									aria-label="Monto USDC a enviar a dirección W"
+									disabled={Boolean(busyAction)}
+								/>
+								<button
+									type="submit"
+									className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+									disabled={Boolean(busyAction)}
+								>
+									{busyAction === "push-genesis"
+										? "Enviando USDC..."
+										: "Enviar USDC a W…"}
+								</button>
+							</form>
+						) : (
+							<span className={styles.helperText}>
+								{role.isAdmin && unallocatedVault > 0n
+									? `Hay ${formatUsdc(unallocatedVault, { compact: true })} disponibles en la bóveda: usa [Reclamar depósito] en la tabla inferior.`
+									: "Conecta la wallet del Funder para enviar USDC directamente a esta dirección W…"}
+							</span>
+						)}
+					</div>
+				</section>
+			)}
+
+			{/* Interactive SVG DAG */}
+			<DagGraph
+				projectId={pid}
+				nodes={dashboard.nodes}
+				selectedNodeId={selectedNodeId}
+				onSelectNode={openNodeDrawer}
+			/>
+
+			{/* Node Table */}
+			<NodeTable
+				projectId={pid}
+				nodes={dashboard.nodes}
+				role={role}
+				unallocatedVault={unallocatedVault}
+				busyAction={busyAction}
+				onSelectNode={openNodeDrawer}
+				onClaimDeposit={handleClaimDeposit}
+				onApproveNode={handleApproveNode}
+				onReleaseBatch={handleReleaseBatch}
+			/>
+
+			{/* Amendments Pending & History */}
+			<section className={styles.sectionCard}>
+				<div className={styles.sectionHeader}>
+					<div>
+						<h2 className={styles.sectionTitle}>
+							Adendas pendientes e historial
+						</h2>
+						<p className={styles.sectionSubtitle}>
+							Cada adenda agrupa cambios atómicos, firmas requeridas y su propia
+							dirección Bell <code>W(pid, aid)</code>.
+						</p>
+					</div>
+					{role.isAdmin && (
+						<button
+							type="button"
+							className={`${styles.btn} ${styles.btnSm}`}
+							onClick={() => setWizardOpen(true)}
+						>
+							+ Proponer adenda
+						</button>
+					)}
+				</div>
+
+				{sortedAmendments.length === 0 ? (
+					<div className={styles.emptyState}>
+						Aún no se han propuesto adendas para este proyecto.
+					</div>
+				) : (
+					<div className={styles.amendmentGrid}>
+						{sortedAmendments.map((am) => {
+							const meta = getAmendmentMeta(pid, am.id)
+							const sigCount = am.signatures.length
+							const reqCount = am.required_signers.length
+							return (
+								<Link
+									key={am.id.toString()}
+									to={`/p/${pid.toString()}/a/${am.id.toString()}`}
+									className={styles.amendmentCard}
+								>
+									<div className={styles.amendmentMetaRow}>
+										<strong>Adenda #{am.id.toString()}</strong>
+										<span
+											className={`${styles.badge} ${
+												am.executed ? styles.badgeGreen : styles.badgeYellow
+											}`}
+										>
+											{am.executed ? "Ejecutada" : "Pendiente"}
+										</span>
+									</div>
+
+									<div style={{ fontWeight: 650, fontSize: "0.95rem" }}>
+										{meta?.title || `Adenda #${am.id.toString()}`}
+									</div>
+
+									{meta?.rationale && (
+										<div
+											style={{
+												fontSize: "0.82rem",
+												color: "var(--adenda-text-secondary)",
+											}}
+										>
+											{meta.rationale}
+										</div>
+									)}
+
+									<div className={styles.amendmentMetaRow}>
+										<span>
+											Firmas: <strong>{sigCount}</strong> / {reqCount}
+										</span>
+										<span>
+											Fondeo:{" "}
+											<strong>
+												{formatUsdc(am.funded_so_far, { compact: true })}
+											</strong>{" "}
+											/ {formatUsdc(am.required_funding, { compact: true })}
+										</span>
+									</div>
+								</Link>
+							)
+						})}
+					</div>
+				)}
+			</section>
+
+			{/* Node Detail Drawer */}
+			{selectedNode && (
+				<div
+					className={styles.drawerBackdrop}
+					onClick={() => setSelectedNodeId(null)}
+					role="presentation"
+				>
+					<aside
+						className={styles.drawerPanel}
+						onClick={(e) => e.stopPropagation()}
+						aria-label="Detalle del entregable"
+					>
+						<div className={styles.drawerHeader}>
+							<div>
+								<h2 className={styles.sectionTitle}>
+									Entregable #{selectedNode.id.toString()}
+								</h2>
+								<div className={styles.monoMuted}>
+									Payee: {shortAddr(selectedNode.payee)}
+								</div>
+							</div>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+								onClick={() => setSelectedNodeId(null)}
+							>
+								Cerrar ✕
+							</button>
+						</div>
+
+						<div className={styles.alertBox}>
+							<div>
+								<strong>Estado on-chain:</strong> {selectedNode.status}
+								{selectedNode.blocked ? " (Bloqueado)" : ""}
+							</div>
+							<div>
+								<strong>Fondeo:</strong>{" "}
+								{formatUsdc(selectedNode.funded_amount)} /{" "}
+								{formatUsdc(selectedNode.amount)}
+							</div>
+							<div>
+								<strong>Fecha límite:</strong>{" "}
+								{formatDeadline(selectedNode.deadline)}
+							</div>
+							<div>
+								<strong>Dependencias:</strong>{" "}
+								{selectedNode.dependencies &&
+								selectedNode.dependencies.length > 0
+									? selectedNode.dependencies
+											.map((d) => `#${d.toString()}`)
+											.join(", ")
+									: "Ninguna (raíz)"}
+							</div>
+						</div>
+
+						<form
+							onSubmit={handleSaveNodeMeta}
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: "0.9rem",
+							}}
+						>
+							<div className={styles.field}>
+								<label className={styles.label} htmlFor="drawer-title">
+									Título (local)
+								</label>
+								<input
+									id="drawer-title"
+									type="text"
+									value={drawerTitle}
+									onChange={(e) => setDrawerTitle(e.target.value)}
+									placeholder={`Entregable #${selectedNode.id.toString()}`}
+								/>
+							</div>
+
+							<div className={styles.field}>
+								<label className={styles.label} htmlFor="drawer-desc">
+									Descripción / alcance (local)
+								</label>
+								<textarea
+									id="drawer-desc"
+									rows={3}
+									className={styles.textarea}
+									value={drawerDesc}
+									onChange={(e) => setDrawerDesc(e.target.value)}
+									placeholder="Notas del entregable..."
+								/>
+							</div>
+
+							<div className={styles.field}>
+								<label className={styles.label} htmlFor="drawer-evidence">
+									Evidencias / URLs (una por línea)
+								</label>
+								<textarea
+									id="drawer-evidence"
+									rows={3}
+									className={styles.textarea}
+									value={drawerEvidences}
+									onChange={(e) => setDrawerEvidences(e.target.value)}
+									placeholder="https://github.com/...\nhttps://figma.com/..."
+								/>
+							</div>
+
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "flex-end",
+									gap: "0.5rem",
+								}}
+							>
+								<button
+									type="button"
+									className={styles.btn}
+									onClick={() => setSelectedNodeId(null)}
+								>
+									Cancelar
+								</button>
+								<button
+									type="submit"
+									className={`${styles.btn} ${styles.btnPrimary}`}
+								>
+									Guardar metadatos
+								</button>
+							</div>
+						</form>
+					</aside>
+				</div>
+			)}
+
+			{/* Cancel Project Modal */}
+			{cancelModalOpen && (
+				<div
+					className={styles.backdrop}
+					onClick={() => setCancelModalOpen(false)}
+					role="presentation"
+				>
+					<div
+						className={styles.modalCard}
+						onClick={(e) => e.stopPropagation()}
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="cancel-modal-title"
+					>
+						<h2 id="cancel-modal-title" className={styles.sectionTitle}>
+							Confirmar cancelación del proyecto
+						</h2>
+						<p className={styles.sectionSubtitle} style={{ margin: 0 }}>
+							Esta acción es irreversible on-chain. El contrato liquidará
+							automáticamente los nodos aprobados y devolverá al Funder los
+							fondos bloqueados de nodos pendientes.
+						</p>
+
+						<div className={styles.alertBox}>
+							<div>
+								<strong>Pago a proveedores (nodos Approved):</strong>{" "}
+								{formatUsdc(cancelPreview.toPay)} ({cancelPreview.approvedCount}{" "}
+								nodo{cancelPreview.approvedCount === 1 ? "" : "s"})
+							</div>
+							<div>
+								<strong>Reembolso al Funder (Draft / Funded):</strong>{" "}
+								{formatUsdc(cancelPreview.toRefund)} ({cancelPreview.cancelCount}{" "}
+								nodo{cancelPreview.cancelCount === 1 ? "" : "s"})
+							</div>
+						</div>
+
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "flex-end",
+								gap: "0.6rem",
+							}}
+						>
+							<button
+								type="button"
+								className={styles.btn}
+								onClick={() => setCancelModalOpen(false)}
+								disabled={busyAction === "cancel-project"}
+							>
+								Volver
+							</button>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnDangerSolid}`}
+								onClick={() => void handleConfirmCancelProject()}
+								disabled={busyAction === "cancel-project"}
+							>
+								{busyAction === "cancel-project"
+									? "Cancelando..."
+									: "Confirmar cancelación"}
+							</button>
+						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Amendment Wizard (created by parallel subagent) */}
+			<AmendmentWizard
+				projectId={pid}
+				project={project}
+				dashboard={dashboard}
+				isOpen={wizardOpen}
+				onClose={() => setWizardOpen(false)}
+				onCreated={(aid) =>
+					navigate(`/p/${pid.toString()}/a/${aid.toString()}`)
+				}
+			/>
+		</div>
+	)
+}
+
+export default ProjectPage

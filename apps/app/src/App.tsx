@@ -1,15 +1,22 @@
 import { labPrefix } from "@stellar-scaffold/app-lib"
-import { NavLink, Outlet, Route, Routes } from "react-router-dom"
+import { Link, NavLink, Outlet, Route, Routes } from "react-router-dom"
 import styles from "./App.module.css"
+import { ActorSwitcher } from "./components/ActorSwitcher"
 import ConnectAccount from "./components/ConnectAccount"
+import { AmendmentPage } from "./pages/AmendmentPage"
 import Debug from "./pages/Debug"
 import Home from "./pages/Home"
+import ProjectPage from "./pages/ProjectPage"
+import SetupPage from "./pages/SetupPage"
 
 function App() {
 	return (
 		<Routes>
 			<Route element={<AppLayout />}>
 				<Route path="/" element={<Home />} />
+				<Route path="/setup" element={<SetupPage />} />
+				<Route path="/p/:pid" element={<ProjectPage />} />
+				<Route path="/p/:pid/a/:aid" element={<AmendmentPage />} />
 				<Route path="/debug" element={<Debug />} />
 				<Route path="/debug/:contractName" element={<Debug />} />
 			</Route>
@@ -20,8 +27,25 @@ function App() {
 const AppLayout = () => (
 	<div className={styles.AppLayout}>
 		<header className={styles.header}>
-			<span className={styles.logo}>Scaffold</span>
-			<nav className={styles.headerNav}>
+			<Link to="/" className={styles.brand}>
+				<span className={styles.logo}>Adenda</span>
+				<span className={styles.protocolBadge}>Bell · Protocol 30</span>
+			</Link>
+
+			<nav className={styles.headerNav} aria-label="Navegación principal">
+				<NavLink
+					to="/"
+					end
+					className={({ isActive }) => (isActive ? styles.active : "")}
+				>
+					Inicio
+				</NavLink>
+				<NavLink
+					to="/setup"
+					className={({ isActive }) => (isActive ? styles.active : "")}
+				>
+					Nuevo proyecto
+				</NavLink>
 				<NavLink
 					to="/debug"
 					className={({ isActive }) => (isActive ? styles.active : "")}
@@ -29,9 +53,10 @@ const AppLayout = () => (
 					Contract Explorer
 				</NavLink>
 				<a href={labPrefix()} target="_blank" rel="noreferrer">
-					Transaction Explorer
+					Stellar Lab ↗
 				</a>
 			</nav>
+
 			<ConnectAccount />
 		</header>
 
@@ -40,25 +65,22 @@ const AppLayout = () => (
 		</main>
 
 		<footer className={styles.footer}>
-			<nav className={styles.footerNav}>
-				<a
-					href="https://github.com/stellar-scaffold/cli"
-					target="_blank"
-					rel="noreferrer"
-				>
-					GitHub
-				</a>
-				<a
-					href="https://www.youtube.com/watch?v=0syGaIn3ULk&list=PLmr3tp_7-7Gjj6gn5-bBn-QTMyaWzwOU5"
-					target="_blank"
-					rel="noreferrer"
-				>
-					Tutorial
-				</a>
-				<a href="https://scaffoldstellar.org" target="_blank" rel="noreferrer">
-					View docs
-				</a>
-			</nav>
+			<div className={styles.footerInner}>
+				{import.meta.env.DEV && <ActorSwitcher />}
+				<div className={styles.footerNav}>
+					<span>
+						Adenda · Enmiendas multiparte versionadas con custodia Bell (CAP-84
+						W…)
+					</span>
+					<div className={styles.footerLinks}>
+						<Link to="/setup">Crear proyecto</Link>
+						<Link to="/debug">Contract Explorer</Link>
+						<a href={labPrefix()} target="_blank" rel="noreferrer">
+							Transaction Explorer
+						</a>
+					</div>
+				</div>
+			</div>
 		</footer>
 	</div>
 )

@@ -10,9 +10,11 @@ pub struct Project {
     pub id: u64,
     pub admin: Address,
     pub funder: Address,
+    pub token: Address,
     pub version: u64,
     pub node_count: u64,
     pub amendment_count: u64,
+    pub cancelled: bool,
 }
 
 #[contracttype]
@@ -115,6 +117,8 @@ pub struct ProjectDashboard {
     pub version: u64,
     pub budget: i128,
     pub funded: i128,
+    pub vault_balance: i128,
+    pub unallocated_vault: i128,
     /// 0..=10000 (10000 = fully covered).
     pub coverage_bps: u32,
     pub at_risk: u32,
