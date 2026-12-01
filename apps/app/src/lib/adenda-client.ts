@@ -10,6 +10,10 @@ import {
 	xdr,
 } from "@stellar-scaffold/app-lib/sdk"
 import { parseAdendaError } from "./adenda-errors"
+import {
+	authorizeSorobanEntriesWithSecrets,
+	signXdrWithAdditionalSecrets,
+} from "./testnet-signer"
 
 export type NodeStatus =
 	| "Draft"
@@ -18,10 +22,16 @@ export type NodeStatus =
 	| "Released"
 	| "Cancelled"
 
+export interface ContractConfig {
+	platform_admin: string
+	usdc: string
+}
+
 export interface Project {
 	id: bigint
 	admin: string
 	funder: string
+	arbiter: string | null
 	version: bigint
 	node_count: bigint
 	amendment_count: bigint
@@ -100,6 +110,12 @@ export interface TxSigner {
 const SIMULATION_SOURCE_ACCOUNT =
 	"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 
+let latestTxHash: string | null = null
+
+export function getLastTxHash(): string | null {
+	return latestTxHash
+}
+
 export function getAdendaConfig(): AdendaClientConfig {
 	const env = (import.meta.env ?? {}) as Record<string, string | undefined>
 	const rpcUrl =
@@ -168,6 +184,7 @@ function normalizeProject(raw: Record<string, unknown>): Project {
 		id: toBigInt(raw.id),
 		admin: String(raw.admin ?? ""),
 		funder: String(raw.funder ?? ""),
+		arbiter: raw.arbiter != null && String(raw.arbiter).length > 0 ? String(raw.arbiter) : null,
 		version: toBigInt(raw.version),
 		node_count: toBigInt(raw.node_count),
 		amendment_count: toBigInt(raw.amendment_count),
@@ -228,8 +245,17 @@ function encodeI128(val: bigint | number): xdr.ScVal {
 	return nativeToScVal(BigInt(val), { type: "i128" })
 }
 
+function encodeBool(val: boolean): xdr.ScVal {
+	return nativeToScVal(val, { type: "bool" })
+}
+
 function encodeAddress(addr: string): xdr.ScVal {
 	return Address.fromString(addr).toScVal()
+}
+
+function encodeOptionAddress(addr?: string | null): xdr.ScVal {
+	if (!addr) return xdr.ScVal.scvVoid()
+	return encodeAddress(addr)
 }
 
 function encodeU64Vec(ids: readonly (bigint | number)[]): xdr.ScVal {
@@ -237,7 +263,7 @@ function encodeU64Vec(ids: readonly (bigint | number)[]): xdr.ScVal {
 }
 
 function encodeVoid(): xdr.ScVal {
-	return nativeToScVal(null)
+	return xdr.ScVal.scvVoid()
 }
 
 /**
@@ -323,22 +349,44 @@ async function invokeWrite<T>(
 	contractId: string,
 	method: string,
 	args: xdr.ScVal[],
+	extraSignerSecrets?: readonly string[],
 ): Promise<{ result: T; txHash: string }> {
 	const server = createServer(cfg)
 	const contract = new Contract(contractId)
 	const sourceAccount = await server.getAccount(signer.publicKey)
 
-	const tx = new TransactionBuilder(sourceAccount, {
+	const baseOp = contract.call(method, ...args)
+	let tx = new TransactionBuilder(sourceAccount, {
 		fee: BASE_FEE,
 		networkPassphrase: cfg.networkPassphrase,
 	})
-		.addOperation(contract.call(method, ...args))
+		.addOperation(baseOp)
 		.setTimeout(180)
 		.build()
 
 	let prepared
 	try {
-		prepared = await server.prepareTransaction(tx)
+		if (extraSignerSecrets && extraSignerSecrets.length > 0) {
+			// Multi-party Soroban auth (e.g. 2-of-2 cancel_project with admin + funder):
+			// Simulate, sign non-source SorobanAuthorizationEntry items, and assemble.
+			const sim = await server.simulateTransaction(tx)
+			if (rpc.Api.isSimulationError(sim)) {
+				throw new Error(sim.error)
+			}
+			const rawAuth = sim.result?.auth ?? []
+			if (rawAuth.length > 0 && sim.result) {
+				const latestLedger = await server.getLatestLedger()
+				sim.result.auth = await authorizeSorobanEntriesWithSecrets(
+					rawAuth,
+					extraSignerSecrets,
+					latestLedger.sequence + 100,
+					cfg.networkPassphrase,
+				)
+			}
+			prepared = rpc.assembleTransaction(tx, sim).build()
+		} else {
+			prepared = await server.prepareTransaction(tx)
+		}
 	} catch (err) {
 		const parsed = parseAdendaError(err)
 		const error = new Error(parsed.message) as Error & {
@@ -350,10 +398,18 @@ async function invokeWrite<T>(
 		throw error
 	}
 
-	const { signedTxXdr } = await signer.signTransaction(prepared.toXDR(), {
+	let { signedTxXdr } = await signer.signTransaction(prepared.toXDR(), {
 		networkPassphrase: cfg.networkPassphrase,
 		address: signer.publicKey,
 	})
+
+	if (extraSignerSecrets && extraSignerSecrets.length > 0) {
+		signedTxXdr = signXdrWithAdditionalSecrets(
+			signedTxXdr,
+			cfg.networkPassphrase,
+			extraSignerSecrets,
+		).signedTxXdr
+	}
 
 	const signedTx = TransactionBuilder.fromXDR(
 		signedTxXdr,
@@ -370,6 +426,7 @@ async function invokeWrite<T>(
 	while (Date.now() < deadline) {
 		const txResp = await server.getTransaction(sendResp.hash)
 		if (txResp.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+			latestTxHash = sendResp.hash
 			const result = txResp.returnValue
 				? (scValToNative(txResp.returnValue) as T)
 				: (undefined as T)
@@ -390,6 +447,43 @@ async function invokeWrite<T>(
 // ============================================================================
 // Read-only views (free RPC simulation, no wallet required)
 // ============================================================================
+
+export async function getConfig(
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<ContractConfig> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_config",
+		[],
+	)
+	return {
+		platform_admin: String(raw.platform_admin ?? ""),
+		usdc: String(raw.usdc ?? cfg.usdcContractId ?? ""),
+	}
+}
+
+export async function getProjectCount(
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<unknown>(
+		cfg,
+		contractId,
+		"get_project_count",
+		[],
+	)
+	return toBigInt(raw)
+}
 
 export async function getDashboard(
 	pid: bigint | number,
@@ -500,14 +594,16 @@ export async function fetchUsdcBalance(
 }
 
 // ============================================================================
-// Write endpoints (Freighter / StellarWalletsKit signed)
+// Write endpoints (Direct Testnet Keyring or Freighter signed)
 // ============================================================================
 
 export async function createProject(
-	signer: TxSigner,
-	admin: string,
-	funder: string,
-	usdcAddress?: string,
+	params: {
+		admin: string
+		funder: string
+		arbiter?: string | null
+		signTransaction: TxSigner["signTransaction"]
+	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ projectId: bigint; txHash: string }> {
 	const cfg = { ...getAdendaConfig(), ...cfgOverride }
@@ -515,13 +611,14 @@ export async function createProject(
 		cfg.adendaContractId,
 		"PUBLIC_ADENDA_CONTRACT_ID",
 	)
-	const args = [encodeAddress(admin), encodeAddress(funder)]
-	if (usdcAddress) {
-		args.push(encodeAddress(usdcAddress))
-	}
+	const args = [
+		encodeAddress(params.admin),
+		encodeAddress(params.funder),
+		encodeOptionAddress(params.arbiter),
+	]
 	const { result, txHash } = await invokeWrite<unknown>(
 		cfg,
-		signer,
+		{ publicKey: params.admin, signTransaction: params.signTransaction },
 		contractId,
 		"create_project",
 		args,
@@ -584,9 +681,12 @@ export async function claimNodeDeposit(
 }
 
 export async function approveNode(
-	signer: TxSigner,
-	pid: bigint | number,
-	nid: bigint | number,
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		approver: string
+		signTransaction: TxSigner["signTransaction"]
+	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ txHash: string }> {
 	const cfg = { ...getAdendaConfig(), ...cfgOverride }
@@ -596,10 +696,14 @@ export async function approveNode(
 	)
 	const { txHash } = await invokeWrite<void>(
 		cfg,
-		signer,
+		{ publicKey: params.approver, signTransaction: params.signTransaction },
 		contractId,
 		"approve_node",
-		[encodeU64(pid), encodeU64(nid)],
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.nodeId),
+			encodeAddress(params.approver),
+		],
 	)
 	return { txHash }
 }
@@ -670,9 +774,12 @@ export async function claimPushDeposit(
 }
 
 export async function releaseBatch(
-	signer: TxSigner,
-	pid: bigint | number,
-	nodeIds: readonly (bigint | number)[],
+	params: {
+		projectId: bigint | number
+		nodeIds: readonly (bigint | number)[]
+		sourceAddress: string
+		signTransaction: TxSigner["signTransaction"]
+	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ txHash: string }> {
 	const cfg = { ...getAdendaConfig(), ...cfgOverride }
@@ -682,17 +789,25 @@ export async function releaseBatch(
 	)
 	const { txHash } = await invokeWrite<void>(
 		cfg,
-		signer,
+		{
+			publicKey: params.sourceAddress,
+			signTransaction: params.signTransaction,
+		},
 		contractId,
 		"release_batch",
-		[encodeU64(pid), encodeU64Vec(nodeIds)],
+		[encodeU64(params.projectId), encodeU64Vec(params.nodeIds)],
 	)
 	return { txHash }
 }
 
 export async function cancelProject(
-	signer: TxSigner,
-	pid: bigint | number,
+	params: {
+		projectId: bigint | number
+		byArbiter: boolean
+		sourceAddress: string
+		signTransaction: TxSigner["signTransaction"]
+		extraSignerSecrets?: readonly string[]
+	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ refunded: bigint; txHash: string }> {
 	const cfg = { ...getAdendaConfig(), ...cfgOverride }
@@ -702,10 +817,14 @@ export async function cancelProject(
 	)
 	const { result, txHash } = await invokeWrite<unknown>(
 		cfg,
-		signer,
+		{
+			publicKey: params.sourceAddress,
+			signTransaction: params.signTransaction,
+		},
 		contractId,
 		"cancel_project",
-		[encodeU64(pid)],
+		[encodeU64(params.projectId), encodeBool(params.byArbiter)],
+		!params.byArbiter ? params.extraSignerSecrets : undefined,
 	)
 	return { refunded: toBigInt(result), txHash }
 }

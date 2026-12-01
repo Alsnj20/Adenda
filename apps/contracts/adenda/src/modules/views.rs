@@ -2,7 +2,8 @@ use soroban_sdk::{Env, Vec};
 
 use crate::core::impact;
 use crate::core::types::{
-    Amendment, AmendmentImpact, NodeChange, NodeStatus, NodeView, Project, ProjectDashboard,
+    Amendment, AmendmentImpact, ContractConfig, NodeChange, NodeStatus, NodeView, Project,
+    ProjectDashboard,
 };
 use crate::error::AdendaError;
 use crate::modules::amendment::validate_changes;
@@ -93,4 +94,15 @@ pub fn get_amendment(
     amendment_id: u64,
 ) -> Result<Amendment, AdendaError> {
     amendment::get(env, project_id, amendment_id)
+}
+
+pub fn get_config(env: &Env) -> ContractConfig {
+    ContractConfig {
+        platform_admin: project::get_platform_admin(env),
+        usdc: project::get_usdc(env),
+    }
+}
+
+pub fn get_project_count(env: &Env) -> u64 {
+    project::get_project_count(env)
 }

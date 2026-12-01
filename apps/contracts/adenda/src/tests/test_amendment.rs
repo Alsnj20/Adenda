@@ -17,7 +17,7 @@ fn v2_changes(env: &Env) -> Vec<crate::core::types::NodeChange> {
 fn stays_on_v1_until_last_signature() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     let c = Address::generate(&env);
@@ -52,7 +52,7 @@ fn stays_on_v1_until_last_signature() {
 fn stays_on_v1_until_fully_funded() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     let c = Address::generate(&env);
@@ -84,7 +84,7 @@ fn stays_on_v1_until_fully_funded() {
 fn unaffected_payee_is_not_a_signer() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let solo = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
@@ -100,7 +100,7 @@ fn unaffected_payee_is_not_a_signer() {
 fn double_sign_and_late_claim_rejected() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
     let mut changes = Vec::new(&env);
@@ -121,7 +121,7 @@ fn double_sign_and_late_claim_rejected() {
 fn preview_matches_execution_math_and_is_pure() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     let c = Address::generate(&env);
@@ -150,7 +150,7 @@ fn preview_matches_execution_math_and_is_pure() {
 fn downward_amendment_refunds_excess_to_funder() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
 
@@ -185,7 +185,7 @@ fn downward_amendment_refunds_excess_to_funder() {
 fn get_project_and_get_amendment_views() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
 

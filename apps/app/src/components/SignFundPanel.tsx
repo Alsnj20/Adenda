@@ -86,8 +86,8 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 	muxedAddress,
 	onMutated,
 }) => {
-	const { address, signTransaction } = useWallet()
-	const { isAdmin } = useRole(project, dashboard.nodes)
+	const { address, signTransaction, updateBalances } = useWallet()
+	const { canClaim } = useRole(project, dashboard.nodes)
 	const { addNotification } = useNotification()
 	const queryClient = useQueryClient()
 
@@ -244,11 +244,12 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		onMutated()
 	}
 
-	const triggerActivationCelebration = () => {
+	const triggerActivationCelebration = (txHash?: string) => {
 		setJustActivated(true)
 		addNotification(
 			`🎉 VersionActivated · Adenda #${amendmentId.toString()} ejecutada. El proyecto avanzó a v${(project.version + 1n).toString()}!`,
 			"success",
+			txHash ? { txHash } : undefined,
 		)
 	}
 
@@ -269,21 +270,23 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		setActionError(null)
 		setIsSigning(true)
 		try {
-			const { executed } = await signAmendment(
+			const { executed, txHash } = await signAmendment(
 				{ publicKey: address, signTransaction },
 				projectId,
 				amendmentId,
 				address,
 			)
 			if (executed) {
-				triggerActivationCelebration()
+				triggerActivationCelebration(txHash)
 			} else {
 				addNotification(
 					"Firma registrada on-chain. Esperando el resto de firmas o fondeo.",
 					"success",
+					{ txHash },
 				)
 			}
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -342,11 +345,13 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 			setLastPushTxHash(txHash)
 			addNotification(
-				`Push CAP-84 enviado (${formatUsdc(amount)} a W…). Ahora el Admin puede reclamar el depósito.`,
+				`Push CAP-84 enviado (${formatUsdc(amount)} a W…). Ahora el Operador Bell puede reclamar el depósito.`,
 				"success",
+				{ txHash },
 			)
 			await refetchBell()
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -376,7 +381,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 		setIsClaiming(true)
 		try {
-			const { executed } = await claimPushDeposit(
+			const { executed, txHash } = await claimPushDeposit(
 				{ publicKey: address, signTransaction },
 				projectId,
 				amendmentId,
@@ -384,14 +389,16 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 			)
 
 			if (executed) {
-				triggerActivationCelebration()
+				triggerActivationCelebration(txHash)
 			} else {
 				addNotification(
 					`Depósito Push reclamado (${formatUsdc(amount)}).`,
 					"success",
+					{ txHash },
 				)
 			}
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -677,12 +684,12 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						)}
 					</div>
 
-					{/* Step C: Admin Claim */}
+					{/* Step C: Platform Admin Claim */}
 					<div className={styles.stepBox}>
 						<div className={styles.stepHeader}>
 							<h4 className={styles.stepTitle}>
 								<span className={styles.stepBadge}>C</span>
-								Reclamar depósito Push (Admin)
+								Reclamar depósito Push (Operador Bell)
 							</h4>
 						</div>
 
@@ -714,24 +721,24 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 									isClaiming ||
 									amendment.executed ||
 									remainingFunding === 0n ||
-									!isAdmin
+									!canClaim
 								}
 								title={
-									!isAdmin
-										? "Solo la wallet Admin del proyecto puede reclamar depósitos"
+									!canClaim
+										? "Cambia a PM / Operador Bell en el selector superior"
 										: undefined
 								}
 							>
 								{isClaiming
 									? "Reclamando…"
-									: "Reclamar depósito Push (Admin)"}
+									: "Reclamar depósito Push"}
 							</button>
 						</div>
 
-						{!isAdmin && !amendment.executed && (
+						{!canClaim && !amendment.executed && (
 							<span className={styles.sectionHint}>
-								Conecta la wallet Admin ({shortAddr(project.admin)}) para
-								ejecutar <code>claim_push_deposit</code>.
+								Cambia a <strong>PM / Operador Bell</strong> en el selector
+								superior para ejecutar <code>claim_push_deposit</code>.
 							</span>
 						)}
 					</div>

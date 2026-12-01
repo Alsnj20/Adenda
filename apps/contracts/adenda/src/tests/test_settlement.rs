@@ -10,7 +10,7 @@ use crate::tests::setup::{self, INITIAL_FUNDER_BALANCE, balance, ids, push_usdc}
 fn release_requires_approval_and_funding_and_transfers_sac() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
@@ -29,7 +29,7 @@ fn release_requires_approval_and_funding_and_transfers_sac() {
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 2000);
     assert_eq!(ctx.client.claim_push_deposit(&pid, &aid, &2000), true);
-    ctx.client.approve_node(&pid, &3);
+    ctx.client.approve_node(&pid, &3, &ctx.funder);
 
     // Duplicate node_ids in the same release_batch rejected.
     let dup = ctx.client.try_release_batch(&pid, &ids(&env, &[3, 3]));
@@ -48,7 +48,7 @@ fn release_requires_approval_and_funding_and_transfers_sac() {
 fn cancel_liquidates_approved_and_refunds_rest_and_is_idempotent_error() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
@@ -67,8 +67,8 @@ fn cancel_liquidates_approved_and_refunds_rest_and_is_idempotent_error() {
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 3500);
     assert_eq!(ctx.client.claim_push_deposit(&pid, &aid, &3500), true);
 
-    ctx.client.approve_node(&pid, &3);
-    let refundable = ctx.client.cancel_project(&pid);
+    ctx.client.approve_node(&pid, &3, &ctx.funder);
+    let refundable = ctx.client.cancel_project(&pid, &false);
     assert_eq!(refundable, 1500);
 
     // Exact SAC balances: b paid 2000, funder refunded 1500, vault empty.
@@ -92,7 +92,7 @@ fn cancel_liquidates_approved_and_refunds_rest_and_is_idempotent_error() {
     assert_eq!(dash.nodes.get(2).unwrap().status, NodeStatus::Released);
 
     // Second cancel_project returns InvalidChange.
-    let second = ctx.client.try_cancel_project(&pid);
+    let second = ctx.client.try_cancel_project(&pid, &false);
     assert_eq!(second, Err(Ok(AdendaError::InvalidChange)));
     assert_eq!(ctx.client.get_project(&pid).cancelled, true);
 }

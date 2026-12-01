@@ -1,14 +1,18 @@
+import { useQuery } from "@tanstack/react-query"
 import React, { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import styles from "../components/adenda.module.css"
 import { useNotification } from "../hooks/useNotification"
+import { contractConfigQueryKey } from "../hooks/useRole"
 import { useWallet } from "../hooks/useWallet"
 import { deriveMuxedContractAddress } from "../lib/adenda-bell"
 import {
+	type ContractConfig,
 	type TxSigner,
 	addNode,
 	createProject,
 	getAdendaConfig,
+	getConfig,
 } from "../lib/adenda-client"
 import { parseAdendaError } from "../lib/adenda-errors"
 import { parseUsdc, shortAddr } from "../lib/adenda-format"
@@ -59,10 +63,19 @@ function parseDepsCsv(csv: string): bigint[] {
 
 const SetupPage: React.FC = () => {
 	const navigate = useNavigate()
-	const { address, signTransaction } = useWallet()
+	const { address, signTransaction, updateBalances } = useWallet()
 	const { addNotification } = useNotification()
 	const cfg = getAdendaConfig()
 	const env = (import.meta.env ?? {}) as Record<string, string | undefined>
+
+	const { data: contractConfig } = useQuery<ContractConfig>({
+		queryKey: contractConfigQueryKey(),
+		enabled: Boolean(cfg.adendaContractId),
+		staleTime: 5 * 60_000,
+		queryFn: () => getConfig(),
+	})
+
+	const officialUsdc = contractConfig?.usdc || cfg.usdcContractId || ""
 
 	const [step, setStep] = useState<1 | 2 | 3>(1)
 
@@ -71,7 +84,7 @@ const SetupPage: React.FC = () => {
 	const [clientName, setClientName] = useState("")
 	const [projectDesc, setProjectDesc] = useState("")
 	const [funder, setFunder] = useState("")
-	const [tokenAddress, setTokenAddress] = useState(cfg.usdcContractId || "")
+	const [arbiter, setArbiter] = useState(env.PUBLIC_DEMO_ARBITER || "")
 	const [createdProjectId, setCreatedProjectId] = useState<bigint | null>(null)
 	const [creatingProject, setCreatingProject] = useState(false)
 
@@ -93,7 +106,7 @@ const SetupPage: React.FC = () => {
 
 	const makeSigner = (): TxSigner => {
 		if (!address) {
-			throw new Error("Conecta tu wallet Freighter para continuar.")
+			throw new Error("Selecciona un actor Testnet o conecta tu wallet para continuar.")
 		}
 		return {
 			publicKey: address,
@@ -106,7 +119,7 @@ const SetupPage: React.FC = () => {
 		setClientName(ANDESTECH_PRESET.project.client)
 		setProjectDesc(ANDESTECH_PRESET.project.description ?? "")
 		setFunder(env.PUBLIC_DEMO_CLIENTE || "")
-		setTokenAddress(cfg.usdcContractId || "")
+		setArbiter(env.PUBLIC_DEMO_ARBITER || "")
 
 		const presetPayees = [
 			env.PUBLIC_DEMO_DATOS || "",
@@ -141,7 +154,7 @@ const SetupPage: React.FC = () => {
 		setErrorMsg(null)
 
 		if (!address) {
-			setErrorMsg("Conecta tu wallet Freighter (será el Admin / PM del proyecto).")
+			setErrorMsg("Selecciona un actor Testnet arriba (será el Admin / PM del proyecto).")
 			return
 		}
 		if (!funder.trim()) {
@@ -151,13 +164,12 @@ const SetupPage: React.FC = () => {
 
 		setCreatingProject(true)
 		try {
-			const signer = makeSigner()
-			const { projectId } = await createProject(
-				signer,
-				address,
-				funder.trim(),
-				tokenAddress.trim() || undefined,
-			)
+			const { projectId, txHash } = await createProject({
+				admin: address,
+				funder: funder.trim(),
+				arbiter: arbiter.trim() || null,
+				signTransaction,
+			})
 			setCreatedProjectId(projectId)
 
 			setProjectMeta({
@@ -171,7 +183,9 @@ const SetupPage: React.FC = () => {
 			addNotification(
 				`Proyecto #${projectId.toString()} creado en Stellar.`,
 				"success",
+				{ txHash },
 			)
+			void updateBalances()
 			setStep(2)
 		} catch (err) {
 			const parsed = parseAdendaError(err)
@@ -249,6 +263,7 @@ const SetupPage: React.FC = () => {
 			const signer = makeSigner()
 			const total = nodeDrafts.length
 
+			let lastHash: string | undefined
 			for (let idx = 0; idx < nodeDrafts.length; idx++) {
 				const draft = nodeDrafts[idx]
 				if (!draft || draft.createdNodeId != null) continue
@@ -261,13 +276,14 @@ const SetupPage: React.FC = () => {
 				const deadline = dateIsoToUnixSeconds(draft.deadlineDate)
 				const dependencies = parseDepsCsv(draft.dependenciesCsv)
 
-				const { nodeId } = await addNode(signer, {
+				const { nodeId, txHash } = await addNode(signer, {
 					pid: createdProjectId,
 					payee: draft.payee.trim(),
 					amount,
 					deadline,
 					dependencies,
 				})
+				lastHash = txHash
 
 				setNodeMeta({
 					pid: Number(createdProjectId),
@@ -288,7 +304,9 @@ const SetupPage: React.FC = () => {
 			addNotification(
 				`Todos los entregables fueron registrados en el Proyecto #${createdProjectId.toString()}.`,
 				"success",
+				lastHash ? { txHash: lastHash } : undefined,
 			)
+			void updateBalances()
 			setStep(3)
 		} catch (err) {
 			const parsed = parseAdendaError(err)
@@ -424,15 +442,29 @@ const SetupPage: React.FC = () => {
 						</div>
 
 						<div className={styles.field}>
+							<label className={styles.label} htmlFor="setup-arbiter">
+								Árbitro Neutral (Dispute Resolver · opcional)
+							</label>
+							<input
+								id="setup-arbiter"
+								type="text"
+								value={arbiter}
+								onChange={(e) => setArbiter(e.target.value)}
+								placeholder="G... (vacío para solo 2-de-2 PM + Cliente)"
+							/>
+						</div>
+
+						<div className={styles.field}>
 							<label className={styles.label} htmlFor="setup-token">
-								Contrato Token USDC (SAC)
+								Token USDC oficial del contrato (solo lectura)
 							</label>
 							<input
 								id="setup-token"
 								type="text"
-								value={tokenAddress}
-								onChange={(e) => setTokenAddress(e.target.value)}
-								placeholder="C... (usa PUBLIC_USDC_CONTRACT_ID por defecto)"
+								value={officialUsdc}
+								placeholder="Cargando desde get_config()..."
+								readOnly
+								disabled
 							/>
 						</div>
 

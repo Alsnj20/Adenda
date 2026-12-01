@@ -23,7 +23,6 @@ pub fn release_batch(
     node_ids: Vec<u64>,
 ) -> Result<(), AdendaError> {
     let proj = project::get(env, project_id)?;
-    proj.admin.require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -57,9 +56,24 @@ pub fn release_batch(
 /// Cancels a project: marks it cancelled, pays out Approved nodes, cancels
 /// Draft/Funded nodes, and issues a single refund of unexecuted funded amounts
 /// back to `proj.funder`.
-pub fn cancel_project(env: &Env, project_id: u64) -> Result<i128, AdendaError> {
+///
+/// Requires either the project's neutral `arbiter` (`by_arbiter == true`) or
+/// 2-of-2 authorization from both `proj.admin` and `proj.funder` (`by_arbiter == false`).
+pub fn cancel_project(
+    env: &Env,
+    project_id: u64,
+    by_arbiter: bool,
+) -> Result<i128, AdendaError> {
     let mut proj = project::get(env, project_id)?;
-    proj.admin.require_auth();
+    if by_arbiter {
+        match &proj.arbiter {
+            Some(arb) => arb.require_auth(),
+            None => return Err(AdendaError::Unauthorized),
+        }
+    } else {
+        proj.admin.require_auth();
+        proj.funder.require_auth();
+    }
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }

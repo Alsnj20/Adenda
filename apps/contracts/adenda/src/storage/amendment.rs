@@ -2,18 +2,21 @@ use soroban_sdk::Env;
 
 use crate::core::types::Amendment;
 use crate::error::AdendaError;
-use crate::storage::keys::DataKey;
+use crate::storage::keys::{DataKey, bump_persistent};
 
 pub fn get(env: &Env, project_id: u64, amendment_id: u64) -> Result<Amendment, AdendaError> {
-    env.storage()
+    let key = DataKey::Amendment(project_id, amendment_id);
+    let prop: Amendment = env
+        .storage()
         .persistent()
-        .get(&DataKey::Amendment(project_id, amendment_id))
-        .ok_or(AdendaError::AmendmentNotFound)
+        .get(&key)
+        .ok_or(AdendaError::AmendmentNotFound)?;
+    bump_persistent(env, &key);
+    Ok(prop)
 }
 
 pub fn set(env: &Env, prop: &Amendment) {
-    env.storage().persistent().set(
-        &DataKey::Amendment(prop.project_id, prop.id),
-        prop,
-    );
+    let key = DataKey::Amendment(prop.project_id, prop.id);
+    env.storage().persistent().set(&key, prop);
+    bump_persistent(env, &key);
 }

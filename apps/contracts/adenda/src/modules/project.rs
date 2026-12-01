@@ -7,8 +7,18 @@ use crate::events;
 use crate::modules::vault_adapter;
 use crate::storage::{node, project};
 
-pub fn create_project(env: &Env, admin: Address, funder: Address, token: Address) -> u64 {
+pub fn init(env: &Env, platform_admin: Address, usdc: Address) {
+    project::set_config(env, &platform_admin, &usdc);
+}
+
+pub fn create_project(
+    env: &Env,
+    admin: Address,
+    funder: Address,
+    arbiter: Option<Address>,
+) -> u64 {
     admin.require_auth();
+    let token = project::get_usdc(env);
     let id = project::next_project_id(env);
     project::set(
         env,
@@ -16,6 +26,7 @@ pub fn create_project(env: &Env, admin: Address, funder: Address, token: Address
             id,
             admin,
             funder,
+            arbiter,
             token,
             version: 1,
             node_count: 0,
@@ -85,7 +96,7 @@ pub fn claim_node_deposit(
     amount: i128,
 ) -> Result<NodeStatus, AdendaError> {
     let proj = project::get(env, project_id)?;
-    proj.admin.require_auth();
+    project::get_platform_admin(env).require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -122,9 +133,17 @@ pub fn claim_node_deposit(
     Ok(target.status)
 }
 
-pub fn approve_node(env: &Env, project_id: u64, node_id: u64) -> Result<(), AdendaError> {
+pub fn approve_node(
+    env: &Env,
+    project_id: u64,
+    node_id: u64,
+    approver: Address,
+) -> Result<(), AdendaError> {
     let proj = project::get(env, project_id)?;
-    proj.admin.require_auth();
+    approver.require_auth();
+    if approver != proj.funder && proj.arbiter.as_ref() != Some(&approver) {
+        return Err(AdendaError::Unauthorized);
+    }
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }

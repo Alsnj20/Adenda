@@ -7,27 +7,46 @@ export interface RoleBadgeProps {
 }
 
 export const RoleBadge: React.FC<RoleBadgeProps> = ({ role }) => {
-	let label = "Observador"
-	let toneClass = styles.badgeGray
+	const badges: Array<{ label: string; cls: string | undefined }> = []
 
-	if (role.isAdmin && role.isFunder) {
-		label = "Admin / Funder"
-		toneClass = styles.badgeIndigo
+	if (role.isPlatformAdmin) {
+		badges.push({
+			label: role.isAdmin ? "Operador Bell · Admin / PM" : "Operador Bell (Platform Admin)",
+			cls: styles.badgeIndigo,
+		})
+	} else if (role.isAdmin && role.isFunder) {
+		badges.push({ label: "Admin / Funder", cls: styles.badgeIndigo })
 	} else if (role.isAdmin) {
-		label = "Admin / PM"
-		toneClass = styles.badgeIndigo
-	} else if (role.isFunder) {
-		label = "Funder / Cliente"
-		toneClass = styles.badgeTeal
-	} else if (role.payeeNodeIds.length > 0) {
+		badges.push({ label: "Admin / PM", cls: styles.badgeIndigo })
+	}
+
+	if (role.isFunder && !(role.isAdmin && !role.isPlatformAdmin)) {
+		badges.push({ label: "Funder / Cliente", cls: styles.badgeTeal })
+	}
+
+	if (role.isArbiter) {
+		badges.push({ label: "Árbitro Neutral", cls: styles.badgeGreen })
+	}
+
+	if (role.payeeNodeIds.length > 0) {
 		const ids = role.payeeNodeIds.map((id) => `#${id.toString()}`).join(", ")
-		label = `Proveedor (${ids})`
-		toneClass = styles.badgeYellow
+		badges.push({ label: `Proveedor (${ids})`, cls: styles.badgeYellow })
+	}
+
+	if (badges.length === 0) {
+		badges.push({ label: "Observador", cls: styles.badgeGray })
 	}
 
 	return (
-		<span className={`${styles.badge} ${toneClass}`} data-testid="role-badge">
-			{label}
+		<span
+			style={{ display: "inline-flex", gap: "0.4rem", flexWrap: "wrap" }}
+			data-testid="role-badge"
+		>
+			{badges.map((b) => (
+				<span key={b.label} className={`${styles.badge} ${b.cls}`}>
+					{b.label}
+				</span>
+			))}
 		</span>
 	)
 }

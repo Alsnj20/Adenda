@@ -1,30 +1,97 @@
-import React, { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import React, { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import styles from "../components/adenda.module.css"
 import {
-	ADENDA_META_STORAGE_KEY,
-	type ProjectMeta,
-} from "../lib/adenda-meta"
+	type Amendment,
+	type Project,
+	type ProjectDashboard,
+	getAdendaConfig,
+	getAmendment,
+	getDashboard,
+	getProject,
+	getProjectCount,
+} from "../lib/adenda-client"
+import { formatUsdc, shortAddr } from "../lib/adenda-format"
+import { getProjectMeta } from "../lib/adenda-meta"
 
-function loadRecentLocalProjects(): ProjectMeta[] {
-	try {
-		const raw = localStorage.getItem(ADENDA_META_STORAGE_KEY)
-		if (!raw) return []
-		const parsed = JSON.parse(raw) as {
-			projects?: Record<string, ProjectMeta>
-		}
-		return Object.values(parsed.projects ?? {}).sort((a, b) => b.pid - a.pid)
-	} catch {
-		return []
+interface ProjectCardData {
+	pid: bigint
+	project: Project
+	dashboard: ProjectDashboard
+	amendments: Amendment[]
+}
+
+function getLifecyclePill(data: ProjectCardData): {
+	label: string
+	cls: string | undefined
+} {
+	const { dashboard, amendments } = data
+	const nodes = dashboard.nodes
+	const hasPendingAmendment = amendments.some((a) => !a.executed)
+
+	if (nodes.length > 0 && nodes.every((n) => n.status === "Cancelled")) {
+		return { label: "⚪ Cancelado", cls: styles.badgeGray }
 	}
+	const nonCancelled = nodes.filter((n) => n.status !== "Cancelled")
+	if (
+		nonCancelled.length > 0 &&
+		nonCancelled.every((n) => n.status === "Released")
+	) {
+		return { label: "✅ Pagado 100%", cls: styles.badgeGreen }
+	}
+	if (hasPendingAmendment) {
+		return { label: "⏳ Adenda Pendiente", cls: styles.badgeYellow }
+	}
+	if (dashboard.at_risk > 0) {
+		return { label: "⚠️ En Riesgo", cls: styles.badgeRed }
+	}
+	return { label: "🟢 En Curso", cls: styles.badgeTeal }
 }
 
 const Home: React.FC = () => {
 	const navigate = useNavigate()
 	const [projectIdInput, setProjectIdInput] = useState("")
 	const [inputError, setInputError] = useState<string | null>(null)
+	const cfg = getAdendaConfig()
 
-	const recentProjects = useMemo(() => loadRecentLocalProjects(), [])
+	const projectsQuery = useQuery<ProjectCardData[]>({
+		queryKey: ["adenda", "all-projects", cfg.adendaContractId],
+		enabled: Boolean(cfg.adendaContractId),
+		refetchInterval: 15_000,
+		queryFn: async () => {
+			const countBig = await getProjectCount()
+			const count = Number(countBig)
+			if (count <= 0) return []
+
+			const ids = Array.from({ length: count }, (_, idx) => BigInt(idx + 1))
+			const settled = await Promise.allSettled(
+				ids.map(async (pid): Promise<ProjectCardData> => {
+					const [dashboard, project] = await Promise.all([
+						getDashboard(pid),
+						getProject(pid),
+					])
+					const amCount = Number(project.amendment_count)
+					const amendments =
+						amCount > 0
+							? await Promise.all(
+									Array.from({ length: amCount }, (_, idx) =>
+										getAmendment(pid, BigInt(idx + 1)),
+									),
+								)
+							: []
+					return { pid, project, dashboard, amendments }
+				}),
+			)
+
+			return settled
+				.filter(
+					(r): r is PromiseFulfilledResult<ProjectCardData> =>
+						r.status === "fulfilled",
+				)
+				.map((r) => r.value)
+		},
+	})
 
 	const handleOpenProject = (e: React.FormEvent) => {
 		e.preventDefault()
@@ -37,12 +104,14 @@ const Home: React.FC = () => {
 		navigate(`/p/${cleaned}`)
 	}
 
+	const onChainProjects = projectsQuery.data ?? []
+
 	return (
 		<div className={styles.pageStack}>
 			{/* Hero */}
 			<section className={styles.hero}>
 				<span className={styles.heroEyebrow}>
-					Stellar Bell · Protocolo 30 · CAP-84 (W…)
+					Stellar Bell · Protocolo 30 · CAP-84 (W…) · Firma 1-Clic Testnet
 				</span>
 				<h1 className={styles.heroTitle}>
 					Adendas multiparte versionadas con custodia verificable en Stellar.
@@ -60,7 +129,7 @@ const Home: React.FC = () => {
 						className={`${styles.btn} ${styles.btnPrimary}`}
 						style={{ padding: "0.65rem 1.2rem", fontSize: "0.95rem" }}
 					>
-						Crear proyecto / Plantilla AndesTech
+						+ Nuevo Proyecto (Setup)
 					</Link>
 
 					<form
@@ -104,68 +173,207 @@ const Home: React.FC = () => {
 				)}
 			</section>
 
-			{/* Recent local projects */}
+			{/* Production Multi-Project Grid */}
 			<section className={styles.sectionCard}>
 				<div className={styles.sectionHeader}>
 					<div>
-						<h2 className={styles.sectionTitle}>Proyectos recientes locales</h2>
+						<h2 className={styles.sectionTitle}>
+							Proyectos activos en Stellar Testnet ({onChainProjects.length})
+						</h2>
 						<p className={styles.sectionSubtitle}>
-							Proyectos guardados en este navegador (metadatos off-chain
-							vinculados al contrato).
+							Consultados en vivo desde <code>get_project_count()</code> en el
+							contrato <code>{shortAddr(cfg.adendaContractId || "—")}</code>.
 						</p>
 					</div>
-					<Link to="/setup" className={`${styles.btn} ${styles.btnSm}`}>
-						+ Nuevo proyecto
-					</Link>
+					<div className={styles.actionRow}>
+						<button
+							type="button"
+							className={`${styles.btn} ${styles.btnSm}`}
+							onClick={() => void projectsQuery.refetch()}
+							disabled={projectsQuery.isFetching}
+						>
+							{projectsQuery.isFetching ? "Actualizando…" : "Actualizar"}
+						</button>
+						<Link
+							to="/setup"
+							className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+						>
+							+ Nuevo Proyecto (Setup)
+						</Link>
+					</div>
 				</div>
 
-				{recentProjects.length === 0 ? (
+				{projectsQuery.isLoading && onChainProjects.length === 0 ? (
 					<div className={styles.emptyState}>
-						No hay proyectos recientes guardados localmente. Crea uno nuevo con
-						la plantilla <strong>AndesTech (Portal Minero)</strong> o abre un ID
-						existente arriba.
+						Cargando proyectos desde Stellar Testnet RPC…
+					</div>
+				) : projectsQuery.isError ? (
+					<div className={`${styles.alertBox} ${styles.alertError}`} role="alert">
+						No se pudieron cargar los proyectos on-chain. Verifica{" "}
+						<code>PUBLIC_ADENDA_CONTRACT_ID</code> y la conexión RPC.
+					</div>
+				) : onChainProjects.length === 0 ? (
+					<div className={styles.emptyState}>
+						Aún no hay proyectos registrados en este contrato. Crea uno nuevo
+						con <strong>+ Nuevo Proyecto (Setup)</strong> o ejecuta el flujo CLI.
 					</div>
 				) : (
 					<div className={styles.amendmentGrid}>
-						{recentProjects.map((proj) => (
-							<Link
-								key={proj.pid}
-								to={`/p/${proj.pid}`}
-								className={styles.amendmentCard}
-							>
-								<div className={styles.amendmentMetaRow}>
-									<span className={`${styles.badge} ${styles.badgeIndigo}`}>
-										Proyecto #{proj.pid}
-									</span>
-									<span>{proj.client || "Sin cliente"}</span>
-								</div>
-								<div style={{ fontWeight: 700, fontSize: "1rem" }}>
-									{proj.name}
-								</div>
-								{proj.description && (
-									<div
-										style={{
-											fontSize: "0.84rem",
-											color: "var(--adenda-text-secondary)",
-										}}
-									>
-										{proj.description}
-									</div>
-								)}
+						{onChainProjects.map((item) => {
+							const meta = getProjectMeta(item.pid)
+							const statusPill = getLifecyclePill(item)
+							const coveragePct = Math.min(
+								100,
+								Math.round(item.dashboard.coverage_bps / 100),
+							)
+							const pendingAmendments = item.amendments.filter(
+								(a) => !a.executed,
+							)
+							const firstPending = pendingAmendments[0]
+
+							return (
 								<div
+									key={item.pid.toString()}
+									className={styles.amendmentCard}
 									style={{
-										fontSize: "0.82rem",
-										fontWeight: 600,
-										color: "var(--adenda-indigo)",
-										marginTop: "auto",
+										cursor: "default",
+										display: "flex",
+										flexDirection: "column",
+										gap: "0.7rem",
 									}}
 								>
-									Abrir tablero →
+									{/* Top badges */}
+									<div className={styles.amendmentMetaRow}>
+										<div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+											<span className={`${styles.badge} ${styles.badgeIndigo}`}>
+												#{item.pid.toString()} · v
+												{item.dashboard.version.toString()}
+											</span>
+											<span className={`${styles.badge} ${statusPill.cls}`}>
+												{statusPill.label}
+											</span>
+										</div>
+										<span style={{ fontSize: "0.76rem", color: "var(--adenda-text-muted)" }}>
+											{item.dashboard.nodes.length} nodos
+										</span>
+									</div>
+
+									{/* Title & Client */}
+									<div>
+										<div style={{ fontWeight: 700, fontSize: "1.02rem", color: "var(--adenda-text)" }}>
+											{meta?.name || `Proyecto #${item.pid.toString()}`}
+										</div>
+										<div style={{ fontSize: "0.82rem", color: "var(--adenda-text-secondary)" }}>
+											Cliente: {meta?.client || shortAddr(item.project.funder)}
+										</div>
+									</div>
+
+									{/* Budget & Coverage bar */}
+									<div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+										<div
+											style={{
+												display: "flex",
+												justifyContent: "space-between",
+												fontSize: "0.82rem",
+											}}
+										>
+											<span>
+												Presupuesto:{" "}
+												<strong>
+													{formatUsdc(item.dashboard.budget, { compact: true })}
+												</strong>
+											</span>
+											<span>
+												Cobertura: <strong>{coveragePct}%</strong>
+											</span>
+										</div>
+										<div
+											style={{
+												height: "7px",
+												borderRadius: "999px",
+												background: "#e2e8f0",
+												overflow: "hidden",
+											}}
+											aria-label={`Cobertura ${coveragePct}%`}
+										>
+											<div
+												style={{
+													width: `${coveragePct}%`,
+													height: "100%",
+													borderRadius: "999px",
+													background:
+														coveragePct === 100 ? "#16a34a" : "#4f46e5",
+													transition: "width 0.3s ease",
+												}}
+											/>
+										</div>
+									</div>
+
+									{/* Amendments summary */}
+									<div
+										style={{
+											fontSize: "0.8rem",
+											color: "var(--adenda-text-secondary)",
+											display: "flex",
+											justifyContent: "space-between",
+										}}
+									>
+										<span>
+											Adendas activas:{" "}
+											<strong>{pendingAmendments.length}</strong> /{" "}
+											{item.amendments.length} total
+										</span>
+										{item.project.arbiter && (
+											<span title={`Árbitro: ${item.project.arbiter}`}>
+												⚖️ Con Árbitro
+											</span>
+										)}
+									</div>
+
+									{/* Direct action buttons */}
+									<div
+										style={{
+											display: "flex",
+											gap: "0.5rem",
+											marginTop: "auto",
+											paddingTop: "0.25rem",
+											flexWrap: "wrap",
+										}}
+									>
+										<Link
+											to={`/p/${item.pid.toString()}`}
+											className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+										>
+											Abrir Tablero
+										</Link>
+										{firstPending && (
+											<Link
+												to={`/p/${item.pid.toString()}/a/${firstPending.id.toString()}`}
+												className={`${styles.btn} ${styles.btnSm}`}
+												style={{
+													borderColor: "var(--adenda-yellow-border)",
+													background: "var(--adenda-yellow-bg)",
+													color: "var(--adenda-yellow-text)",
+												}}
+											>
+												Ver Adenda #{firstPending.id.toString()}
+											</Link>
+										)}
+									</div>
 								</div>
-							</Link>
-						))}
+							)
+						})}
 					</div>
 				)}
+
+				<div
+					className={styles.alertBox}
+					style={{ marginTop: "1rem", fontSize: "0.82rem" }}
+				>
+					<strong>Tip CLI:</strong> También puedes crear y ejecutar un flujo
+					completo end-to-end en Testnet desde la terminal ejecutando{" "}
+					<code>bun run apps/scripts/new-flow.ts</code>.
+				</div>
 			</section>
 
 			{/* Value props */}

@@ -118,12 +118,17 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 	}
 
 	const handleReleaseSelected = async () => {
-		if (activeSelectedIds.length === 0) return
-		await onReleaseBatch(activeSelectedIds.map((id) => BigInt(id)))
+		const idsToRelease =
+			activeSelectedIds.length > 0 ? activeSelectedIds : approvedIds
+		if (idsToRelease.length === 0) return
+		await onReleaseBatch(idsToRelease.map((id) => BigInt(id)))
 		setSelectedForRelease([])
 	}
 
 	const isBusy = Boolean(busyAction)
+	const showReleaseControls = approvedIds.length > 0
+	const effectiveReleaseCount =
+		activeSelectedIds.length > 0 ? activeSelectedIds.length : approvedIds.length
 
 	return (
 		<section className={styles.sectionCard}>
@@ -135,39 +140,51 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 					</p>
 				</div>
 
-				{role.isAdmin && approvedIds.length > 0 && (
-					<div className={styles.actionRow}>
-						<button
-							type="button"
-							className={`${styles.btn} ${styles.btnSm}`}
-							onClick={toggleSelectAllApproved}
-							disabled={isBusy}
-						>
-							{activeSelectedIds.length === approvedIds.length
-								? "Deseleccionar aprobados"
-								: `Seleccionar aprobados (${approvedIds.length})`}
-						</button>
-						<button
-							type="button"
-							className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
-							disabled={isBusy || activeSelectedIds.length === 0}
-							onClick={() => void handleReleaseSelected()}
-						>
-							{busyAction === "release-batch"
-								? "Liberando..."
-								: `Liberar lote (${activeSelectedIds.length})`}
-						</button>
+				{showReleaseControls && (
+					<div
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							alignItems: "flex-end",
+							gap: "0.35rem",
+						}}
+					>
+						<div className={styles.actionRow}>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnSm}`}
+								onClick={toggleSelectAllApproved}
+								disabled={isBusy || !role.canRelease}
+							>
+								{activeSelectedIds.length === approvedIds.length
+									? "Deseleccionar aprobados"
+									: `Seleccionar aprobados (${approvedIds.length})`}
+							</button>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+								disabled={isBusy || !role.canRelease || effectiveReleaseCount === 0}
+								onClick={() => void handleReleaseSelected()}
+							>
+								{busyAction === "release-batch"
+									? "Liberando..."
+									: `Liberar lote (${effectiveReleaseCount})`}
+							</button>
+						</div>
+						<span className={`${styles.badge} ${styles.badgeTeal}`}>
+							Cobro permissionless: cualquier proveedor puede cobrar
+						</span>
 					</div>
 				)}
 			</div>
 
-			{role.isAdmin && activeSelectedIds.length > 0 && (
+			{activeSelectedIds.length > 0 && role.canRelease && (
 				<div className={styles.batchBar}>
 					<span>
 						<strong>{activeSelectedIds.length}</strong> entregable
 						{activeSelectedIds.length === 1 ? "" : "s"} seleccionado
 						{activeSelectedIds.length === 1 ? "" : "s"} para pago atómico en
-						lote.
+						lote (permissionless).
 					</span>
 					<button
 						type="button"
@@ -191,13 +208,15 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 					<table className={styles.table}>
 						<thead>
 							<tr>
-								{role.isAdmin && <th style={{ width: 34 }} aria-label="Seleccionar" />}
+								{showReleaseControls && (
+									<th style={{ width: 34 }} aria-label="Seleccionar" />
+								)}
 								<th>Estado</th>
 								<th>Entregable / Proveedor</th>
 								<th>Fondeo</th>
 								<th>Fecha límite</th>
 								<th>Alerta</th>
-								{role.isAdmin && <th>Acciones</th>}
+								<th>Acciones</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -213,24 +232,23 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 									node.amount > node.funded_amount
 										? node.amount - node.funded_amount
 										: 0n
-								const canClaim =
-									role.isAdmin &&
+								const isClaimableState =
 									node.status === "Draft" &&
 									deficit > 0n &&
 									unallocatedVault > 0n
 								const claimAmount =
 									unallocatedVault < deficit ? unallocatedVault : deficit
-								const canApprove =
-									role.isAdmin && node.status === "Funded" && !node.blocked
+								const isApprovableState =
+									node.status === "Funded" && !node.blocked
 								const canSelectForBatch =
-									role.isAdmin && node.status === "Approved"
+									role.canRelease && node.status === "Approved"
 
 								return (
 									<tr
 										key={idStr}
 										onClick={() => onSelectNode(node.id)}
 									>
-										{role.isAdmin && (
+										{showReleaseControls && (
 											<td
 												onClick={(e) => e.stopPropagation()}
 												style={{ textAlign: "center" }}
@@ -289,14 +307,22 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 											</span>
 										</td>
 
-										{role.isAdmin && (
-											<td onClick={(e) => e.stopPropagation()}>
-												<div className={styles.actionRow}>
-													{canClaim && (
+										<td onClick={(e) => e.stopPropagation()}>
+											<div
+												className={styles.actionRow}
+												style={{ flexDirection: "column", alignItems: "flex-start", gap: "0.25rem" }}
+											>
+												{isClaimableState && (
+													<>
 														<button
 															type="button"
 															className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
-															disabled={isBusy}
+															disabled={isBusy || !role.canClaim}
+															title={
+																!role.canClaim
+																	? "Cambia a PM / Operador Bell en el selector superior"
+																	: undefined
+															}
 															onClick={() =>
 																void onClaimDeposit(node, claimAmount)
 															}
@@ -305,25 +331,59 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 																? "Reclamando..."
 																: `Reclamar depósito (${formatUsdc(claimAmount, { compact: true })})`}
 														</button>
-													)}
-													{canApprove && (
+														{!role.canClaim && (
+															<span className={styles.helperText}>
+																Cambia a PM / Operador Bell en el selector superior
+															</span>
+														)}
+													</>
+												)}
+
+												{isApprovableState && (
+													<>
 														<button
 															type="button"
 															className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
-															disabled={isBusy}
+															disabled={isBusy || !role.canApprove}
+															title={
+																!role.canApprove
+																	? "Aprueba el Cliente o el Árbitro"
+																	: undefined
+															}
 															onClick={() => void onApproveNode(node)}
 														>
 															{busyAction === `approve-${idStr}`
 																? "Aprobando..."
 																: "Aprobar"}
 														</button>
-													)}
-													{!canClaim && !canApprove && (
+														{!role.canApprove && (
+															<span className={styles.helperText}>
+																Aprueba el Cliente o el Árbitro
+															</span>
+														)}
+													</>
+												)}
+
+												{node.status === "Approved" && (
+													<button
+														type="button"
+														className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+														disabled={isBusy || !role.canRelease}
+														onClick={() => void onReleaseBatch([node.id])}
+													>
+														{busyAction === "release-batch"
+															? "Liberando..."
+															: "Cobrar / Liberar"}
+													</button>
+												)}
+
+												{!isClaimableState &&
+													!isApprovableState &&
+													node.status !== "Approved" && (
 														<span className={styles.helperText}>—</span>
 													)}
-												</div>
-											</td>
-										)}
+											</div>
+										</td>
 									</tr>
 								)
 							})}

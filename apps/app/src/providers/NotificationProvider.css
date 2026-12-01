@@ -47,3 +47,14 @@
 	border-color: var(--color-warning);
 	color: var(--color-warning);
 }
+
+.notification-tx-link {
+	margin-top: 0.35rem;
+	font-size: 0.78rem;
+}
+
+.notification-tx-link a {
+	color: #4f46e5;
+	font-weight: 600;
+	text-decoration: underline;
+}
