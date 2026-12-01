@@ -47,7 +47,7 @@ src/
 │   └── vault_adapter.rs  # PUERTO financiero (hoy: stub contable)
 ├── events/           # AmendmentCreated, SignAdded, VersionActivated,
 │                     # FundsLocked, BatchReleased, ProjectCancelled
-└── tests/            # setup + test_dag + test_amendment + test_settlement
+└── tests/            # setup + test_dag + test_amendment + test_settlement + test_propagation
 ```
 
 ## Endpoints
@@ -79,13 +79,15 @@ src/
 
 ## Cómo correr (desde `apps/`)
 
-```sh
-# tests unitarios (17) — crate excluido del workspace, no `cargo test -p`
-cargo test --manifest-path contracts/adenda/Cargo.toml
+La suite y el estado de las pruebas de Bell se detallan en el [plan de pruebas](../../../docs/specs/06-test-plan.md).
 
-# un archivo / un test
-cargo test --manifest-path contracts/adenda/Cargo.toml test_dag
-cargo test --manifest-path contracts/adenda/Cargo.toml stays_on_v1_until_last_signature
+```sh
+# Pruebas unitarias del contrato
+cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml
+
+# Filtrar por módulo o por nombre de prueba
+cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml test_propagation
+cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml stays_on_v1_until_last_signature
 
 # compilar (requiere stellar-cli >= 30)
 stellar contract build --manifest-path contracts/adenda/Cargo.toml
