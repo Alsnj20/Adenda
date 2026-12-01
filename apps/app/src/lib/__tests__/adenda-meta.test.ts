@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import {
 	ANDESTECH_PRESET,
+	PRODUCTION_PRESETS,
 	applyAndesTechPreset,
 	clearAdendaMeta,
 	exportProjectBundle,
 	getAmendmentMeta,
 	getNodeMeta,
 	getProjectMeta,
+	hydrateProductionPresets,
 	importProjectBundle,
 	setAmendmentMeta,
 	setNodeMeta,
@@ -68,5 +70,15 @@ describe("adenda-meta", () => {
 	it("rejects malformed bundle JSON", () => {
 		expect(() => importProjectBundle("{bad json")).toThrow()
 		expect(() => importProjectBundle(JSON.stringify({ version: 2 }))).toThrow()
+	})
+
+	it("hydrates all 4 production presets without overwriting existing metadata", () => {
+		hydrateProductionPresets()
+		expect(PRODUCTION_PRESETS).toHaveLength(4)
+		expect(getProjectMeta(1)?.name).toContain("AndesTech")
+		expect(getProjectMeta(2)?.name).toContain("SolarGrid")
+		expect(getProjectMeta(3)?.name).toContain("BioLab")
+		expect(getProjectMeta(4)?.name).toContain("AgroChain")
+		expect(getAmendmentMeta(2, 1)?.title).toContain("Subestación")
 	})
 })
