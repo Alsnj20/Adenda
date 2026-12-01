@@ -37,9 +37,13 @@ pub enum AdendaError {
     InvalidChange = 304,
     Unauthorized = 305,
     InvalidAmount = 306,
+    InvalidDeadline = 307,
 
-    // -- 4xx: settlement --
+    // -- 4xx: settlement & vault --
     NotApprovable = 401,
+    Overfunding = 402,
+    VaultUnderfunded = 403,
+    PushUnproven = 404,
 }
 
 // Test-only human rendering for failure logs (`println!("{err}")`). Kept out
@@ -63,8 +67,12 @@ impl ::core::fmt::Display for AdendaError {
             AdendaError::InvalidChange => "Empty change, bad target, or tombstoned node",
             AdendaError::Unauthorized => "Caller is not authorized for this endpoint",
             AdendaError::InvalidAmount => "Amount must be positive and not overflow",
+            AdendaError::InvalidDeadline => "Deadline must be in the future",
 
-            AdendaError::NotApprovable => "Node is not Approved or not fully funded",
+            AdendaError::NotApprovable => "Node is not Funded/Approved or not fully funded",
+            AdendaError::Overfunding => "Deposit exceeds the remaining required amount",
+            AdendaError::VaultUnderfunded => "Vault lacks sufficient unallocated token balance",
+            AdendaError::PushUnproven => "Push transfer could not be verified",
         };
         write!(f, "{msg}")
     }

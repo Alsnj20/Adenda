@@ -2,9 +2,8 @@
 
 //! Adenda: versioned multi-party amendments over a DAG of obligations.
 //!
-//! Slice implemented here: graph + amendment state machine + read-only
-//! dashboard. No custody, no token transfers (see `modules::vault_adapter`
-//! for the financial port left open for the Bell / Trustless Work decision).
+//! Uses a Bell (Protocol 30 / CAP-84) Push+Claim SAC vault via
+//! `modules::vault_adapter`.
 
 pub mod contract;
 pub mod core;

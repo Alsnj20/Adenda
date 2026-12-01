@@ -1,0 +1,830 @@
+import {
+	Account,
+	Address,
+	BASE_FEE,
+	Contract,
+	TransactionBuilder,
+	nativeToScVal,
+	rpc,
+	scValToNative,
+	xdr,
+} from "@stellar-scaffold/app-lib/sdk"
+import { parseAdendaError } from "./adenda-errors"
+import {
+	authorizeSorobanEntriesWithSecrets,
+	signXdrWithAdditionalSecrets,
+} from "./testnet-signer"
+
+export type NodeStatus =
+	| "Draft"
+	| "Funded"
+	| "Approved"
+	| "Released"
+	| "Cancelled"
+
+export interface ContractConfig {
+	platform_admin: string
+	usdc: string
+}
+
+export interface Project {
+	id: bigint
+	admin: string
+	funder: string
+	arbiter: string | null
+	version: bigint
+	node_count: bigint
+	amendment_count: bigint
+	usdc?: string
+}
+
+export interface NodeView {
+	id: bigint
+	payee: string
+	amount: bigint
+	funded_amount: bigint
+	deadline: bigint
+	status: NodeStatus
+	blocked: boolean
+	dependencies?: bigint[]
+}
+
+export interface ProjectDashboard {
+	project_id: bigint
+	version: bigint
+	budget: bigint
+	funded: bigint
+	coverage_bps: number
+	at_risk: number
+	nodes: NodeView[]
+	vault_balance?: bigint
+	unallocated_vault?: bigint
+}
+
+export interface NodeChange {
+	target?: bigint | null
+	payee?: string | null
+	amount?: bigint | null
+	deadline?: bigint | null
+	dependencies?: bigint[] | null
+}
+
+export interface Amendment {
+	id: bigint
+	project_id: bigint
+	changes: NodeChange[]
+	required_signers: string[]
+	signatures: string[]
+	required_funding: bigint
+	funded_so_far: bigint
+	executed: boolean
+}
+
+export interface AmendmentImpact {
+	budget_before: bigint
+	budget_after: bigint
+	delta: bigint
+	max_deadline_before: bigint
+	max_deadline_after: bigint
+	required_funding: bigint
+	affected: bigint[]
+}
+
+export interface AdendaClientConfig {
+	adendaContractId: string
+	usdcContractId: string
+	rpcUrl: string
+	networkPassphrase: string
+	allowHttp?: boolean
+}
+
+export interface TxSigner {
+	publicKey: string
+	signTransaction: (
+		xdrStr: string,
+		opts?: { networkPassphrase?: string; address?: string },
+	) => Promise<{ signedTxXdr: string }>
+}
+
+// Valid zero-byte Ed25519 public key used purely for read-only Soroban simulations
+const SIMULATION_SOURCE_ACCOUNT =
+	"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
+
+let latestTxHash: string | null = null
+
+export function getLastTxHash(): string | null {
+	return latestTxHash
+}
+
+export function getAdendaConfig(): AdendaClientConfig {
+	const env = (import.meta.env ?? {}) as Record<string, string | undefined>
+	const rpcUrl =
+		env.PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org"
+	return {
+		adendaContractId: env.PUBLIC_ADENDA_CONTRACT_ID || "",
+		usdcContractId: env.PUBLIC_USDC_CONTRACT_ID || "",
+		rpcUrl,
+		networkPassphrase:
+			env.PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
+			"Test SDF Network ; September 2015",
+		allowHttp: rpcUrl.startsWith("http://"),
+	}
+}
+
+function createServer(cfg: AdendaClientConfig): rpc.Server {
+	return new rpc.Server(cfg.rpcUrl, { allowHttp: Boolean(cfg.allowHttp) })
+}
+
+function requireContractId(id: string, name: string): string {
+	if (!id) {
+		throw new Error(`Missing ${name} environment variable`)
+	}
+	return id
+}
+
+function toBigInt(v: unknown, fallback = 0n): bigint {
+	if (typeof v === "bigint") return v
+	if (typeof v === "number") return BigInt(Math.trunc(v))
+	if (typeof v === "string" && /^-?\d+$/.test(v)) return BigInt(v)
+	return fallback
+}
+
+function normalizeNodeStatus(raw: unknown): NodeStatus {
+	const tag = Array.isArray(raw) ? raw[0] : raw
+	switch (tag) {
+		case "Draft":
+		case "Funded":
+		case "Approved":
+		case "Released":
+		case "Cancelled":
+			return tag
+		default:
+			return "Draft"
+	}
+}
+
+function normalizeNodeView(raw: Record<string, unknown>): NodeView {
+	const deps = Array.isArray(raw.dependencies)
+		? raw.dependencies.map((d) => toBigInt(d))
+		: undefined
+	return {
+		id: toBigInt(raw.id),
+		payee: String(raw.payee ?? ""),
+		amount: toBigInt(raw.amount),
+		funded_amount: toBigInt(raw.funded_amount),
+		deadline: toBigInt(raw.deadline),
+		status: normalizeNodeStatus(raw.status),
+		blocked: Boolean(raw.blocked),
+		...(deps ? { dependencies: deps } : {}),
+	}
+}
+
+function normalizeProject(raw: Record<string, unknown>): Project {
+	return {
+		id: toBigInt(raw.id),
+		admin: String(raw.admin ?? ""),
+		funder: String(raw.funder ?? ""),
+		arbiter: raw.arbiter != null && String(raw.arbiter).length > 0 ? String(raw.arbiter) : null,
+		version: toBigInt(raw.version),
+		node_count: toBigInt(raw.node_count),
+		amendment_count: toBigInt(raw.amendment_count),
+		...(raw.usdc ? { usdc: String(raw.usdc) } : {}),
+	}
+}
+
+function normalizeNodeChange(raw: Record<string, unknown>): NodeChange {
+	return {
+		target: raw.target != null ? toBigInt(raw.target) : null,
+		payee: raw.payee != null ? String(raw.payee) : null,
+		amount: raw.amount != null ? toBigInt(raw.amount) : null,
+		deadline: raw.deadline != null ? toBigInt(raw.deadline) : null,
+		dependencies: Array.isArray(raw.dependencies)
+			? raw.dependencies.map((d) => toBigInt(d))
+			: null,
+	}
+}
+
+function normalizeAmendment(raw: Record<string, unknown>): Amendment {
+	return {
+		id: toBigInt(raw.id),
+		project_id: toBigInt(raw.project_id),
+		changes: Array.isArray(raw.changes)
+			? raw.changes.map((c) => normalizeNodeChange(c as Record<string, unknown>))
+			: [],
+		required_signers: Array.isArray(raw.required_signers)
+			? raw.required_signers.map(String)
+			: [],
+		signatures: Array.isArray(raw.signatures)
+			? raw.signatures.map(String)
+			: [],
+		required_funding: toBigInt(raw.required_funding),
+		funded_so_far: toBigInt(raw.funded_so_far),
+		executed: Boolean(raw.executed),
+	}
+}
+
+function normalizeImpact(raw: Record<string, unknown>): AmendmentImpact {
+	return {
+		budget_before: toBigInt(raw.budget_before),
+		budget_after: toBigInt(raw.budget_after),
+		delta: toBigInt(raw.delta),
+		max_deadline_before: toBigInt(raw.max_deadline_before),
+		max_deadline_after: toBigInt(raw.max_deadline_after),
+		required_funding: toBigInt(raw.required_funding),
+		affected: Array.isArray(raw.affected)
+			? raw.affected.map((id) => toBigInt(id))
+			: [],
+	}
+}
+
+function encodeU64(val: bigint | number): xdr.ScVal {
+	return nativeToScVal(BigInt(val), { type: "u64" })
+}
+
+function encodeI128(val: bigint | number): xdr.ScVal {
+	return nativeToScVal(BigInt(val), { type: "i128" })
+}
+
+function encodeBool(val: boolean): xdr.ScVal {
+	return nativeToScVal(val, { type: "bool" })
+}
+
+function encodeAddress(addr: string): xdr.ScVal {
+	return Address.fromString(addr).toScVal()
+}
+
+function encodeOptionAddress(addr?: string | null): xdr.ScVal {
+	if (!addr) return xdr.ScVal.scvVoid()
+	return encodeAddress(addr)
+}
+
+function encodeU64Vec(ids: readonly (bigint | number)[]): xdr.ScVal {
+	return xdr.ScVal.scvVec(ids.map((id) => encodeU64(id)))
+}
+
+function encodeVoid(): xdr.ScVal {
+	return xdr.ScVal.scvVoid()
+}
+
+/**
+ * Encode `NodeChange` into a Soroban `ScVal` map with alphabetically sorted keys:
+ * `amount`, `deadline`, `dependencies`, `payee`, `target`.
+ */
+function encodeNodeChange(change: NodeChange): xdr.ScVal {
+	const entries: xdr.ScMapEntry[] = [
+		new xdr.ScMapEntry({
+			key: nativeToScVal("amount", { type: "symbol" }),
+			val:
+				change.amount != null ? encodeI128(change.amount) : encodeVoid(),
+		}),
+		new xdr.ScMapEntry({
+			key: nativeToScVal("deadline", { type: "symbol" }),
+			val:
+				change.deadline != null ? encodeU64(change.deadline) : encodeVoid(),
+		}),
+		new xdr.ScMapEntry({
+			key: nativeToScVal("dependencies", { type: "symbol" }),
+			val:
+				change.dependencies != null
+					? encodeU64Vec(change.dependencies)
+					: encodeVoid(),
+		}),
+		new xdr.ScMapEntry({
+			key: nativeToScVal("payee", { type: "symbol" }),
+			val:
+				change.payee != null ? encodeAddress(change.payee) : encodeVoid(),
+		}),
+		new xdr.ScMapEntry({
+			key: nativeToScVal("target", { type: "symbol" }),
+			val:
+				change.target != null ? encodeU64(change.target) : encodeVoid(),
+		}),
+	]
+	return xdr.ScVal.scvMap(entries)
+}
+
+function encodeNodeChanges(changes: readonly NodeChange[]): xdr.ScVal {
+	return xdr.ScVal.scvVec(changes.map(encodeNodeChange))
+}
+
+async function simulateRead<T>(
+	cfg: AdendaClientConfig,
+	contractId: string,
+	method: string,
+	args: xdr.ScVal[],
+): Promise<T> {
+	const server = createServer(cfg)
+	const contract = new Contract(contractId)
+	const source = new Account(SIMULATION_SOURCE_ACCOUNT, "0")
+	const tx = new TransactionBuilder(source, {
+		fee: BASE_FEE,
+		networkPassphrase: cfg.networkPassphrase,
+	})
+		.addOperation(contract.call(method, ...args))
+		.setTimeout(30)
+		.build()
+
+	const sim = await server.simulateTransaction(tx)
+	if (rpc.Api.isSimulationError(sim)) {
+		const parsed = parseAdendaError(sim.error)
+		const error = new Error(parsed.message) as Error & {
+			code?: number | null
+			raw?: string
+		}
+		error.code = parsed.code
+		error.raw = sim.error
+		throw error
+	}
+
+	if (!sim.result) {
+		throw new Error(`Simulation returned no result for ${method}`)
+	}
+
+	return scValToNative(sim.result.retval) as T
+}
+
+async function invokeWrite<T>(
+	cfg: AdendaClientConfig,
+	signer: TxSigner,
+	contractId: string,
+	method: string,
+	args: xdr.ScVal[],
+	extraSignerSecrets?: readonly string[],
+): Promise<{ result: T; txHash: string }> {
+	const server = createServer(cfg)
+	const contract = new Contract(contractId)
+	const sourceAccount = await server.getAccount(signer.publicKey)
+
+	const baseOp = contract.call(method, ...args)
+	let tx = new TransactionBuilder(sourceAccount, {
+		fee: BASE_FEE,
+		networkPassphrase: cfg.networkPassphrase,
+	})
+		.addOperation(baseOp)
+		.setTimeout(180)
+		.build()
+
+	let prepared
+	try {
+		if (extraSignerSecrets && extraSignerSecrets.length > 0) {
+			// Multi-party Soroban auth (e.g. 2-of-2 cancel_project with admin + funder):
+			// Simulate, sign non-source SorobanAuthorizationEntry items, and assemble.
+			const sim = await server.simulateTransaction(tx)
+			if (rpc.Api.isSimulationError(sim)) {
+				throw new Error(sim.error)
+			}
+			const rawAuth = sim.result?.auth ?? []
+			if (rawAuth.length > 0 && sim.result) {
+				const latestLedger = await server.getLatestLedger()
+				sim.result.auth = await authorizeSorobanEntriesWithSecrets(
+					rawAuth,
+					extraSignerSecrets,
+					latestLedger.sequence + 100,
+					cfg.networkPassphrase,
+				)
+			}
+			prepared = rpc.assembleTransaction(tx, sim).build()
+		} else {
+			prepared = await server.prepareTransaction(tx)
+		}
+	} catch (err) {
+		const parsed = parseAdendaError(err)
+		const error = new Error(parsed.message) as Error & {
+			code?: number | null
+			cause?: unknown
+		}
+		error.code = parsed.code
+		error.cause = err
+		throw error
+	}
+
+	let { signedTxXdr } = await signer.signTransaction(prepared.toXDR(), {
+		networkPassphrase: cfg.networkPassphrase,
+		address: signer.publicKey,
+	})
+
+	if (extraSignerSecrets && extraSignerSecrets.length > 0) {
+		signedTxXdr = signXdrWithAdditionalSecrets(
+			signedTxXdr,
+			cfg.networkPassphrase,
+			extraSignerSecrets,
+		).signedTxXdr
+	}
+
+	const signedTx = TransactionBuilder.fromXDR(
+		signedTxXdr,
+		cfg.networkPassphrase,
+	)
+	const sendResp = await server.sendTransaction(signedTx)
+	if (sendResp.status === "ERROR") {
+		const parsed = parseAdendaError(sendResp.errorResult ?? sendResp)
+		throw new Error(parsed.message)
+	}
+
+	// Poll until confirmed (max ~30s)
+	const deadline = Date.now() + 30_000
+	while (Date.now() < deadline) {
+		const txResp = await server.getTransaction(sendResp.hash)
+		if (txResp.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+			latestTxHash = sendResp.hash
+			const result = txResp.returnValue
+				? (scValToNative(txResp.returnValue) as T)
+				: (undefined as T)
+			return { result, txHash: sendResp.hash }
+		}
+		if (txResp.status === rpc.Api.GetTransactionStatus.FAILED) {
+			const parsed = parseAdendaError(txResp.resultXdr ?? txResp)
+			throw new Error(parsed.message)
+		}
+		await new Promise((r) => setTimeout(r, 1500))
+	}
+
+	throw new Error(
+		`Transacción enviada (${sendResp.hash}) pero agotó el tiempo de confirmación.`,
+	)
+}
+
+// ============================================================================
+// Read-only views (free RPC simulation, no wallet required)
+// ============================================================================
+
+export async function getConfig(
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<ContractConfig> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_config",
+		[],
+	)
+	return {
+		platform_admin: String(raw.platform_admin ?? ""),
+		usdc: String(raw.usdc ?? cfg.usdcContractId ?? ""),
+	}
+}
+
+export async function getProjectCount(
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<unknown>(
+		cfg,
+		contractId,
+		"get_project_count",
+		[],
+	)
+	return toBigInt(raw)
+}
+
+export async function getDashboard(
+	pid: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<ProjectDashboard> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_dashboard",
+		[encodeU64(pid)],
+	)
+	return {
+		project_id: toBigInt(raw.project_id),
+		version: toBigInt(raw.version),
+		budget: toBigInt(raw.budget),
+		funded: toBigInt(raw.funded),
+		coverage_bps: Number(raw.coverage_bps ?? 0),
+		at_risk: Number(raw.at_risk ?? 0),
+		nodes: Array.isArray(raw.nodes)
+			? raw.nodes.map((n) => normalizeNodeView(n as Record<string, unknown>))
+			: [],
+		...(raw.vault_balance != null
+			? { vault_balance: toBigInt(raw.vault_balance) }
+			: {}),
+		...(raw.unallocated_vault != null
+			? { unallocated_vault: toBigInt(raw.unallocated_vault) }
+			: {}),
+	}
+}
+
+export async function getProject(
+	pid: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<Project> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_project",
+		[encodeU64(pid)],
+	)
+	return normalizeProject(raw)
+}
+
+export async function getAmendment(
+	pid: bigint | number,
+	aid: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<Amendment> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_amendment",
+		[encodeU64(pid), encodeU64(aid)],
+	)
+	return normalizeAmendment(raw)
+}
+
+export async function previewImpact(
+	pid: bigint | number,
+	changes: readonly NodeChange[],
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<AmendmentImpact> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"preview_impact",
+		[encodeU64(pid), encodeNodeChanges(changes)],
+	)
+	return normalizeImpact(raw)
+}
+
+/**
+ * Query a Stellar account or contract's USDC balance via SAC `balance(id)` simulation.
+ */
+export async function fetchUsdcBalance(
+	address: string,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const usdcId = requireContractId(
+		cfg.usdcContractId,
+		"PUBLIC_USDC_CONTRACT_ID",
+	)
+	const raw = await simulateRead<unknown>(cfg, usdcId, "balance", [
+		encodeAddress(address),
+	])
+	return toBigInt(raw)
+}
+
+// ============================================================================
+// Write endpoints (Direct Testnet Keyring or Freighter signed)
+// ============================================================================
+
+export async function createProject(
+	params: {
+		admin: string
+		funder: string
+		arbiter?: string | null
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ projectId: bigint; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const args = [
+		encodeAddress(params.admin),
+		encodeAddress(params.funder),
+		encodeOptionAddress(params.arbiter),
+	]
+	const { result, txHash } = await invokeWrite<unknown>(
+		cfg,
+		{ publicKey: params.admin, signTransaction: params.signTransaction },
+		contractId,
+		"create_project",
+		args,
+	)
+	return { projectId: toBigInt(result), txHash }
+}
+
+export async function addNode(
+	signer: TxSigner,
+	params: {
+		pid: bigint | number
+		payee: string
+		amount: bigint
+		deadline: bigint | number
+		dependencies: readonly (bigint | number)[]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ nodeId: bigint; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<unknown>(
+		cfg,
+		signer,
+		contractId,
+		"add_node",
+		[
+			encodeU64(params.pid),
+			encodeAddress(params.payee),
+			encodeI128(params.amount),
+			encodeU64(params.deadline),
+			encodeU64Vec(params.dependencies),
+		],
+	)
+	return { nodeId: toBigInt(result), txHash }
+}
+
+export async function claimNodeDeposit(
+	signer: TxSigner,
+	pid: bigint | number,
+	nid: bigint | number,
+	amount: bigint,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ status: NodeStatus; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<unknown>(
+		cfg,
+		signer,
+		contractId,
+		"claim_node_deposit",
+		[encodeU64(pid), encodeU64(nid), encodeI128(amount)],
+	)
+	return { status: normalizeNodeStatus(result), txHash }
+}
+
+export async function approveNode(
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		approver: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { txHash } = await invokeWrite<void>(
+		cfg,
+		{ publicKey: params.approver, signTransaction: params.signTransaction },
+		contractId,
+		"approve_node",
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.nodeId),
+			encodeAddress(params.approver),
+		],
+	)
+	return { txHash }
+}
+
+export async function createAmendment(
+	signer: TxSigner,
+	pid: bigint | number,
+	changes: readonly NodeChange[],
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ amendmentId: bigint; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<unknown>(
+		cfg,
+		signer,
+		contractId,
+		"create_amendment",
+		[encodeU64(pid), encodeNodeChanges(changes)],
+	)
+	return { amendmentId: toBigInt(result), txHash }
+}
+
+export async function signAmendment(
+	signer: TxSigner,
+	pid: bigint | number,
+	aid: bigint | number,
+	signerAddress: string = signer.publicKey,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ executed: boolean; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<boolean>(
+		cfg,
+		signer,
+		contractId,
+		"sign_amendment",
+		[encodeU64(pid), encodeU64(aid), encodeAddress(signerAddress)],
+	)
+	return { executed: Boolean(result), txHash }
+}
+
+export async function claimPushDeposit(
+	signer: TxSigner,
+	pid: bigint | number,
+	aid: bigint | number,
+	amount: bigint,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ executed: boolean; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<boolean>(
+		cfg,
+		signer,
+		contractId,
+		"claim_push_deposit",
+		[encodeU64(pid), encodeU64(aid), encodeI128(amount)],
+	)
+	return { executed: Boolean(result), txHash }
+}
+
+export async function releaseBatch(
+	params: {
+		projectId: bigint | number
+		nodeIds: readonly (bigint | number)[]
+		sourceAddress: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { txHash } = await invokeWrite<void>(
+		cfg,
+		{
+			publicKey: params.sourceAddress,
+			signTransaction: params.signTransaction,
+		},
+		contractId,
+		"release_batch",
+		[encodeU64(params.projectId), encodeU64Vec(params.nodeIds)],
+	)
+	return { txHash }
+}
+
+export async function cancelProject(
+	params: {
+		projectId: bigint | number
+		byArbiter: boolean
+		sourceAddress: string
+		signTransaction: TxSigner["signTransaction"]
+		extraSignerSecrets?: readonly string[]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<{ refunded: bigint; txHash: string }> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result, txHash } = await invokeWrite<unknown>(
+		cfg,
+		{
+			publicKey: params.sourceAddress,
+			signTransaction: params.signTransaction,
+		},
+		contractId,
+		"cancel_project",
+		[encodeU64(params.projectId), encodeBool(params.byArbiter)],
+		!params.byArbiter ? params.extraSignerSecrets : undefined,
+	)
+	return { refunded: toBigInt(result), txHash }
+}

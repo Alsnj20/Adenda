@@ -1,0 +1,831 @@
+/* ==========================================================================
+   Adenda Design System — Crisp Editorial Light Theme
+   Matches @stellar-scaffold/app-lib tokens with high-contrast traffic lights
+   ========================================================================== */
+
+:root {
+	--adenda-green: #16a34a;
+	--adenda-green-bg: #dcfce7;
+	--adenda-green-border: #86efac;
+
+	--adenda-yellow: #eab308;
+	--adenda-yellow-text: #854d0e;
+	--adenda-yellow-bg: #fef9c3;
+	--adenda-yellow-border: #fde047;
+
+	--adenda-red: #dc2626;
+	--adenda-red-bg: #fee2e2;
+	--adenda-red-border: #fca5a5;
+
+	--adenda-gray: #64748b;
+	--adenda-gray-bg: #f1f5f9;
+	--adenda-gray-border: #cbd5e1;
+
+	--adenda-indigo: #4f46e5;
+	--adenda-indigo-bg: #eef2ff;
+	--adenda-indigo-border: #c7d2fe;
+
+	--adenda-teal: #0d9488;
+	--adenda-teal-bg: #f0fdfa;
+	--adenda-teal-border: #99f6e4;
+
+	--adenda-surface-elevated: #ffffff;
+	--adenda-surface-subtle: #f8fafc;
+	--adenda-border: #e2e8f0;
+	--adenda-border-strong: #cbd5e1;
+	--adenda-text: #0f172a;
+	--adenda-text-secondary: #475569;
+	--adenda-text-muted: #64748b;
+	--adenda-radius-sm: 6px;
+	--adenda-radius-md: 10px;
+	--adenda-radius-lg: 14px;
+	--adenda-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+	--adenda-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+	--adenda-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+/* Layout & Sections */
+.pageStack {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.sectionCard {
+	background: var(--adenda-surface-elevated);
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-lg);
+	padding: 1.25rem 1.5rem;
+	box-shadow: var(--adenda-shadow-sm);
+}
+
+.sectionHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 1rem;
+	flex-wrap: wrap;
+}
+
+.sectionTitle {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 650;
+	color: var(--adenda-text);
+	letter-spacing: -0.01em;
+}
+
+.sectionSubtitle {
+	margin: 0.2rem 0 0;
+	font-size: 0.85rem;
+	color: var(--adenda-text-muted);
+}
+
+/* Page Header */
+.pageHeader {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1rem;
+	flex-wrap: wrap;
+}
+
+.pageTitleRow {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.pageTitle {
+	margin: 0;
+	font-size: 1.6rem;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--adenda-text);
+}
+
+.headerActions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+/* Buttons */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	padding: 0.5rem 0.95rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	border-radius: var(--adenda-radius-sm);
+	border: 1px solid var(--adenda-border-strong);
+	background: #ffffff;
+	color: var(--adenda-text);
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+	background: var(--adenda-surface-subtle);
+	border-color: #94a3b8;
+}
+
+.btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.btnPrimary {
+	background: var(--adenda-indigo);
+	border-color: var(--adenda-indigo);
+	color: #ffffff;
+}
+
+.btnPrimary:hover:not(:disabled) {
+	background: #4338ca;
+	border-color: #4338ca;
+}
+
+.btnSuccess {
+	background: var(--adenda-green);
+	border-color: var(--adenda-green);
+	color: #ffffff;
+}
+
+.btnSuccess:hover:not(:disabled) {
+	background: #15803d;
+	border-color: #15803d;
+}
+
+.btnDanger {
+	background: #ffffff;
+	border-color: var(--adenda-red-border);
+	color: var(--adenda-red);
+}
+
+.btnDanger:hover:not(:disabled) {
+	background: var(--adenda-red-bg);
+	border-color: var(--adenda-red);
+}
+
+.btnDangerSolid {
+	background: var(--adenda-red);
+	border-color: var(--adenda-red);
+	color: #ffffff;
+}
+
+.btnDangerSolid:hover:not(:disabled) {
+	background: #b91c1c;
+	border-color: #b91c1c;
+}
+
+.btnSm {
+	padding: 0.3rem 0.65rem;
+	font-size: 0.8rem;
+}
+
+.btnGhost {
+	background: transparent;
+	border-color: transparent;
+	color: var(--adenda-text-secondary);
+}
+
+.btnGhost:hover:not(:disabled) {
+	background: var(--adenda-gray-bg);
+	border-color: transparent;
+	color: var(--adenda-text);
+}
+
+/* Badges & Pills */
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.2rem 0.6rem;
+	border-radius: 999px;
+	font-size: 0.76rem;
+	font-weight: 600;
+	border: 1px solid transparent;
+	white-space: nowrap;
+}
+
+.badgeGreen {
+	background: var(--adenda-green-bg);
+	color: #15803d;
+	border-color: var(--adenda-green-border);
+}
+
+.badgeYellow {
+	background: var(--adenda-yellow-bg);
+	color: var(--adenda-yellow-text);
+	border-color: var(--adenda-yellow-border);
+}
+
+.badgeRed {
+	background: var(--adenda-red-bg);
+	color: #b91c1c;
+	border-color: var(--adenda-red-border);
+}
+
+.badgeGray {
+	background: var(--adenda-gray-bg);
+	color: #475569;
+	border-color: var(--adenda-gray-border);
+}
+
+.badgeIndigo {
+	background: var(--adenda-indigo-bg);
+	color: var(--adenda-indigo);
+	border-color: var(--adenda-indigo-border);
+}
+
+.badgeTeal {
+	background: var(--adenda-teal-bg);
+	color: var(--adenda-teal);
+	border-color: var(--adenda-teal-border);
+}
+
+/* Traffic Light Dot */
+.dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	display: inline-block;
+	flex-shrink: 0;
+}
+
+.dotGreen {
+	background: var(--adenda-green);
+	box-shadow: 0 0 0 2px var(--adenda-green-bg);
+}
+
+.dotYellow {
+	background: var(--adenda-yellow);
+	box-shadow: 0 0 0 2px var(--adenda-yellow-bg);
+}
+
+.dotRed {
+	background: var(--adenda-red);
+	box-shadow: 0 0 0 2px var(--adenda-red-bg);
+}
+
+.dotGray {
+	background: var(--adenda-gray);
+	box-shadow: 0 0 0 2px var(--adenda-gray-bg);
+}
+
+/* KPI Grid */
+.kpiGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+	gap: 0.9rem;
+}
+
+.kpiCard {
+	background: var(--adenda-surface-elevated);
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-md);
+	padding: 0.95rem 1.1rem;
+	box-shadow: var(--adenda-shadow-sm);
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+.kpiLabel {
+	font-size: 0.74rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--adenda-text-muted);
+}
+
+.kpiValue {
+	font-size: 1.35rem;
+	font-weight: 700;
+	color: var(--adenda-text);
+	letter-spacing: -0.02em;
+	line-height: 1.2;
+}
+
+.kpiSub {
+	font-size: 0.78rem;
+	color: var(--adenda-text-secondary);
+}
+
+.progressTrack {
+	width: 100%;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--adenda-gray-bg);
+	overflow: hidden;
+	margin-top: 0.25rem;
+}
+
+.progressFill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--adenda-green);
+	transition: width 0.25s ease;
+}
+
+/* Bell Push+Claim Banner */
+.bellBanner {
+	background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
+	border: 1px solid var(--adenda-indigo-border);
+	border-radius: var(--adenda-radius-lg);
+	padding: 1.15rem 1.4rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+}
+
+.bellTopRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	flex-wrap: wrap;
+}
+
+.bellAddressBox {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	background: #ffffff;
+	border: 1px solid var(--adenda-border-strong);
+	border-radius: var(--adenda-radius-sm);
+	padding: 0.45rem 0.75rem;
+	font-family: Inconsolata, monospace;
+	font-size: 0.86rem;
+	color: var(--adenda-text);
+	word-break: break-all;
+}
+
+.bellControls {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	flex-wrap: wrap;
+}
+
+.bellInput {
+	max-width: 170px;
+	padding: 0.42rem 0.65rem !important;
+	font-size: 0.875rem !important;
+}
+
+/* SVG DAG */
+.dagViewport {
+	width: 100%;
+	overflow-x: auto;
+	background: var(--adenda-surface-subtle);
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-md);
+	padding: 0.5rem;
+}
+
+.dagLegend {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	flex-wrap: wrap;
+	font-size: 0.78rem;
+	color: var(--adenda-text-secondary);
+}
+
+.dagLegendItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.dagNodeGroup {
+	cursor: pointer;
+	transition: opacity 0.15s ease;
+}
+
+.dagNodeGroup:hover rect {
+	stroke-width: 2;
+}
+
+/* Table */
+.tableWrap {
+	width: 100%;
+	overflow-x: auto;
+}
+
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.88rem;
+}
+
+.table th {
+	text-align: left;
+	padding: 0.65rem 0.75rem;
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--adenda-text-muted);
+	border-bottom: 1px solid var(--adenda-border);
+	white-space: nowrap;
+}
+
+.table td {
+	padding: 0.75rem;
+	border-bottom: 1px solid var(--adenda-border);
+	vertical-align: middle;
+	color: var(--adenda-text);
+}
+
+.table tbody tr {
+	cursor: pointer;
+	transition: background 0.12s ease;
+}
+
+.table tbody tr:hover {
+	background: var(--adenda-surface-subtle);
+}
+
+.table tbody tr:last-child td {
+	border-bottom: none;
+}
+
+.nodeTitleCell {
+	font-weight: 600;
+	color: var(--adenda-text);
+}
+
+.monoMuted {
+	font-family: Inconsolata, monospace;
+	font-size: 0.82rem;
+	color: var(--adenda-text-muted);
+}
+
+.actionRow {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+}
+
+.batchBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.65rem 0.9rem;
+	margin-bottom: 0.75rem;
+	background: var(--adenda-green-bg);
+	border: 1px solid var(--adenda-green-border);
+	border-radius: var(--adenda-radius-sm);
+	font-size: 0.85rem;
+	color: #14532d;
+}
+
+/* Amendment Cards */
+.amendmentGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+	gap: 0.9rem;
+}
+
+.amendmentCard {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	padding: 1rem 1.15rem;
+	background: var(--adenda-surface-subtle);
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-md);
+	text-decoration: none;
+	color: inherit;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.amendmentCard:hover {
+	border-color: var(--adenda-indigo);
+	background: #ffffff;
+	box-shadow: var(--adenda-shadow-sm);
+}
+
+.amendmentMetaRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	font-size: 0.8rem;
+	color: var(--adenda-text-secondary);
+}
+
+/* Forms */
+.formGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 1rem;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+
+.label {
+	font-size: 0.82rem;
+	font-weight: 600;
+	color: var(--adenda-text-secondary);
+}
+
+.textarea {
+	font-family: inherit;
+	font-size: 0.92rem;
+	padding: 0.55rem 0.75rem;
+	border-radius: var(--adenda-radius-sm);
+	border: 1px solid var(--adenda-border-strong);
+	background: #ffffff;
+	color: var(--adenda-text);
+	width: 100%;
+	resize: vertical;
+}
+
+.textarea:focus {
+	outline: 2px solid var(--adenda-indigo);
+	outline-offset: -1px;
+}
+
+.helperText {
+	font-size: 0.78rem;
+	color: var(--adenda-text-muted);
+}
+
+/* Modal & Drawer */
+.backdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(15, 23, 42, 0.45);
+	backdrop-filter: blur(2px);
+	z-index: 900;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1rem;
+}
+
+.modalCard {
+	background: #ffffff;
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-lg);
+	box-shadow: var(--adenda-shadow-lg);
+	width: 100%;
+	max-width: 520px;
+	max-height: 90vh;
+	overflow-y: auto;
+	padding: 1.5rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.drawerBackdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(15, 23, 42, 0.35);
+	z-index: 900;
+	display: flex;
+	justify-content: flex-end;
+}
+
+.drawerPanel {
+	background: #ffffff;
+	width: 100%;
+	max-width: 440px;
+	height: 100%;
+	overflow-y: auto;
+	box-shadow: -8px 0 32px rgba(15, 23, 42, 0.16);
+	padding: 1.5rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1.15rem;
+}
+
+.drawerHeader {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding-bottom: 0.85rem;
+	border-bottom: 1px solid var(--adenda-border);
+}
+
+/* Home Hero */
+.hero {
+	background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #312e81 100%);
+	color: #f8fafc;
+	border-radius: var(--adenda-radius-lg);
+	padding: 2.5rem 2.25rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+	box-shadow: var(--adenda-shadow-md);
+}
+
+.heroEyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	align-self: flex-start;
+	padding: 0.25rem 0.7rem;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.12);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	font-size: 0.78rem;
+	font-weight: 600;
+	color: #e0e7ff;
+}
+
+.heroTitle {
+	margin: 0;
+	font-size: 2.15rem;
+	font-weight: 750;
+	letter-spacing: -0.03em;
+	line-height: 1.15;
+	color: #ffffff;
+}
+
+.heroLead {
+	margin: 0;
+	max-width: 680px;
+	font-size: 1rem;
+	color: #cbd5e1;
+	line-height: 1.55;
+}
+
+.heroActions {
+	display: flex;
+	align-items: center;
+	gap: 0.85rem;
+	flex-wrap: wrap;
+	margin-top: 0.25rem;
+}
+
+.openProjectForm {
+	display: flex;
+	align-items: stretch;
+	gap: 0.5rem;
+	max-width: 380px;
+	width: 100%;
+}
+
+.featureGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 1rem;
+}
+
+.featureCard {
+	background: var(--adenda-surface-elevated);
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-md);
+	padding: 1.15rem 1.25rem;
+}
+
+.featureCard h3 {
+	margin: 0 0 0.4rem;
+	font-size: 0.96rem;
+	color: var(--adenda-text);
+}
+
+.featureCard p {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--adenda-text-secondary);
+}
+
+/* Setup Stepper */
+.stepper {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.stepItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.35rem 0.8rem;
+	border-radius: 999px;
+	font-size: 0.82rem;
+	font-weight: 600;
+	background: var(--adenda-gray-bg);
+	color: var(--adenda-text-muted);
+	border: 1px solid var(--adenda-border);
+}
+
+.stepActive {
+	background: var(--adenda-indigo-bg);
+	color: var(--adenda-indigo);
+	border-color: var(--adenda-indigo-border);
+}
+
+.stepDone {
+	background: var(--adenda-green-bg);
+	color: #15803d;
+	border-color: var(--adenda-green-border);
+}
+
+.nodeDraftRow {
+	border: 1px solid var(--adenda-border);
+	border-radius: var(--adenda-radius-md);
+	padding: 1rem;
+	background: var(--adenda-surface-subtle);
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+/* DEV Actor Switcher */
+.actorBar {
+	background: #0f172a;
+	color: #e2e8f0;
+	border-radius: var(--adenda-radius-md);
+	padding: 0.65rem 1rem;
+	margin-bottom: 0.75rem;
+	font-size: 0.82rem;
+}
+
+.actorBarHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.actorGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 0.5rem;
+	margin-top: 0.75rem;
+}
+
+.actorChip {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.45rem 0.65rem;
+	border-radius: var(--adenda-radius-sm);
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	color: #e2e8f0;
+	cursor: pointer;
+	text-align: left;
+}
+
+.actorChip:hover {
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.actorChipActive {
+	background: rgba(79, 70, 229, 0.35);
+	border-color: #818cf8;
+	color: #ffffff;
+}
+
+.emptyState {
+	text-align: center;
+	padding: 2rem 1rem;
+	color: var(--adenda-text-muted);
+	font-size: 0.9rem;
+}
+
+.alertBox {
+	padding: 0.85rem 1rem;
+	border-radius: var(--adenda-radius-sm);
+	font-size: 0.87rem;
+	border: 1px solid var(--adenda-border);
+	background: var(--adenda-surface-subtle);
+}
+
+.alertError {
+	background: var(--adenda-red-bg);
+	border-color: var(--adenda-red-border);
+	color: #991b1b;
+}
+
+.alertSuccess {
+	background: var(--adenda-green-bg);
+	border-color: var(--adenda-green-border);
+	color: #166534;
+}

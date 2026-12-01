@@ -2,17 +2,19 @@ import {
 	fetchBalances,
 	type MappedBalances,
 	onWalletChange,
-	signTransaction,
+	signTransaction as kitSignTransaction,
 } from "@stellar-scaffold/app-lib"
 import { createContext, useCallback, useEffect, useMemo, useState } from "react"
+import { fetchUsdcBalance, getAdendaConfig } from "../lib/adenda-client"
+import {
+	type TestnetActor,
+	createAndFundTestnetActor,
+	getActiveActor,
+	getTestnetActors,
+	setActiveActorId,
+	signXdrWithSecret,
+} from "../lib/testnet-signer"
 
-/**
- * A good-enough implementation of deepEqual.
- *
- * Used in this file to compare MappedBalances.
- *
- * Should maybe add & use a new dependency instead, if needed elsewhere.
- */
 function deepEqual<T>(a: T, b: T): boolean {
 	if (a === b) {
 		return true
@@ -31,66 +33,179 @@ function deepEqual<T>(a: T, b: T): boolean {
 export interface WalletContextType {
 	address?: string
 	balances: MappedBalances
+	usdcBalance: bigint | null
 	isPending: boolean
 	networkPassphrase?: string
-	signTransaction: typeof signTransaction
+	signTransaction: typeof kitSignTransaction
 	updateBalances: () => Promise<void>
+	actors: TestnetActor[]
+	activeActor: TestnetActor | null
+	selectActor: (id: string) => void
+	createTestnetActor: (label: string, roleHint?: string) => Promise<TestnetActor>
+	isTestnetKeyring: boolean
 }
 
 export const WalletContext = // @ts-ignore
 	createContext<WalletContextType>({
 		isPending: true,
 		balances: {},
+		usdcBalance: null,
 		updateBalances: async () => {},
-		signTransaction,
+		signTransaction: kitSignTransaction,
+		actors: [],
+		activeActor: null,
+		selectActor: () => {},
+		createTestnetActor: async () => {
+			throw new Error("WalletProvider not mounted")
+		},
+		isTestnetKeyring: false,
 	})
 
 export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
+	const [actors, setActors] = useState<TestnetActor[]>(() => getTestnetActors())
+	const [activeActorId, setActiveActorIdState] = useState<string | null>(
+		() => getActiveActor()?.id ?? null,
+	)
+
+	const isTestnetKeyring = actors.length > 0
+	const activeActor = useMemo(() => {
+		if (!isTestnetKeyring) return null
+		if (activeActorId) {
+			const found = actors.find((a) => a.id === activeActorId)
+			if (found) return found
+		}
+		return actors.find((a) => a.id === "pm") ?? actors[0] ?? null
+	}, [actors, activeActorId, isTestnetKeyring])
+
 	const [balances, setBalances] = useState<MappedBalances>({})
-	const [address, setAddress] = useState<string>()
-	const [networkPassphrase, setNetworkPassphrase] = useState<string>()
-	const [isPending, setIsPending] = useState(true)
+	const [usdcBalance, setUsdcBalance] = useState<bigint | null>(null)
+	const [kitAddress, setKitAddress] = useState<string>()
+	const [kitPassphrase, setKitPassphrase] = useState<string>()
+	const [kitPending, setKitPending] = useState(!isTestnetKeyring)
+
+	const cfg = getAdendaConfig()
+	const address = isTestnetKeyring ? activeActor?.publicKey : kitAddress
+	const networkPassphrase = isTestnetKeyring
+		? cfg.networkPassphrase
+		: kitPassphrase
+	const isPending = isTestnetKeyring ? false : kitPending
+
+	const selectActor = useCallback((id: string) => {
+		setActiveActorId(id)
+		setActiveActorIdState(id)
+	}, [])
+
+	const createTestnetActor = useCallback(
+		async (label: string, roleHint?: string): Promise<TestnetActor> => {
+			const created = await createAndFundTestnetActor(label, roleHint)
+			setActors(getTestnetActors())
+			setActiveActorIdState(created.id)
+			return created
+		},
+		[],
+	)
 
 	const updateBalances = useCallback(async () => {
 		if (!address) {
 			setBalances({})
+			setUsdcBalance(null)
 			return
 		}
 
-		const newBalances = await fetchBalances(address)
-		setBalances((prev) => {
-			if (deepEqual(newBalances, prev)) return prev
-			return newBalances
-		})
-	}, [address])
+		// Fetch native XLM / classic balances
+		try {
+			const newBalances = await fetchBalances(address)
+			setBalances((prev) => {
+				if (deepEqual(newBalances, prev)) return prev
+				return newBalances
+			})
+		} catch {
+			// Ignore Horizon hiccups when polling balances
+		}
 
-	// Refetch on address change (via `updateBalances`' identity) and on network
-	// change — the same address holds different balances per network.
+		// Fetch live Soroban USDC SAC balance
+		if (cfg.usdcContractId) {
+			try {
+				const usdc = await fetchUsdcBalance(address)
+				setUsdcBalance(usdc)
+			} catch {
+				setUsdcBalance(null)
+			}
+		} else {
+			setUsdcBalance(null)
+		}
+	}, [address, cfg.usdcContractId])
+
 	useEffect(() => {
 		void updateBalances()
 	}, [updateBalances, networkPassphrase])
 
-	// Subscribe to wallet state. Gets values immediately and on every subsequent
-	// change: connect, disconnect, and the wallet switching networks.
+	// Fall back to Freighter / StellarWalletsKit only when no Testnet keyring actors exist
 	useEffect(() => {
+		if (isTestnetKeyring) {
+			setKitPending(false)
+			return
+		}
 		return onWalletChange((state) => {
-			setAddress(state.address)
-			setNetworkPassphrase(state.networkPassphrase)
-			setIsPending(false)
-			if (!state.address) setBalances({})
+			setKitAddress(state.address)
+			setKitPassphrase(state.networkPassphrase)
+			setKitPending(false)
+			if (!state.address) {
+				setBalances({})
+				setUsdcBalance(null)
+			}
 		})
-	}, [])
+	}, [isTestnetKeyring])
 
-	const contextValue = useMemo(
+	const signTransaction = useCallback<typeof kitSignTransaction>(
+		async (xdrStr, opts) => {
+			if (isTestnetKeyring && activeActor) {
+				const passphrase =
+					opts?.networkPassphrase || networkPassphrase || cfg.networkPassphrase
+				const { signedTxXdr } = signXdrWithSecret(
+					xdrStr,
+					passphrase,
+					activeActor.secret,
+				)
+				return {
+					signedTxXdr,
+					signerAddress: activeActor.publicKey,
+				}
+			}
+			return kitSignTransaction(xdrStr, opts)
+		},
+		[isTestnetKeyring, activeActor, networkPassphrase, cfg.networkPassphrase],
+	)
+
+	const contextValue = useMemo<WalletContextType>(
 		() => ({
 			address,
 			networkPassphrase,
 			balances,
+			usdcBalance,
 			updateBalances,
 			isPending,
 			signTransaction,
+			actors,
+			activeActor,
+			selectActor,
+			createTestnetActor,
+			isTestnetKeyring,
 		}),
-		[address, networkPassphrase, balances, updateBalances, isPending],
+		[
+			address,
+			networkPassphrase,
+			balances,
+			usdcBalance,
+			updateBalances,
+			isPending,
+			signTransaction,
+			actors,
+			activeActor,
+			selectActor,
+			createTestnetActor,
+			isTestnetKeyring,
+		],
 	)
 
 	return <WalletContext value={contextValue}>{children}</WalletContext>
