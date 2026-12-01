@@ -24,6 +24,7 @@ import {
 	shortAddr,
 } from "../lib/adenda-format"
 import { getNodeMeta } from "../lib/adenda-meta"
+import { findActorByPublicKey } from "../lib/testnet-signer"
 import styles from "./amendment.module.css"
 
 export interface SignFundPanelProps {
@@ -86,8 +87,9 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 	muxedAddress,
 	onMutated,
 }) => {
-	const { address, signTransaction } = useWallet()
-	const { isAdmin } = useRole(project, dashboard.nodes)
+	const { address, signTransaction, updateBalances, actors, selectActor } =
+		useWallet()
+	const { canClaim, platformAdmin } = useRole(project, dashboard.nodes)
 	const { addNotification } = useNotification()
 	const queryClient = useQueryClient()
 
@@ -179,6 +181,36 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 	const alreadySigned = Boolean(address && signedSet.has(address))
 
+	const firstPendingSignerAddr = useMemo(
+		() => amendment.required_signers.find((addr) => !signedSet.has(addr)) ?? null,
+		[amendment.required_signers, signedSet],
+	)
+
+	const firstPendingActor = useMemo(
+		() =>
+			firstPendingSignerAddr ? findActorByPublicKey(firstPendingSignerAddr) : null,
+		[firstPendingSignerAddr],
+	)
+
+	const funderActor = useMemo(
+		() => findActorByPublicKey(project.funder),
+		[project.funder],
+	)
+
+	const bellOperatorActor = useMemo(() => {
+		if (platformAdmin) {
+			const exact = findActorByPublicKey(platformAdmin)
+			if (exact) return exact
+		}
+		return actors.find((a) => a.id === "pm") ?? null
+	}, [platformAdmin, actors])
+
+	const handleSwitchActor = (id: string, label: string) => {
+		selectActor(id)
+		setActionError(null)
+		addNotification(`Ahora actúas como ${label}.`, "primary")
+	}
+
 	// Unaffected payees (nodes whose payee is NOT in required_signers)
 	const unaffectedPayees = useMemo(() => {
 		const seen = new Set<string>()
@@ -192,15 +224,19 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 				payee: n.payee,
 				label: meta?.title
 					? `#${n.id.toString()} ${meta.title}`
-					: `Nodo #${n.id.toString()}`,
+					: `Entregable #${n.id.toString()}`,
 			})
 		}
 		return list
 	}, [dashboard.nodes, projectId, requiredSet])
 
 	const describeSigner = (signerAddr: string): string => {
+		const knownActor = findActorByPublicKey(signerAddr)
+		if (knownActor) {
+			return knownActor.label
+		}
 		if (signerAddr === project.funder) {
-			return "Funder / Cliente"
+			return "Cliente"
 		}
 		const matchingNodes = dashboard.nodes.filter((n) => n.payee === signerAddr)
 		if (matchingNodes.length > 0) {
@@ -244,11 +280,12 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		onMutated()
 	}
 
-	const triggerActivationCelebration = () => {
+	const triggerActivationCelebration = (txHash?: string) => {
 		setJustActivated(true)
 		addNotification(
-			`🎉 VersionActivated · Adenda #${amendmentId.toString()} ejecutada. El proyecto avanzó a v${(project.version + 1n).toString()}!`,
+			`🎉 ¡Nueva versión activada! Adenda #${amendmentId.toString()} ejecutada — proyecto en v${(project.version + 1n).toString()}.`,
 			"success",
+			txHash ? { txHash } : undefined,
 		)
 	}
 
@@ -257,7 +294,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		try {
 			await navigator.clipboard.writeText(muxedAddress)
 			setCopiedMux(true)
-			addNotification("Dirección Bell CAP-84 (W…) copiada al portapapeles.", "primary")
+			addNotification("Dirección Bell (W…) copiada al portapapeles.", "primary")
 			setTimeout(() => setCopiedMux(false), 2000)
 		} catch {
 			addNotification("No se pudo copiar la dirección.", "error")
@@ -269,21 +306,23 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		setActionError(null)
 		setIsSigning(true)
 		try {
-			const { executed } = await signAmendment(
+			const { executed, txHash } = await signAmendment(
 				{ publicKey: address, signTransaction },
 				projectId,
 				amendmentId,
 				address,
 			)
 			if (executed) {
-				triggerActivationCelebration()
+				triggerActivationCelebration(txHash)
 			} else {
 				addNotification(
-					"Firma registrada on-chain. Esperando el resto de firmas o fondeo.",
+					"Firma registrada. Esperando las firmas o el depósito restante.",
 					"success",
+					{ txHash },
 				)
 			}
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -295,11 +334,11 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 	const handlePushDeposit = async () => {
 		if (!address) {
-			addNotification("Conecta tu wallet (Cliente / Funder) para enviar USDC.", "warning")
+			addNotification("Selecciona un usuario Testnet para enviar USDC.", "warning")
 			return
 		}
 		if (!muxedAddress) {
-			setActionError("Dirección muxed W… no disponible. Verifica PUBLIC_ADENDA_CONTRACT_ID.")
+			setActionError("Dirección Bell W… no disponible.")
 			return
 		}
 
@@ -342,11 +381,13 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 			setLastPushTxHash(txHash)
 			addNotification(
-				`Push CAP-84 enviado (${formatUsdc(amount)} a W…). Ahora el Admin puede reclamar el depósito.`,
+				`Depósito enviado (${formatUsdc(amount)} a W…). Ahora el Operador Bell puede confirmar el depósito.`,
 				"success",
+				{ txHash },
 			)
 			await refetchBell()
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -358,7 +399,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 	const handleClaimPush = async () => {
 		if (!address) {
-			addNotification("Conecta la wallet del Admin para reclamar el depósito.", "warning")
+			addNotification("Cambia a PM / Operador Bell para confirmar el depósito.", "warning")
 			return
 		}
 
@@ -367,7 +408,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		try {
 			amount = parseUsdc(claimAmountStr)
 			if (amount <= 0n) {
-				throw new Error("El monto a reclamar debe ser mayor a 0.")
+				throw new Error("El monto a confirmar debe ser mayor a 0.")
 			}
 		} catch (err) {
 			setActionError(err instanceof Error ? err.message : String(err))
@@ -376,7 +417,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 		setIsClaiming(true)
 		try {
-			const { executed } = await claimPushDeposit(
+			const { executed, txHash } = await claimPushDeposit(
 				{ publicKey: address, signTransaction },
 				projectId,
 				amendmentId,
@@ -384,14 +425,16 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 			)
 
 			if (executed) {
-				triggerActivationCelebration()
+				triggerActivationCelebration(txHash)
 			} else {
 				addNotification(
-					`Depósito Push reclamado (${formatUsdc(amount)}).`,
+					`Depósito Bell confirmado (${formatUsdc(amount)}).`,
 					"success",
+					{ txHash },
 				)
 			}
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			setActionError(parsed.message)
@@ -401,20 +444,140 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 		}
 	}
 
+	// Build guided "Siguiente paso" banner state
+	const nextStep = useMemo(() => {
+		if (amendment.executed) return null
+
+		const signaturesMissing = sigCount < reqSigCount
+		if (signaturesMissing) {
+			if (canSign) {
+				return {
+					text: "👉 Es tu turno: firma esta adenda para aprobar los cambios propuestos.",
+					actionLabel: isSigning ? "Firmando…" : "Firmar Adenda",
+					onAction: () => void handleSign(),
+					disabled: isSigning,
+				}
+			}
+			if (firstPendingSignerAddr) {
+				const pendingName =
+					firstPendingActor?.label ?? describeSigner(firstPendingSignerAddr)
+				return {
+					text: `👉 Falta la firma de ${pendingName}`,
+					actionLabel: firstPendingActor
+						? `👤 Cambiar a ${firstPendingActor.label}`
+						: null,
+					onAction: firstPendingActor
+						? () =>
+								handleSwitchActor(
+									firstPendingActor.id,
+									firstPendingActor.label,
+								)
+						: undefined,
+					disabled: false,
+				}
+			}
+		}
+
+		if (remainingFunding > 0n) {
+			if (unallocatedVault > 0n) {
+				if (!canClaim) {
+					return {
+						text: "👉 Ya llegó el depósito Bell. Cambia a PM / Operador Bell para confirmarlo y activar la nueva versión.",
+						actionLabel: bellOperatorActor
+							? "👤 Cambiar a PM / Operador Bell"
+							: null,
+						onAction: bellOperatorActor
+							? () =>
+									handleSwitchActor(
+										bellOperatorActor.id,
+										bellOperatorActor.label,
+									)
+							: undefined,
+						disabled: false,
+					}
+				}
+				return {
+					text: `👉 Ya llegó el depósito Bell (${formatUsdc(unallocatedVault, { compact: true })}). Confírmalo abajo para activar la v${(project.version + 1n).toString()}.`,
+					actionLabel: isClaiming ? "Confirmando…" : "Confirmar depósito Bell",
+					onAction: () => void handleClaimPush(),
+					disabled: isClaiming,
+				}
+			}
+
+			if (address !== project.funder) {
+				const clientName = funderActor?.label ?? "Cliente"
+				return {
+					text: `👉 Falta enviar ${formatUsdc(remainingFunding, { compact: true })} USDC a la dirección Bell W….`,
+					actionLabel: funderActor ? `👤 Cambiar a ${clientName}` : null,
+					onAction: funderActor
+						? () => handleSwitchActor(funderActor.id, funderActor.label)
+						: undefined,
+					disabled: false,
+				}
+			}
+
+			return {
+				text: `👉 Envía ${formatUsdc(remainingFunding, { compact: true })} USDC a la dirección Bell W… en el paso A para fondear esta adenda.`,
+				actionLabel: null,
+				onAction: undefined,
+				disabled: false,
+			}
+		}
+
+		return null
+	}, [
+		amendment.executed,
+		sigCount,
+		reqSigCount,
+		canSign,
+		isSigning,
+		firstPendingSignerAddr,
+		firstPendingActor,
+		remainingFunding,
+		unallocatedVault,
+		canClaim,
+		bellOperatorActor,
+		isClaiming,
+		address,
+		project.funder,
+		project.version,
+		funderActor,
+	])
+
 	return (
 		<div className={styles.panelStack}>
+			{/* Guided Next-Step Banner */}
+			{nextStep && (
+				<div className={styles.nextStepBanner} role="status">
+					<div className={styles.nextStepContent}>
+						<span className={styles.nextStepEyebrow}>Siguiente paso</span>
+						<span className={styles.nextStepText}>{nextStep.text}</span>
+					</div>
+					{nextStep.actionLabel && nextStep.onAction && (
+						<button
+							type="button"
+							className={styles.switchActorBtn}
+							onClick={nextStep.onAction}
+							disabled={nextStep.disabled}
+						>
+							{nextStep.actionLabel}
+						</button>
+					)}
+				</div>
+			)}
+
 			{/* Celebratory VersionActivated banner */}
 			{(justActivated || amendment.executed) && (
 				<div className={styles.celebrationBanner} role="status">
 					<div className={styles.confettiDots} aria-hidden="true" />
 					<div>
 						<h3 className={styles.celebrationTitle}>
-							🎉 {justActivated ? "¡VersionActivated!" : "Adenda Ejecutada"} ·
+							🎉 {justActivated ? "¡Nueva versión activada!" : "Adenda Ejecutada"} ·
 							Proyecto en v{project.version.toString()}
 						</h3>
 						<p className={styles.celebrationSubtitle}>
-							Todas las firmas requeridas y el fondeo CAP-84 fueron completados.
-							Los entregables del proyecto ya reflejan la nueva versión on-chain.
+							Todas las firmas requeridas y el depósito Bell fueron completados.
+							Los entregables del proyecto ya reflejan la nueva versión.
 						</p>
 					</div>
 				</div>
@@ -430,7 +593,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 				{/* ── Signatures Section ─────────────────────────────────────────────── */}
 				<section className={styles.panelCard}>
 					<div className={styles.cardHeader}>
-						<h3 className={styles.cardTitle}>1. Firmas Requeridas</h3>
+						<h3 className={styles.cardTitle}>1. Firmas requeridas</h3>
 						<span
 							className={`${styles.counterPill} ${sigCount >= reqSigCount && reqSigCount > 0 ? styles.counterPillDone : ""}`}
 						>
@@ -449,6 +612,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						{amendment.required_signers.map((signerAddr) => {
 							const isSigned = signedSet.has(signerAddr)
 							const isMe = address === signerAddr
+							const signerActor = findActorByPublicKey(signerAddr)
 							return (
 								<div
 									key={signerAddr}
@@ -463,11 +627,24 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 											{shortAddr(signerAddr)}
 										</span>
 									</div>
-									<span
-										className={`${styles.signerStatus} ${isSigned ? styles.signerStatusSigned : styles.signerStatusPending}`}
-									>
-										{isSigned ? "✅ Firmado" : "⏳ Pendiente"}
-									</span>
+									<div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+										{!isSigned && !isMe && signerActor && !amendment.executed && (
+											<button
+												type="button"
+												className={styles.switchActorBtnSubtle}
+												onClick={() =>
+													handleSwitchActor(signerActor.id, signerActor.label)
+												}
+											>
+												Cambiar a {signerActor.label}
+											</button>
+										)}
+										<span
+											className={`${styles.signerStatus} ${isSigned ? styles.signerStatusSigned : styles.signerStatusPending}`}
+										>
+											{isSigned ? "✅ Firmado" : "⏳ Pendiente"}
+										</span>
+									</div>
 								</div>
 							)
 						})}
@@ -475,9 +652,9 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 
 					{unaffectedPayees.length > 0 && (
 						<div className={styles.infoNote}>
-							<strong>Firma selectiva:</strong> Proveedores no afectados (
-							{unaffectedPayees.map((u) => u.label).join(", ")}) no figuran en{" "}
-							<code>required_signers</code> y no necesitan firmar esta adenda.
+							<strong>Firma selectiva:</strong> Quienes no se ven afectados (
+							{unaffectedPayees.map((u) => u.label).join(", ")}) no necesitan
+							firmar esta adenda.
 						</div>
 					)}
 
@@ -489,7 +666,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 							disabled={!canSign || isSigning}
 						>
 							{isSigning
-								? "Firmando en Stellar…"
+								? "Firmando…"
 								: amendment.executed
 									? "Adenda ya ejecutada"
 									: alreadySigned
@@ -497,27 +674,31 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 										: "Firmar Adenda"}
 						</button>
 
-						{!address && !amendment.executed && (
-							<span className={styles.sectionHint}>
-								Conecta tu wallet para firmar.
-							</span>
-						)}
-						{address &&
-							!amendment.executed &&
-							!requiredSet.has(address) && (
-								<span className={styles.sectionHint}>
-									Tu wallet conectada ({shortAddr(address)}) no es firmante
-									requerido.
-								</span>
+						{!amendment.executed &&
+							!canSign &&
+							!alreadySigned &&
+							firstPendingActor && (
+								<button
+									type="button"
+									className={styles.switchActorBtnSubtle}
+									onClick={() =>
+										handleSwitchActor(
+											firstPendingActor.id,
+											firstPendingActor.label,
+										)
+									}
+								>
+									👤 Cambiar a {firstPendingActor.label}
+								</button>
 							)}
 					</div>
 				</section>
 
-				{/* ── Bell CAP-84 W… Push+Claim Funding Section ──────────────────────── */}
+				{/* ── Bell W… Funding Section ──────────────────────── */}
 				<section className={styles.bellCard}>
 					<div className={styles.cardHeader}>
 						<h3 className={styles.cardTitle}>
-							2. Fondeo Bell CAP-84 (Push + Claim)
+							2. Depósito en Bóveda Bell (W…)
 						</h3>
 						<span
 							className={`${styles.counterPill} ${remainingFunding === 0n ? styles.counterPillDone : ""}`}
@@ -545,20 +726,20 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						)}
 					</div>
 
-					{/* Derived CAP-84 W… Address Box */}
+					{/* Derived Bell W… Address Box */}
 					<div className={styles.muxBox}>
 						<div className={styles.muxHeader}>
 							<span style={{ fontSize: "0.8rem", fontWeight: 700 }}>
-								Dirección Muxed CAP-84 (W…)
+								Dirección Bell exclusiva de esta adenda (W…)
 							</span>
 							<span className={styles.muxBadge}>
-								mux_id = (pid &lt;&lt; 32) | aid = {muxId.toString()}
+								ID #{muxId.toString()}
 							</span>
 						</div>
 
 						<div className={styles.muxAddressRow}>
 							<span className={styles.muxAddress}>
-								{muxedAddress || "No configurada (revisa PUBLIC_ADENDA_CONTRACT_ID)"}
+								{muxedAddress || "Dirección Bell no disponible"}
 							</span>
 							<button
 								type="button"
@@ -571,11 +752,8 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						</div>
 
 						<p className={styles.muxExplain}>
-							<strong>Stellar Protocol 30 (Bell · CAP-84):</strong> Esta dirección{" "}
-							<code>W…</code> codifica el contrato y el <code>mux_id</code> de
-							esta adenda. Cualquier wallet puede hacer un <code>transfer</code>{" "}
-							USDC directo (Push) sin invocar el contrato, emitiendo{" "}
-							<code>to_muxed_id</code> para atribución determinística.
+							Esta dirección <code>W…</code> identifica automáticamente los
+							depósitos USDC de esta adenda dentro de la bóveda compartida.
 						</p>
 					</div>
 
@@ -584,7 +762,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						<div className={styles.stepHeader}>
 							<h4 className={styles.stepTitle}>
 								<span className={styles.stepBadge}>A</span>
-								Enviar USDC a W… (Push CAP-84)
+								Enviar USDC a la dirección Bell (W…)
 							</h4>
 						</div>
 
@@ -610,46 +788,59 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 									!muxedAddress
 								}
 							>
-								{isPushing
-									? "Enviando Push…"
-									: "Enviar USDC a W… (Push CAP-84)"}
+								{isPushing ? "Enviando USDC…" : "Enviar USDC a W…"}
 							</button>
 						</div>
 
+						{!amendment.executed &&
+							remainingFunding > 0n &&
+							address !== project.funder &&
+							funderActor && (
+								<div>
+									<button
+										type="button"
+										className={styles.switchActorBtnSubtle}
+										onClick={() =>
+											handleSwitchActor(funderActor.id, funderActor.label)
+										}
+									>
+										👤 Cambiar a {funderActor.label}
+									</button>
+								</div>
+							)}
+
 						{lastPushTxHash && (
 							<div className={styles.sectionHint}>
-								Último Push enviado:{" "}
+								Último depósito enviado:{" "}
 								<a
 									className={styles.eventLink}
 									href={`https://stellar.expert/explorer/testnet/tx/${lastPushTxHash}`}
 									target="_blank"
 									rel="noreferrer"
 								>
-									Ver tx {shortAddr(lastPushTxHash)} en stellar.expert ↗
+									Ver transacción ({shortAddr(lastPushTxHash)}) ↗
 								</a>
 							</div>
 						)}
 					</div>
 
-					{/* Step B: Live to_muxed_id Event Watcher */}
+					{/* Step B: Live Deposit Watcher */}
 					<div className={styles.stepBox}>
 						<div className={styles.stepHeader}>
 							<h4 className={styles.stepTitle}>
 								<span className={styles.stepBadge}>B</span>
-								Eventos SAC <code>to_muxed_id</code> en vivo
+								Depósitos detectados en vivo
 							</h4>
 							<span className={styles.sectionHint}>
 								<span className={styles.liveDot} />{" "}
-								{isWatchingBell ? "Consultando RPC…" : "Escuchando cada 6s"} ·{" "}
+								{isWatchingBell ? "Consultando…" : "Escuchando cada 6s"} ·{" "}
 								<strong>{formatUsdc(totalDetectedAmount)}</strong> detectados
 							</span>
 						</div>
 
 						{deposits.length === 0 ? (
 							<div className={styles.emptyFeed}>
-								Aún no se detectan transferencias USDC hacia{" "}
-								<code>to_muxed_id = {muxId.toString()}</code> en los últimos
-								ledgers.
+								Aún no se detectan depósitos USDC recientes hacia esta adenda.
 							</div>
 						) : (
 							<div className={styles.eventFeed}>
@@ -660,7 +851,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 												+{formatUsdc(dep.amount)}
 											</span>{" "}
 											<span className={styles.eventMeta}>
-												de {shortAddr(dep.from)} · Ledger #{dep.ledger}
+												de {findActorByPublicKey(dep.from)?.label ?? shortAddr(dep.from)} · Ledger #{dep.ledger}
 											</span>
 										</div>
 										<a
@@ -669,7 +860,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 											target="_blank"
 											rel="noreferrer"
 										>
-											stellar.expert ↗
+											Ver tx ↗
 										</a>
 									</div>
 								))}
@@ -677,17 +868,17 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 						)}
 					</div>
 
-					{/* Step C: Admin Claim */}
+					{/* Step C: Platform Admin Claim */}
 					<div className={styles.stepBox}>
 						<div className={styles.stepHeader}>
 							<h4 className={styles.stepTitle}>
 								<span className={styles.stepBadge}>C</span>
-								Reclamar depósito Push (Admin)
+								Confirmar depósito Bell (Operador Bell)
 							</h4>
 						</div>
 
 						<div className={styles.vaultStatRow}>
-							<span>Disponible sin asignar en bóveda (`unallocated_vault`):</span>
+							<span>Disponible sin asignar en bóveda:</span>
 							<strong>{formatUsdc(unallocatedVault)}</strong>
 						</div>
 
@@ -704,7 +895,7 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 									amendment.executed ||
 									remainingFunding === 0n
 								}
-								aria-label="Monto USDC a reclamar para la adenda"
+								aria-label="Monto USDC a confirmar para la adenda"
 							/>
 							<button
 								type="button"
@@ -714,25 +905,35 @@ export const SignFundPanel: React.FC<SignFundPanelProps> = ({
 									isClaiming ||
 									amendment.executed ||
 									remainingFunding === 0n ||
-									!isAdmin
+									!canClaim
 								}
 								title={
-									!isAdmin
-										? "Solo la wallet Admin del proyecto puede reclamar depósitos"
+									!canClaim
+										? "Requiere actuar como PM / Operador Bell"
 										: undefined
 								}
 							>
 								{isClaiming
-									? "Reclamando…"
-									: "Reclamar depósito Push (Admin)"}
+									? "Confirmando…"
+									: "Confirmar depósito Bell"}
 							</button>
 						</div>
 
-						{!isAdmin && !amendment.executed && (
-							<span className={styles.sectionHint}>
-								Conecta la wallet Admin ({shortAddr(project.admin)}) para
-								ejecutar <code>claim_push_deposit</code>.
-							</span>
+						{!canClaim && !amendment.executed && bellOperatorActor && (
+							<div>
+								<button
+									type="button"
+									className={styles.switchActorBtnSubtle}
+									onClick={() =>
+										handleSwitchActor(
+											bellOperatorActor.id,
+											bellOperatorActor.label,
+										)
+									}
+								>
+									👤 Cambiar a PM / Operador Bell
+								</button>
+							</div>
 						)}
 					</div>
 				</section>

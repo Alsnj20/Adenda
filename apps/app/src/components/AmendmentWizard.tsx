@@ -351,7 +351,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 		setIsSubmitting(true)
 		setSimError(null)
 		try {
-			const { amendmentId } = await createAmendment(
+			const { amendmentId, txHash } = await createAmendment(
 				{ publicKey: address, signTransaction },
 				projectId,
 				simulatedChanges,
@@ -382,6 +382,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 			addNotification(
 				`Adenda #${amendmentId.toString()} creada en cadena. Lista para firmas y fondeo CAP-84.`,
 				"success",
+				{ txHash },
 			)
 			onCreated(amendmentId)
 		} catch (err) {

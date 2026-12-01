@@ -29,7 +29,7 @@ const AppLayout = () => (
 		<header className={styles.header}>
 			<Link to="/" className={styles.brand}>
 				<span className={styles.logo}>Adenda</span>
-				<span className={styles.protocolBadge}>Bell · Protocol 30</span>
+				<span className={styles.protocolBadge}>Testnet · Bell</span>
 			</Link>
 
 			<nav className={styles.headerNav} aria-label="Navegación principal">
@@ -38,23 +38,14 @@ const AppLayout = () => (
 					end
 					className={({ isActive }) => (isActive ? styles.active : "")}
 				>
-					Inicio
+					Proyectos
 				</NavLink>
 				<NavLink
 					to="/setup"
 					className={({ isActive }) => (isActive ? styles.active : "")}
 				>
-					Nuevo proyecto
+					+ Nuevo proyecto
 				</NavLink>
-				<NavLink
-					to="/debug"
-					className={({ isActive }) => (isActive ? styles.active : "")}
-				>
-					Contract Explorer
-				</NavLink>
-				<a href={labPrefix()} target="_blank" rel="noreferrer">
-					Stellar Lab ↗
-				</a>
 			</nav>
 
 			<ConnectAccount />
@@ -69,14 +60,13 @@ const AppLayout = () => (
 				{import.meta.env.DEV && <ActorSwitcher />}
 				<div className={styles.footerNav}>
 					<span>
-						Adenda · Enmiendas multiparte versionadas con custodia Bell (CAP-84
-						W…)
+						Adenda · Acuerdos versionados con custodia Bell (W…) en Stellar Testnet
 					</span>
 					<div className={styles.footerLinks}>
 						<Link to="/setup">Crear proyecto</Link>
 						<Link to="/debug">Contract Explorer</Link>
 						<a href={labPrefix()} target="_blank" rel="noreferrer">
-							Transaction Explorer
+							Stellar Lab ↗
 						</a>
 					</div>
 				</div>

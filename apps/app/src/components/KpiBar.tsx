@@ -70,7 +70,7 @@ export const KpiBar: React.FC<KpiBarProps> = ({
 			</div>
 
 			<div className={styles.kpiCard}>
-				<span className={styles.kpiLabel}>En riesgo</span>
+				<span className={styles.kpiLabel}>Sin respaldo completo</span>
 				<div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
 					<span className={styles.kpiValue}>{dashboard.at_risk}</span>
 					<span
@@ -81,7 +81,7 @@ export const KpiBar: React.FC<KpiBarProps> = ({
 						{dashboard.at_risk > 0 ? "Atención" : "Al día"}
 					</span>
 				</div>
-				<span className={styles.kpiSub}>Nodos sin fondeo o bloqueados</span>
+				<span className={styles.kpiSub}>Entregables sin fondeo o bloqueados</span>
 			</div>
 
 			<div className={styles.kpiCard}>

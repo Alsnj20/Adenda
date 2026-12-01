@@ -40,6 +40,7 @@ import {
 	importProjectBundle,
 	setNodeMeta,
 } from "../lib/adenda-meta"
+import { findActorByPublicKey } from "../lib/testnet-signer"
 
 function stroopsToInputString(stroops: bigint): string {
 	const whole = stroops / USDC_SCALE
@@ -53,7 +54,8 @@ const ProjectPage: React.FC = () => {
 	const { pid: pidParam } = useParams<{ pid: string }>()
 	const navigate = useNavigate()
 	const queryClient = useQueryClient()
-	const { address, signTransaction } = useWallet()
+	const { address, signTransaction, updateBalances, actors, selectActor } =
+		useWallet()
 	const { addNotification } = useNotification()
 	const fileInputRef = useRef<HTMLInputElement>(null)
 	const cfg = getAdendaConfig()
@@ -151,12 +153,30 @@ const ProjectPage: React.FC = () => {
 
 	const makeSigner = (): TxSigner => {
 		if (!address) {
-			throw new Error("Conecta tu wallet Freighter para firmar la transacción.")
+			throw new Error("Selecciona un usuario Testnet en el selector superior para firmar.")
 		}
 		return {
 			publicKey: address,
 			signTransaction: (xdrStr, opts) => signTransaction(xdrStr, opts),
 		}
+	}
+
+	const funderActor = useMemo(
+		() => (project ? findActorByPublicKey(project.funder) : null),
+		[project],
+	)
+
+	const bellOperatorActor = useMemo(() => {
+		if (role.platformAdmin) {
+			const exact = findActorByPublicKey(role.platformAdmin)
+			if (exact) return exact
+		}
+		return actors.find((a) => a.id === "pm") ?? null
+	}, [role.platformAdmin, actors])
+
+	const handleSwitchActor = (id: string, label: string) => {
+		selectActor(id)
+		addNotification(`Ahora actúas como ${label}.`, "primary")
 	}
 
 	const invalidateAll = async () => {
@@ -247,7 +267,7 @@ const ProjectPage: React.FC = () => {
 	const handlePushGenesisUsdc = async (e: React.FormEvent) => {
 		e.preventDefault()
 		if (!bellWatcher.muxedAddress || !address) {
-			addNotification("Conecta la wallet del Funder para enviar USDC.", "warning")
+			addNotification("Cambia al Cliente en el selector superior para enviar USDC.", "warning")
 			return
 		}
 		const rawAmount =
@@ -319,8 +339,10 @@ const ProjectPage: React.FC = () => {
 			addNotification(
 				`Depósito push de ${formatUsdc(amount, { compact: true })} enviado a la Bóveda Bell W…`,
 				"success",
+				{ txHash: sendResp.hash },
 			)
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			const parsed = parseAdendaError(err)
 			addNotification(parsed.message, "error")
@@ -334,12 +356,14 @@ const ProjectPage: React.FC = () => {
 		setBusyAction(`claim-${node.id.toString()}`)
 		try {
 			const signer = makeSigner()
-			await claimNodeDeposit(signer, pid, node.id, claimAmount)
+			const { txHash } = await claimNodeDeposit(signer, pid, node.id, claimAmount)
 			addNotification(
-				`Depósito de ${formatUsdc(claimAmount, { compact: true })} reclamado para nodo #${node.id.toString()}.`,
+				`Depósito de ${formatUsdc(claimAmount, { compact: true })} confirmado para el entregable #${node.id.toString()}.`,
 				"success",
+				{ txHash },
 			)
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			addNotification(parseAdendaError(err).message, "error")
 		} finally {
@@ -348,13 +372,22 @@ const ProjectPage: React.FC = () => {
 	}
 
 	const handleApproveNode = async (node: NodeView) => {
-		if (pid == null) return
+		if (pid == null || !address) return
 		setBusyAction(`approve-${node.id.toString()}`)
 		try {
-			const signer = makeSigner()
-			await approveNode(signer, pid, node.id)
-			addNotification(`Nodo #${node.id.toString()} aprobado.`, "success")
+			const { txHash } = await approveNode({
+				projectId: pid,
+				nodeId: node.id,
+				approver: address,
+				signTransaction,
+			})
+			addNotification(
+				`Visto bueno registrado para el entregable #${node.id.toString()}.`,
+				"success",
+				{ txHash },
+			)
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			addNotification(parseAdendaError(err).message, "error")
 		} finally {
@@ -363,16 +396,22 @@ const ProjectPage: React.FC = () => {
 	}
 
 	const handleReleaseBatch = async (nodeIds: bigint[]) => {
-		if (pid == null || nodeIds.length === 0) return
+		if (pid == null || !address || nodeIds.length === 0) return
 		setBusyAction("release-batch")
 		try {
-			const signer = makeSigner()
-			await releaseBatch(signer, pid, nodeIds)
+			const { txHash } = await releaseBatch({
+				projectId: pid,
+				nodeIds,
+				sourceAddress: address,
+				signTransaction,
+			})
 			addNotification(
-				`Lote de ${nodeIds.length} entregable(s) liberado(s) a los proveedores.`,
+				`Cobro completado para ${nodeIds.length} entregable(s) hacia sus proveedores.`,
 				"success",
+				{ txHash },
 			)
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			addNotification(parseAdendaError(err).message, "error")
 		} finally {
@@ -380,18 +419,37 @@ const ProjectPage: React.FC = () => {
 		}
 	}
 
-	const handleConfirmCancelProject = async () => {
-		if (pid == null) return
-		setBusyAction("cancel-project")
+	const handleConfirmCancelProject = async (byArbiter: boolean) => {
+		if (pid == null || !address || !project) return
+		setBusyAction(byArbiter ? "cancel-arbiter" : "cancel-2of2")
 		try {
-			const signer = makeSigner()
-			const { refunded } = await cancelProject(signer, pid)
+			const extraSignerSecrets: string[] = []
+			if (!byArbiter) {
+				const adminActor = findActorByPublicKey(project.admin)
+				const funderActor = findActorByPublicKey(project.funder)
+				if (address !== project.admin && adminActor) {
+					extraSignerSecrets.push(adminActor.secret)
+				}
+				if (address !== project.funder && funderActor) {
+					extraSignerSecrets.push(funderActor.secret)
+				}
+			}
+
+			const { refunded, txHash } = await cancelProject({
+				projectId: pid,
+				byArbiter,
+				sourceAddress: address,
+				signTransaction,
+				extraSignerSecrets,
+			})
 			setCancelModalOpen(false)
 			addNotification(
-				`Proyecto cancelado. Reembolso al Funder: ${formatUsdc(refunded, { compact: true })}.`,
+				`Proyecto cancelado${byArbiter ? " por Árbitro" : " (2-de-2 PM + Cliente)"}. Reembolso al Funder: ${formatUsdc(refunded, { compact: true })}.`,
 				"success",
+				{ txHash },
 			)
 			await invalidateAll()
+			void updateBalances()
 		} catch (err) {
 			addNotification(parseAdendaError(err).message, "error")
 		} finally {
@@ -454,6 +512,16 @@ const ProjectPage: React.FC = () => {
 		return Number(b.id - a.id)
 	})
 
+	const isCancelled = Boolean(
+		project.cancelled ||
+			(dashboard.nodes.length > 0 &&
+				dashboard.nodes.every((n) => n.status === "Cancelled")),
+	)
+	const adminActor = findActorByPublicKey(project.admin)
+	const arbiterActor = project.arbiter
+		? findActorByPublicKey(project.arbiter)
+		: null
+
 	return (
 		<div className={styles.pageStack}>
 			{/* Header */}
@@ -464,17 +532,29 @@ const ProjectPage: React.FC = () => {
 							{projectMeta?.name || `Proyecto #${pid.toString()}`}
 						</h1>
 						<RoleBadge role={role} />
+						{isCancelled && (
+							<span className={`${styles.badge} ${styles.badgeGray}`}>
+								⚪ Cancelado y reembolsado
+							</span>
+						)}
 					</div>
 					<p className={styles.sectionSubtitle}>
-						Proyecto #{pid.toString()} · Admin:{" "}
-						<code>{shortAddr(project.admin)}</code> · Funder:{" "}
-						<code>{shortAddr(project.funder)}</code>
-						{projectMeta?.client ? ` (${projectMeta.client})` : ""}
+						Proyecto #{pid.toString()} · PM:{" "}
+						<strong>{adminActor?.label || shortAddr(project.admin)}</strong> · Cliente:{" "}
+						<strong>
+							{projectMeta?.client || funderActor?.label || shortAddr(project.funder)}
+						</strong>
+						{project.arbiter && (
+							<>
+								{" "}· Árbitro:{" "}
+								<strong>{arbiterActor?.label || shortAddr(project.arbiter)}</strong>
+							</>
+						)}
 					</p>
 				</div>
 
 				<div className={styles.headerActions}>
-					{role.isAdmin && (
+					{role.isAdmin && !isCancelled && (
 						<button
 							type="button"
 							className={`${styles.btn} ${styles.btnPrimary}`}
@@ -508,7 +588,7 @@ const ProjectPage: React.FC = () => {
 						style={{ display: "none" }}
 					/>
 
-					{role.isAdmin && (
+					{(role.canCancelAsArbiter || role.canCancel2of2) && !isCancelled && (
 						<button
 							type="button"
 							className={`${styles.btn} ${styles.btnDanger}`}
@@ -521,6 +601,14 @@ const ProjectPage: React.FC = () => {
 				</div>
 			</header>
 
+			{isCancelled && (
+				<div className={styles.alertBox} role="status">
+					<strong>⚪ Proyecto cancelado y reembolsado:</strong> los entregables
+					aprobados se liquidaron a sus proveedores y los fondos restantes fueron
+					devueltos automáticamente al Cliente.
+				</div>
+			)}
+
 			{/* KPI Bar */}
 			<KpiBar
 				dashboard={dashboard}
@@ -529,22 +617,22 @@ const ProjectPage: React.FC = () => {
 			/>
 
 			{/* Genesis Bell Push+Claim Bar */}
-			{hasDraftNodes && (
+			{hasDraftNodes && !isCancelled && (
 				<section
 					className={styles.bellBanner}
-					aria-label="Fondeo Genesis Bell"
+					aria-label="Fondeo Bell del proyecto"
 				>
 					<div className={styles.bellTopRow}>
 						<div>
 							<strong style={{ fontSize: "0.96rem" }}>
-								Bóveda Genesis Bell · W(pid={pid.toString()}, aid=0)
+								Bóveda Bell del proyecto (W…)
 							</strong>
 							<div className={styles.helperText}>
-								Déficit actual en entregables borrador:{" "}
+								Faltante por fondear:{" "}
 								<strong>
 									{formatUsdc(totalDraftDeficit, { compact: true })}
 								</strong>{" "}
-								· Depósitos push detectados (<code>to_muxed_id</code>):{" "}
+								· Depósitos detectados en Bell:{" "}
 								<strong>{bellWatcher.deposits.length}</strong> (
 								{formatUsdc(bellWatcher.totalDetectedAmount, { compact: true })}
 								)
@@ -563,8 +651,7 @@ const ProjectPage: React.FC = () => {
 					</div>
 
 					<div className={styles.bellAddressBox}>
-						{bellWatcher.muxedAddress ||
-							"Configura PUBLIC_ADENDA_CONTRACT_ID para derivar W(pid, 0)"}
+						{bellWatcher.muxedAddress || "Dirección Bell W… no disponible"}
 					</div>
 
 					<div className={styles.bellTopRow}>
@@ -592,16 +679,43 @@ const ProjectPage: React.FC = () => {
 									disabled={Boolean(busyAction)}
 								>
 									{busyAction === "push-genesis"
-										? "Enviando USDC..."
+										? "Enviando USDC…"
 										: "Enviar USDC a W…"}
 								</button>
 							</form>
 						) : (
-							<span className={styles.helperText}>
-								{role.isAdmin && unallocatedVault > 0n
-									? `Hay ${formatUsdc(unallocatedVault, { compact: true })} disponibles en la bóveda: usa [Reclamar depósito] en la tabla inferior.`
-									: "Conecta la wallet del Funder para enviar USDC directamente a esta dirección W…"}
-							</span>
+							<div className={styles.actionRow}>
+								<span className={styles.helperText}>
+									{role.canClaim && unallocatedVault > 0n
+										? `Hay ${formatUsdc(unallocatedVault, { compact: true })} disponibles en la bóveda: usa [Confirmar depósito Bell] en la tabla inferior.`
+										: "Envía USDC como Cliente a esta dirección W… o cambia al Operador Bell para confirmar un depósito."}
+								</span>
+								{!role.isFunder && funderActor && (
+									<button
+										type="button"
+										className={styles.switchActorBtn}
+										onClick={() =>
+											handleSwitchActor(funderActor.id, funderActor.label)
+										}
+									>
+										👤 Cambiar a {funderActor.label}
+									</button>
+								)}
+								{unallocatedVault > 0n && !role.canClaim && bellOperatorActor && (
+									<button
+										type="button"
+										className={styles.switchActorBtn}
+										onClick={() =>
+											handleSwitchActor(
+												bellOperatorActor.id,
+												bellOperatorActor.label,
+											)
+										}
+									>
+										👤 Cambiar a PM / Operador Bell
+									</button>
+								)}
+							</div>
 						)}
 					</div>
 				</section>
@@ -618,6 +732,7 @@ const ProjectPage: React.FC = () => {
 			{/* Node Table */}
 			<NodeTable
 				projectId={pid}
+				project={project}
 				nodes={dashboard.nodes}
 				role={role}
 				unallocatedVault={unallocatedVault}
@@ -883,26 +998,50 @@ const ProjectPage: React.FC = () => {
 								display: "flex",
 								justifyContent: "flex-end",
 								gap: "0.6rem",
+								flexWrap: "wrap",
 							}}
 						>
 							<button
 								type="button"
 								className={styles.btn}
 								onClick={() => setCancelModalOpen(false)}
-								disabled={busyAction === "cancel-project"}
+								disabled={
+									busyAction === "cancel-arbiter" ||
+									busyAction === "cancel-2of2"
+								}
 							>
 								Volver
 							</button>
-							<button
-								type="button"
-								className={`${styles.btn} ${styles.btnDangerSolid}`}
-								onClick={() => void handleConfirmCancelProject()}
-								disabled={busyAction === "cancel-project"}
-							>
-								{busyAction === "cancel-project"
-									? "Cancelando..."
-									: "Confirmar cancelación"}
-							</button>
+							{role.canCancelAsArbiter && (
+								<button
+									type="button"
+									className={`${styles.btn} ${styles.btnDangerSolid}`}
+									onClick={() => void handleConfirmCancelProject(true)}
+									disabled={
+										busyAction === "cancel-arbiter" ||
+										busyAction === "cancel-2of2"
+									}
+								>
+									{busyAction === "cancel-arbiter"
+										? "Cancelando como Árbitro..."
+										: "Cancelar como Árbitro"}
+								</button>
+							)}
+							{role.canCancel2of2 && (
+								<button
+									type="button"
+									className={`${styles.btn} ${styles.btnDangerSolid}`}
+									onClick={() => void handleConfirmCancelProject(false)}
+									disabled={
+										busyAction === "cancel-arbiter" ||
+										busyAction === "cancel-2of2"
+									}
+								>
+									{busyAction === "cancel-2of2"
+										? "Firmando 2-de-2..."
+										: "Cancelar 2-de-2 (PM + Cliente)"}
+								</button>
+							)}
 						</div>
 					</div>
 				</div>
