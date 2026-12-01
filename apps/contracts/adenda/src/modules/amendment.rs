@@ -177,7 +177,7 @@ pub fn claim_push_deposit(
     amount: i128,
 ) -> Result<bool, AdendaError> {
     let mut proj = project::get(env, project_id)?;
-    proj.admin.require_auth();
+    project::get_platform_admin(env).require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }

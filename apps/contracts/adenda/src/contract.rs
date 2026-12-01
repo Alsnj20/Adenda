@@ -4,7 +4,7 @@
 use soroban_sdk::{Address, Env, Vec, contract, contractimpl};
 
 use crate::core::types::{
-    Amendment, AmendmentImpact, NodeChange, NodeStatus, Project, ProjectDashboard,
+    Amendment, AmendmentImpact, ContractConfig, NodeChange, NodeStatus, Project, ProjectDashboard,
 };
 use crate::error::AdendaError;
 use crate::modules::{amendment, project, settlement, views};
@@ -14,8 +14,17 @@ pub struct AdendaContract;
 
 #[contractimpl]
 impl AdendaContract {
-    pub fn create_project(env: &Env, admin: Address, funder: Address, token: Address) -> u64 {
-        project::create_project(env, admin, funder, token)
+    pub fn __constructor(env: &Env, platform_admin: Address, usdc: Address) {
+        project::init(env, platform_admin, usdc);
+    }
+
+    pub fn create_project(
+        env: &Env,
+        admin: Address,
+        funder: Address,
+        arbiter: Option<Address>,
+    ) -> u64 {
+        project::create_project(env, admin, funder, arbiter)
     }
 
     pub fn add_node(
@@ -38,8 +47,13 @@ impl AdendaContract {
         project::claim_node_deposit(env, project_id, node_id, amount)
     }
 
-    pub fn approve_node(env: &Env, project_id: u64, node_id: u64) -> Result<(), AdendaError> {
-        project::approve_node(env, project_id, node_id)
+    pub fn approve_node(
+        env: &Env,
+        project_id: u64,
+        node_id: u64,
+        approver: Address,
+    ) -> Result<(), AdendaError> {
+        project::approve_node(env, project_id, node_id, approver)
     }
 
     pub fn create_amendment(
@@ -76,8 +90,12 @@ impl AdendaContract {
         settlement::release_batch(env, project_id, node_ids)
     }
 
-    pub fn cancel_project(env: &Env, project_id: u64) -> Result<i128, AdendaError> {
-        settlement::cancel_project(env, project_id)
+    pub fn cancel_project(
+        env: &Env,
+        project_id: u64,
+        by_arbiter: bool,
+    ) -> Result<i128, AdendaError> {
+        settlement::cancel_project(env, project_id, by_arbiter)
     }
 
     pub fn preview_impact(
@@ -102,5 +120,13 @@ impl AdendaContract {
         amendment_id: u64,
     ) -> Result<Amendment, AdendaError> {
         views::get_amendment(env, project_id, amendment_id)
+    }
+
+    pub fn get_config(env: &Env) -> ContractConfig {
+        views::get_config(env)
+    }
+
+    pub fn get_project_count(env: &Env) -> u64 {
+        views::get_project_count(env)
     }
 }

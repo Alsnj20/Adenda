@@ -12,6 +12,7 @@ use crate::{AdendaContract, AdendaContractClient};
 pub const INITIAL_FUNDER_BALANCE: i128 = 1_000_000;
 
 pub struct TestCtx<'a> {
+    pub platform_admin: Address,
     pub admin: Address,
     pub funder: Address,
     pub token: Address,
@@ -20,6 +21,7 @@ pub struct TestCtx<'a> {
 }
 
 pub fn init<'a>(env: &'a Env) -> TestCtx<'a> {
+    let platform_admin = Address::generate(env);
     let admin = Address::generate(env);
     let funder = Address::generate(env);
     let token_admin = Address::generate(env);
@@ -29,9 +31,10 @@ pub fn init<'a>(env: &'a Env) -> TestCtx<'a> {
     let token = sac.address();
     StellarAssetClient::new(env, &token).mint(&funder, &INITIAL_FUNDER_BALANCE);
 
-    let contract_id = env.register(AdendaContract, ());
+    let contract_id = env.register(AdendaContract, (&platform_admin, &token));
     let client = AdendaContractClient::new(env, &contract_id);
     TestCtx {
+        platform_admin,
         admin,
         funder,
         token,

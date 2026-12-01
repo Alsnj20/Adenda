@@ -13,7 +13,7 @@ use crate::tests::setup::{self, INITIAL_FUNDER_BALANCE, balance, ids, push_usdc}
 fn genesis_push_claim_approve_release() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
@@ -28,8 +28,8 @@ fn genesis_push_claim_approve_release() {
         ctx.client.claim_node_deposit(&pid, &2, &3000),
         NodeStatus::Funded
     );
-    ctx.client.approve_node(&pid, &1);
-    ctx.client.approve_node(&pid, &2);
+    ctx.client.approve_node(&pid, &1, &ctx.funder);
+    ctx.client.approve_node(&pid, &2, &ctx.funder);
     ctx.client.release_batch(&pid, &ids(&env, &[1, 2]));
 
     assert_eq!(balance(&env, &ctx.token, &a), 4000);
@@ -54,7 +54,7 @@ fn genesis_push_claim_approve_release() {
 fn claim_node_partial_then_full() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
 
@@ -81,7 +81,7 @@ fn claim_node_partial_then_full() {
 fn vault_underfunded_and_double_claim_prevented() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
@@ -114,7 +114,7 @@ fn vault_underfunded_and_double_claim_prevented() {
 fn claim_node_rejects_overfunding_without_residue_and_released() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
 
@@ -134,7 +134,7 @@ fn claim_node_rejects_overfunding_without_residue_and_released() {
     let res = ctx.client.try_claim_node_deposit(&pid, &1, &1);
     assert_eq!(res, Err(Ok(AdendaError::Overfunding)));
 
-    ctx.client.approve_node(&pid, &1);
+    ctx.client.approve_node(&pid, &1, &ctx.funder);
     ctx.client.release_batch(&pid, &ids(&env, &[1]));
     let res = ctx.client.try_claim_node_deposit(&pid, &1, &1);
     assert_eq!(res, Err(Ok(AdendaError::InvalidChange)));
@@ -144,7 +144,7 @@ fn claim_node_rejects_overfunding_without_residue_and_released() {
 fn claim_push_deposit_rejects_overfunding_without_residue() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
     let mut changes = Vec::new(&env);
@@ -163,10 +163,10 @@ fn claim_push_deposit_rejects_overfunding_without_residue() {
 fn approve_rejects_draft() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
-    let res = ctx.client.try_approve_node(&pid, &1);
+    let res = ctx.client.try_approve_node(&pid, &1, &ctx.funder);
     assert_eq!(res, Err(Ok(AdendaError::NotApprovable)));
 }
 
@@ -175,7 +175,7 @@ fn rejects_past_deadline() {
     let env = Env::default();
     env.ledger().set_timestamp(1000);
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
 
     let res = ctx
@@ -194,7 +194,7 @@ fn rejects_past_deadline() {
 fn rejects_payee_reassignment() {
     let env = Env::default();
     let ctx = setup::init(&env);
-    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &ctx.token);
+    let pid = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client.add_node(&pid, &a, &4000, &10, &ids(&env, &[]));
