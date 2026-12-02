@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Adenda Postgres",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "adenda",
+      "Username": "adenda",
+      "SSLMode": "prefer"
+    }
+  }
+}

@@ -1,39 +1,21 @@
 [workspace]
-# NOTE: `contracts/adenda` is excluded on purpose: it targets SDK 30 and this
-# plugin embeds the stellar 28.1.0 toolchain, which builds every workspace
-# member and which the SDK 30 build script refuses. adenda is its own crate
-# with its own lockfile; build it with `pnpm build:adenda` (CLI 30).
-members = ["contracts/*"]
-exclude = ["contracts/adenda"]
 resolver = "2"
+members = ["contracts/adenda"]
 
 [workspace.package]
+version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-version = "0.0.2"
-# Optional: fill these in to include your project's metadata in contract Wasm.
-authors = []
-homepage = ""
-repository = ""
 
 [workspace.dependencies]
-soroban-sdk = "28.0.0"
-stellar-access = "0.8.0"
-stellar-macros = "0.8.0"
-stellar-tokens = "0.8.0"
-stellar-registry = "0.1.4"
-stellar-xdr = "28.0.0"
+soroban-sdk = "30.0.0"
 
 [profile.release]
 opt-level = "z"
-debug = false
-lto = true
-debug-assertions = false
-codegen-units = 1
-panic = "abort"
 overflow-checks = true
-strip = true
-
-[profile.release-with-logs]
-debug-assertions = true
-inherits = "release"
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
