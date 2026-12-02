@@ -56,6 +56,39 @@ impl AdendaContract {
         project::approve_node(env, project_id, node_id, approver)
     }
 
+    pub fn submit_delivery(
+        env: &Env,
+        project_id: u64,
+        node_id: u64,
+    ) -> Result<u64, AdendaError> {
+        project::submit_delivery(env, project_id, node_id)
+    }
+
+    pub fn finalize_delivery(
+        env: &Env,
+        project_id: u64,
+        node_id: u64,
+    ) -> Result<(), AdendaError> {
+        project::finalize_delivery(env, project_id, node_id)
+    }
+
+    pub fn dispute_node(
+        env: &Env,
+        project_id: u64,
+        node_id: u64,
+    ) -> Result<(), AdendaError> {
+        project::dispute_node(env, project_id, node_id)
+    }
+
+    pub fn resolve_dispute(
+        env: &Env,
+        project_id: u64,
+        node_id: u64,
+        approve: bool,
+    ) -> Result<NodeStatus, AdendaError> {
+        project::resolve_dispute(env, project_id, node_id, approve)
+    }
+
     pub fn create_amendment(
         env: &Env,
         project_id: u64,

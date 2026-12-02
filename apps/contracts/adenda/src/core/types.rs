@@ -1,5 +1,8 @@
 use soroban_sdk::{contracttype, Address, Vec};
 
+/// Optimistic review timelock duration after a provider marks a node delivered (7 days).
+pub const REVIEW_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
+
 // ================================================================================
 // LAYER 1: LEDGER ENTITIES (Persistent state)
 // ================================================================================
@@ -45,6 +48,7 @@ pub struct Node {
     pub dependencies: Vec<u64>,
     pub tranches: Vec<NodeTranche>,
     pub status: NodeStatus,
+    pub delivered_at: u64,
 }
 
 #[contracttype]
@@ -52,6 +56,8 @@ pub struct Node {
 pub enum NodeStatus {
     Draft,
     Funded,
+    Delivered,
+    Disputed,
     Approved,
     Released,
     Cancelled,
@@ -116,6 +122,8 @@ pub struct NodeView {
     pub deadline: u64,
     pub status: NodeStatus,
     pub blocked: bool,
+    pub delivered_at: u64,
+    pub review_deadline: u64,
 }
 
 #[contracttype]

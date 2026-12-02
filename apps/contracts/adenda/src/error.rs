@@ -44,6 +44,9 @@ pub enum AdendaError {
     Overfunding = 402,
     VaultUnderfunded = 403,
     PushUnproven = 404,
+    ReviewWindowActive = 405,
+    ReviewWindowExpired = 406,
+    NotDisputed = 407,
 }
 
 // Test-only human rendering for failure logs (`println!("{err}")`). Kept out
@@ -73,6 +76,9 @@ impl ::core::fmt::Display for AdendaError {
             AdendaError::Overfunding => "Deposit exceeds the remaining required amount",
             AdendaError::VaultUnderfunded => "Vault lacks sufficient unallocated token balance",
             AdendaError::PushUnproven => "Push transfer could not be verified",
+            AdendaError::ReviewWindowActive => "7-day review window has not elapsed yet",
+            AdendaError::ReviewWindowExpired => "7-day review window has already expired",
+            AdendaError::NotDisputed => "Node is not currently disputed",
         };
         write!(f, "{msg}")
     }

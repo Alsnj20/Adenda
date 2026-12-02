@@ -3,7 +3,7 @@ use soroban_sdk::{Env, Vec};
 use crate::core::impact;
 use crate::core::types::{
     Amendment, AmendmentImpact, ContractConfig, NodeChange, NodeStatus, NodeView, Project,
-    ProjectDashboard,
+    ProjectDashboard, REVIEW_WINDOW_SECS,
 };
 use crate::error::AdendaError;
 use crate::modules::amendment::validate_changes;
@@ -49,10 +49,20 @@ pub fn get_dashboard(env: &Env, project_id: u64) -> Result<ProjectDashboard, Ade
                     }
                 }
             }
-            if is_blocked {
+            if is_blocked
+                || !matches!(
+                    n.status,
+                    NodeStatus::Approved | NodeStatus::Released | NodeStatus::Cancelled
+                )
+            {
                 at_risk += 1;
             }
             is_blocked
+        };
+        let review_deadline = if matches!(n.status, NodeStatus::Delivered) {
+            n.delivered_at.saturating_add(REVIEW_WINDOW_SECS)
+        } else {
+            0
         };
         views.push_back(NodeView {
             id: n.id,
@@ -62,6 +72,8 @@ pub fn get_dashboard(env: &Env, project_id: u64) -> Result<ProjectDashboard, Ade
             deadline: n.deadline,
             status: n.status.clone(),
             blocked,
+            delivered_at: n.delivered_at,
+            review_deadline,
         });
     }
     let coverage_bps: u32 = if budget <= 0 {

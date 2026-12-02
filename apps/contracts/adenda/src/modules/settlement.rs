@@ -54,8 +54,8 @@ pub fn release_batch(
 }
 
 /// Cancels a project: marks it cancelled, pays out Approved nodes, cancels
-/// Draft/Funded nodes, and issues a single refund of unexecuted funded amounts
-/// back to `proj.funder`.
+/// Draft/Funded/Delivered/Disputed nodes, and issues a single refund of
+/// unexecuted funded amounts back to `proj.funder`.
 ///
 /// Requires either the project's neutral `arbiter` (`by_arbiter == true`) or
 /// 2-of-2 authorization from both `proj.admin` and `proj.funder` (`by_arbiter == false`).
@@ -95,6 +95,7 @@ pub fn cancel_project(
                     .checked_add(n.funded_amount)
                     .ok_or(AdendaError::InvalidAmount)?;
                 n.funded_amount = 0;
+                n.delivered_at = 0;
                 n.status = NodeStatus::Cancelled;
                 node::set(env, project_id, &n);
             }

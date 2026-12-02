@@ -310,6 +310,7 @@ fn apply(
                         dependencies: change.dependencies.clone().unwrap_or(Vec::new(env)),
                         tranches: Vec::new(env),
                         status: NodeStatus::Funded,
+                        delivered_at: 0,
                     },
                 );
                 changed.push_back(id);
@@ -343,6 +344,7 @@ fn apply(
                 if let Some(dependencies) = change.dependencies.clone() {
                     n.dependencies = dependencies;
                 }
+                n.delivered_at = 0;
                 n.status = if n.funded_amount >= n.amount {
                     NodeStatus::Funded
                 } else {
