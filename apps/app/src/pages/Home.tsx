@@ -13,7 +13,7 @@ import {
 	getProjectCount,
 } from "../lib/adenda-client"
 import { formatUsdc, shortAddr } from "../lib/adenda-format"
-import { getProjectMeta } from "../lib/adenda-meta"
+import { useAllProjectsMeta } from "../hooks/useProjectMeta"
 import { findActorByPublicKey } from "../lib/testnet-signer"
 
 interface ProjectCardData {
@@ -113,6 +113,7 @@ const Home: React.FC = () => {
 	const [projectIdInput, setProjectIdInput] = useState("")
 	const [inputError, setInputError] = useState<string | null>(null)
 	const cfg = getAdendaConfig()
+	const { getMeta: getProjectMetaFromApi } = useAllProjectsMeta()
 
 	const projectsQuery = useQuery<ProjectCardData[]>({
 		queryKey: ["adenda", "all-projects", cfg.adendaContractId],
@@ -318,7 +319,7 @@ const Home: React.FC = () => {
 				) : (
 					<div className={styles.amendmentGrid}>
 						{onChainProjects.map((item) => {
-							const meta = getProjectMeta(item.pid)
+							const meta = getProjectMetaFromApi(item.pid)
 							const cancelled = isProjectCancelled(item)
 							const statusPill = getLifecyclePill(item)
 							const tryHint = getCardTryHint(item)

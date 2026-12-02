@@ -29,6 +29,8 @@ const SEMAPHORE_HEX: Record<
 const STATUS_ES: Record<string, string> = {
 	Draft: "Borrador",
 	Funded: "Fondeado",
+	Delivered: "Entregado (7d)",
+	Disputed: "En Disputa",
 	Approved: "Aprobado",
 	Released: "Pagado",
 	Cancelled: "Cancelado",

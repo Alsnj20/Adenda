@@ -4,8 +4,8 @@ export interface AdendaErrorInfo {
 }
 
 /**
- * Structured error table for all 17 `AdendaError` contract codes
- * (`101`–`103`, `201`–`203`, `301`–`307`, `401`–`404`).
+ * Structured error table for all 20 `AdendaError` contract codes
+ * (`101`–`103`, `201`–`203`, `301`–`307`, `401`–`407`).
  */
 export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 	// 1xx: storage lookups
@@ -83,10 +83,22 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 		msg: "Depósito push no comprobado",
 		action: "Asegúrate de que la transferencia USDC a la dirección W… esté confirmada en la red.",
 	},
+	405: {
+		msg: "Ventana de revisión de 7 días activa",
+		action: "Todavía está activa la ventana de revisión de 7 días; aún no se puede auto-aprobar.",
+	},
+	406: {
+		msg: "Ventana de revisión de 7 días vencida",
+		action: "La ventana de revisión de 7 días ya venció; ya no se puede objetar esta entrega.",
+	},
+	407: {
+		msg: "Entregable sin disputa",
+		action: "Este entregable no se encuentra en estado de disputa.",
+	},
 }
 
 /**
- * Single-string Spanish message map for all 17 `AdendaError` codes.
+ * Single-string Spanish message map for all 20 `AdendaError` codes.
  */
 export const ADENDA_ERROR_MESSAGES: Record<number, string> = Object.fromEntries(
 	Object.entries(ADENDA_ERRORS).map(([code, info]) => [

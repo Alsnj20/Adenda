@@ -147,6 +147,24 @@ describe("adenda-graph", () => {
 
 		expect(
 			getNodeSemaphore({
+				status: "Delivered",
+				funded_amount: 100n,
+				amount: 100n,
+				blocked: false,
+			}),
+		).toBe("yellow")
+
+		expect(
+			getNodeSemaphore({
+				status: "Disputed",
+				funded_amount: 100n,
+				amount: 100n,
+				blocked: false,
+			}),
+		).toBe("red")
+
+		expect(
+			getNodeSemaphore({
 				status: "Cancelled",
 				funded_amount: 0n,
 				amount: 100n,

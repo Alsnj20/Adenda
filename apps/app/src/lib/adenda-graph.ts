@@ -62,13 +62,15 @@ const DEFAULT_LAYOUT: Required<GraphLayoutOptions> = {
  * Canonical traffic-light semaphore mapping (`05-ui-spec.md` §3):
  * - `gray`: `Cancelled`
  * - `green`: `Released` or `Approved`
- * - `red`: `Draft` with `funded_amount === 0n`
- * - `yellow`: `Funded`, or `Draft` with `funded_amount > 0n`, or `blocked`
+ * - `red`: `Disputed`, or `Draft` with `funded_amount === 0n`
+ * - `yellow`: `Delivered` (7d review), `Funded`, or `Draft` with `funded_amount > 0n`, or `blocked`
  */
 export function getNodeSemaphore(node: SemaphoreInput): SemaphoreColor {
 	const status = node.status
 	if (status === "Cancelled") return "gray"
 	if (status === "Released" || status === "Approved") return "green"
+	if (status === "Disputed") return "red"
+	if (status === "Delivered") return "yellow"
 	if (status === "Draft" && node.funded_amount === 0n) return "red"
 	if (
 		status === "Funded" ||

@@ -20,6 +20,10 @@ export interface NodeTableProps {
 	onClaimDeposit: (node: NodeView, claimAmount: bigint) => Promise<void>
 	onApproveNode: (node: NodeView) => Promise<void>
 	onReleaseBatch: (nodeIds: bigint[]) => Promise<void>
+	onSubmitDelivery?: (node: NodeView, isRedelivery: boolean) => Promise<void>
+	onFinalizeDelivery?: (node: NodeView) => Promise<void>
+	onDisputeNode?: (node: NodeView, reason: string) => Promise<void>
+	onResolveDispute?: (node: NodeView, approve: boolean) => Promise<void>
 }
 
 const DOT_CLASS: Record<SemaphoreColor, string | undefined> = {
@@ -32,9 +36,35 @@ const DOT_CLASS: Record<SemaphoreColor, string | undefined> = {
 const STATUS_BADGE: Record<NodeStatus, { label: string; cls: string | undefined }> = {
 	Draft: { label: "Sin fondear", cls: styles.badgeRed },
 	Funded: { label: "Fondeado", cls: styles.badgeYellow },
+	Delivered: { label: "📦 Entregado · revisión 7d", cls: styles.badgeYellow },
+	Disputed: { label: "⚠️ En Disputa", cls: styles.badgeRed },
 	Approved: { label: "Con visto bueno", cls: styles.badgeGreen },
 	Released: { label: "Cobrado", cls: styles.badgeGreen },
 	Cancelled: { label: "Cancelado", cls: styles.badgeGray },
+}
+
+function formatReviewCountdown(reviewDeadline?: bigint): {
+	text: string
+	expired: boolean
+} {
+	if (reviewDeadline == null || reviewDeadline <= 0n) {
+		return { text: "revisión 7d activa", expired: false }
+	}
+	const nowSec = Math.floor(Date.now() / 1000)
+	const remaining = Number(reviewDeadline) - nowSec
+	if (remaining <= 0) {
+		return { text: "7d vencidos — listo para auto-aprobar", expired: true }
+	}
+	const days = Math.floor(remaining / 86_400)
+	const hours = Math.floor((remaining % 86_400) / 3_600)
+	const mins = Math.floor((remaining % 3_600) / 60)
+	if (days > 0) {
+		return { text: `quedan ${days}d ${hours}h`, expired: false }
+	}
+	if (hours > 0) {
+		return { text: `quedan ${hours}h ${mins}m`, expired: false }
+	}
+	return { text: `quedan ${Math.max(1, mins)}m`, expired: false }
 }
 
 function getContextualAlert(
@@ -49,6 +79,19 @@ function getContextualAlert(
 	}
 	if (node.status === "Approved") {
 		return { label: "Listo para cobrar", cls: styles.badgeGreen }
+	}
+	if (node.status === "Delivered") {
+		const cd = formatReviewCountdown(node.review_deadline)
+		return {
+			label: cd.text,
+			cls: cd.expired ? styles.badgeGreen : styles.badgeYellow,
+		}
+	}
+	if (node.status === "Disputed") {
+		return {
+			label: "Congelado hasta corrección o resolución",
+			cls: styles.badgeRed,
+		}
 	}
 	if (node.status === "Draft") {
 		return {
@@ -70,7 +113,7 @@ function getContextualAlert(
 			cls: styles.badgeYellow,
 		}
 	}
-	return { label: "Listo para visto bueno", cls: styles.badgeIndigo }
+	return { label: "Listo para entrega / visto bueno", cls: styles.badgeIndigo }
 }
 
 export const NodeTable: React.FC<NodeTableProps> = ({
@@ -84,6 +127,10 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 	onClaimDeposit,
 	onApproveNode,
 	onReleaseBatch,
+	onSubmitDelivery,
+	onFinalizeDelivery,
+	onDisputeNode,
+	onResolveDispute,
 }) => {
 	const { actors, selectActor } = useWallet()
 	const { addNotification } = useNotification()
@@ -91,6 +138,11 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 
 	const funderActor = useMemo(
 		() => (project ? findActorByPublicKey(project.funder) : null),
+		[project],
+	)
+
+	const arbiterActor = useMemo(
+		() => (project?.arbiter ? findActorByPublicKey(project.arbiter) : null),
 		[project],
 	)
 
@@ -264,10 +316,36 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 									unallocatedVault > 0n
 								const claimAmount =
 									unallocatedVault < deficit ? unallocatedVault : deficit
-								const isApprovableState =
+								const isFundedReady =
 									node.status === "Funded" && !node.blocked
+								const isDelivered = node.status === "Delivered"
+								const isDisputed = node.status === "Disputed"
+								const reviewInfo = isDelivered
+									? formatReviewCountdown(node.review_deadline)
+									: null
+								const canAutoFinalize = Boolean(
+									isDelivered && reviewInfo?.expired,
+								)
 								const canSelectForBatch =
 									role.canRelease && node.status === "Approved"
+
+								const handlePromptDispute = () => {
+									if (!onDisputeNode) return
+									const reason = window.prompt(
+										`Motivo de la objeción para #${idStr} (${meta?.title || "entregable"}):`,
+										"",
+									)
+									if (reason === null) return
+									const cleaned = reason.trim()
+									if (!cleaned) {
+										addNotification(
+											"Ingresa un motivo breve para objetar la entrega.",
+											"warning",
+										)
+										return
+									}
+									void onDisputeNode(node, cleaned)
+								}
 
 								return (
 									<tr
@@ -378,14 +456,42 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 													</>
 												)}
 
-												{isApprovableState && (
+												{isFundedReady && (
 													<>
+														{onSubmitDelivery &&
+															(isMyNode ? (
+																<button
+																	type="button"
+																	className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+																	disabled={isBusy}
+																	title="Registra la entrega on-chain e inicia la ventana de revisión de 7 días"
+																	onClick={() => void onSubmitDelivery(node, false)}
+																>
+																	{busyAction === `deliver-${idStr}`
+																		? "Entregando…"
+																		: "📦 Marcar entregado"}
+																</button>
+															) : payeeActor ? (
+																<button
+																	type="button"
+																	className={styles.switchActorBtn}
+																	onClick={() =>
+																		handleSwitchActor(
+																			payeeActor.id,
+																			payeeActor.label,
+																		)
+																	}
+																>
+																	👤 Cambiar a {payeeActor.label}
+																</button>
+															) : null)}
+
 														{role.canApprove ? (
 															<button
 																type="button"
 																className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
 																disabled={isBusy}
-																title="El Cliente confirma que el entregable está listo para cobrarse"
+																title="El Cliente confirma directamente que el entregable está listo para cobrarse"
 																onClick={() => void onApproveNode(node)}
 															>
 																{busyAction === `approve-${idStr}`
@@ -404,13 +510,169 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 																	)
 																}
 															>
-																👤 Cambiar a Cliente para aprobar
+																👤 Cambiar a {funderActor.label}
 															</button>
 														) : (
 															<span className={styles.helperText}>
 																El Cliente confirma que el entregable está listo para cobrarse
 															</span>
 														)}
+													</>
+												)}
+
+												{isDelivered && (
+													<>
+														{role.isFunder ? (
+															<>
+																<button
+																	type="button"
+																	className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+																	disabled={isBusy}
+																	onClick={() => void onApproveNode(node)}
+																>
+																	{busyAction === `approve-${idStr}`
+																		? "Guardando…"
+																		: "Dar visto bueno"}
+																</button>
+																{onDisputeNode && !reviewInfo?.expired && (
+																	<button
+																		type="button"
+																		className={`${styles.btn} ${styles.btnDanger} ${styles.btnSm}`}
+																		disabled={isBusy}
+																		onClick={handlePromptDispute}
+																	>
+																		{busyAction === `dispute-${idStr}`
+																			? "Objetando…"
+																			: "⚠️ Objetar entrega"}
+																	</button>
+																)}
+															</>
+														) : funderActor ? (
+															<button
+																type="button"
+																className={styles.switchActorBtn}
+																onClick={() =>
+																	handleSwitchActor(
+																		funderActor.id,
+																		funderActor.label,
+																	)
+																}
+															>
+																👤 Cambiar a {funderActor.label}
+															</button>
+														) : null}
+
+														{canAutoFinalize && onFinalizeDelivery && (
+															<button
+																type="button"
+																className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+																disabled={isBusy}
+																title="Cualquier usuario puede auto-aprobar tras vencer los 7 días de revisión"
+																onClick={() => void onFinalizeDelivery(node)}
+															>
+																{busyAction === `finalize-${idStr}`
+																	? "Auto-aprobando…"
+																	: "⏱️ Auto-aprobar (7d)"}
+															</button>
+														)}
+													</>
+												)}
+
+												{isDisputed && (
+													<>
+														{onSubmitDelivery &&
+															(isMyNode ? (
+																<button
+																	type="button"
+																	className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+																	disabled={isBusy}
+																	title="Re-entrega corregida: reinicia la ventana de revisión de 7 días"
+																	onClick={() => void onSubmitDelivery(node, true)}
+																>
+																	{busyAction === `deliver-${idStr}`
+																		? "Re-entregando…"
+																		: "📦 Re-entregar corregido"}
+																</button>
+															) : payeeActor ? (
+																<button
+																	type="button"
+																	className={styles.switchActorBtn}
+																	onClick={() =>
+																		handleSwitchActor(
+																			payeeActor.id,
+																			payeeActor.label,
+																		)
+																	}
+																>
+																	👤 Cambiar a {payeeActor.label}
+																</button>
+															) : null)}
+
+														{role.isFunder ? (
+															<button
+																type="button"
+																className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+																disabled={isBusy}
+																title="Resuelve la disputa amigablemente dando visto bueno sin árbitro"
+																onClick={() => void onApproveNode(node)}
+															>
+																{busyAction === `approve-${idStr}`
+																	? "Guardando…"
+																	: "Dar visto bueno"}
+															</button>
+														) : funderActor ? (
+															<button
+																type="button"
+																className={styles.switchActorBtn}
+																onClick={() =>
+																	handleSwitchActor(
+																		funderActor.id,
+																		funderActor.label,
+																	)
+																}
+															>
+																👤 Cambiar a {funderActor.label}
+															</button>
+														) : null}
+
+														{onResolveDispute &&
+															(role.isArbiter ? (
+																<>
+																	<button
+																		type="button"
+																		className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`}
+																		disabled={isBusy}
+																		onClick={() => void onResolveDispute(node, true)}
+																	>
+																		{busyAction === `resolve-${idStr}`
+																			? "Resolviendo…"
+																			: "⚖️ Aprobar"}
+																	</button>
+																	<button
+																		type="button"
+																		className={`${styles.btn} ${styles.btnDanger} ${styles.btnSm}`}
+																		disabled={isBusy}
+																		onClick={() => void onResolveDispute(node, false)}
+																	>
+																		{busyAction === `resolve-${idStr}`
+																			? "Resolviendo…"
+																			: "⚖️ Devolver a fondeado"}
+																	</button>
+																</>
+															) : arbiterActor ? (
+																<button
+																	type="button"
+																	className={styles.switchActorBtn}
+																	onClick={() =>
+																		handleSwitchActor(
+																			arbiterActor.id,
+																			arbiterActor.label,
+																		)
+																	}
+																>
+																	👤 Cambiar a {arbiterActor.label}
+																</button>
+															) : null)}
 													</>
 												)}
 
@@ -429,7 +691,9 @@ export const NodeTable: React.FC<NodeTableProps> = ({
 												)}
 
 												{!isClaimableState &&
-													!isApprovableState &&
+													!isFundedReady &&
+													!isDelivered &&
+													!isDisputed &&
 													node.status !== "Approved" && (
 														<span className={styles.helperText}>—</span>
 													)}

@@ -16,11 +16,8 @@ import {
 } from "../lib/adenda-client"
 import { parseAdendaError } from "../lib/adenda-errors"
 import { parseUsdc, shortAddr } from "../lib/adenda-format"
-import {
-	ANDESTECH_PRESET,
-	setNodeMeta,
-	setProjectMeta,
-} from "../lib/adenda-meta"
+import { saveNodeMetaApi, saveProjectMetaApi } from "../lib/adenda-api"
+import { ANDESTECH_PRESET } from "../lib/adenda-meta"
 
 interface NodeDraft {
 	localId: number
@@ -172,8 +169,7 @@ const SetupPage: React.FC = () => {
 			})
 			setCreatedProjectId(projectId)
 
-			setProjectMeta({
-				pid: Number(projectId),
+			await saveProjectMetaApi(Number(projectId), {
 				name: projectName.trim() || `Proyecto #${projectId.toString()}`,
 				client: clientName.trim() || shortAddr(funder.trim()),
 				description: projectDesc.trim() || undefined,
@@ -285,9 +281,7 @@ const SetupPage: React.FC = () => {
 				})
 				lastHash = txHash
 
-				setNodeMeta({
-					pid: Number(createdProjectId),
-					nid: Number(nodeId),
+				await saveNodeMetaApi(Number(createdProjectId), Number(nodeId), {
 					title: draft.title.trim() || `Entregable #${nodeId.toString()}`,
 					description: draft.description.trim() || undefined,
 					evidenceURIs: [],

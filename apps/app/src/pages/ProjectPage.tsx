@@ -11,8 +11,16 @@ import styles from "../components/adenda.module.css"
 import { bellWatcherQueryKey, useBellWatcher } from "../hooks/useBellWatcher"
 import { dashboardQueryKey, useDashboard } from "../hooks/useDashboard"
 import { useNotification } from "../hooks/useNotification"
+import { projectMetaQueryKey, useProjectMeta } from "../hooks/useProjectMeta"
 import { useRole } from "../hooks/useRole"
 import { useWallet } from "../hooks/useWallet"
+import {
+	addDisputeLogApi,
+	downloadProjectReportPdf,
+	saveAmendmentMetaApi,
+	saveNodeMetaApi,
+	saveProjectMetaApi,
+} from "../lib/adenda-api"
 import { buildBellPushTransferXdr } from "../lib/adenda-bell"
 import {
 	type NodeView,
@@ -20,9 +28,14 @@ import {
 	approveNode,
 	cancelProject,
 	claimNodeDeposit,
+	disputeNode,
 	fetchUsdcBalance,
+	finalizeDelivery,
 	getAdendaConfig,
+	getLastTxHash,
 	releaseBatch,
+	resolveDispute,
+	submitDelivery,
 } from "../lib/adenda-client"
 import { parseAdendaError } from "../lib/adenda-errors"
 import {
@@ -34,11 +47,7 @@ import {
 } from "../lib/adenda-format"
 import {
 	exportProjectBundle,
-	getAmendmentMeta,
-	getNodeMeta,
-	getProjectMeta,
 	importProjectBundle,
-	setNodeMeta,
 } from "../lib/adenda-meta"
 import { findActorByPublicKey } from "../lib/testnet-signer"
 
@@ -68,6 +77,12 @@ const ProjectPage: React.FC = () => {
 
 	const { dashboard, project, amendments, isLoading, error, refetch } =
 		useDashboard(pid)
+	const {
+		projectMeta,
+		disputes,
+		getNode: getNodeMetaFromBundle,
+		getAmendment: getAmendmentMetaFromBundle,
+	} = useProjectMeta(pid)
 	const role = useRole(project, dashboard?.nodes)
 	const hasDraftNodes = Boolean(
 		dashboard?.nodes.some((n) => n.status === "Draft"),
@@ -114,8 +129,6 @@ const ProjectPage: React.FC = () => {
 	const [drawerDesc, setDrawerDesc] = useState("")
 	const [drawerEvidences, setDrawerEvidences] = useState("")
 
-	const projectMeta = pid != null ? getProjectMeta(pid) : null
-
 	const totalDraftDeficit = useMemo(() => {
 		if (!dashboard) return 0n
 		return dashboard.nodes
@@ -143,7 +156,12 @@ const ProjectPage: React.FC = () => {
 			if (n.status === "Approved") {
 				toPay += n.amount
 				approvedCount++
-			} else if (n.status === "Draft" || n.status === "Funded") {
+			} else if (
+				n.status === "Draft" ||
+				n.status === "Funded" ||
+				n.status === "Delivered" ||
+				n.status === "Disputed"
+			) {
 				toRefund += n.funded_amount
 				cancelCount++
 			}
@@ -184,6 +202,7 @@ const ProjectPage: React.FC = () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: dashboardQueryKey(pid) }),
 			queryClient.invalidateQueries({ queryKey: bellWatcherQueryKey(pid, 0n) }),
+			queryClient.invalidateQueries({ queryKey: projectMetaQueryKey(pid) }),
 			queryClient.invalidateQueries({
 				queryKey: ["adenda", "vault-balance", cfg.adendaContractId],
 			}),
@@ -193,14 +212,14 @@ const ProjectPage: React.FC = () => {
 	const openNodeDrawer = (nodeId: bigint) => {
 		setSelectedNodeId(nodeId)
 		if (pid != null) {
-			const meta = getNodeMeta(pid, nodeId)
+			const meta = getNodeMetaFromBundle(nodeId)
 			setDrawerTitle(meta?.title ?? "")
 			setDrawerDesc(meta?.description ?? "")
 			setDrawerEvidences((meta?.evidenceURIs ?? []).join("\n"))
 		}
 	}
 
-	const handleSaveNodeMeta = (e: React.FormEvent) => {
+	const handleSaveNodeMeta = async (e: React.FormEvent) => {
 		e.preventDefault()
 		if (pid == null || selectedNodeId == null) return
 		const evidenceURIs = drawerEvidences
@@ -208,16 +227,15 @@ const ProjectPage: React.FC = () => {
 			.map((line) => line.trim())
 			.filter(Boolean)
 
-		setNodeMeta({
-			pid: Number(pid),
-			nid: Number(selectedNodeId),
+		await saveNodeMetaApi(Number(pid), Number(selectedNodeId), {
 			title:
 				drawerTitle.trim() || `Entregable #${selectedNodeId.toString()}`,
 			description: drawerDesc.trim() || undefined,
 			evidenceURIs,
 		})
 		setMetaVersion((v) => v + 1)
-		addNotification("Metadatos del entregable guardados localmente.", "success")
+		await queryClient.invalidateQueries({ queryKey: projectMetaQueryKey(pid) })
+		addNotification("Metadatos del entregable guardados.", "success")
 		setSelectedNodeId(null)
 	}
 
@@ -239,7 +257,19 @@ const ProjectPage: React.FC = () => {
 		if (!file) return
 		try {
 			const text = await file.text()
-			importProjectBundle(text)
+			const imported = importProjectBundle(text)
+			if (imported.project) {
+				await saveProjectMetaApi(imported.project.pid, imported.project)
+			}
+			for (const n of imported.nodes) {
+				await saveNodeMetaApi(n.pid, n.nid, n)
+			}
+			for (const am of imported.amendments) {
+				await saveAmendmentMetaApi(am.pid, am.aid, am)
+			}
+			if (pid != null) {
+				await queryClient.invalidateQueries({ queryKey: projectMetaQueryKey(pid) })
+			}
 			setMetaVersion((v) => v + 1)
 			addNotification("Metadatos importados correctamente.", "success")
 		} catch (err) {
@@ -251,6 +281,33 @@ const ProjectPage: React.FC = () => {
 			if (fileInputRef.current) {
 				fileInputRef.current.value = ""
 			}
+		}
+	}
+
+	const handleDownloadPdf = async () => {
+		if (pid == null || !dashboard || !project) return
+		setBusyAction("download-pdf")
+		try {
+			await downloadProjectReportPdf(Number(pid), {
+				dashboard,
+				project,
+				muxedW: bellWatcher.muxedAddress,
+				contractId: cfg.adendaContractId,
+				amendments,
+			})
+			addNotification(
+				`Reporte PDF del Proyecto #${pid.toString()} descargado.`,
+				"success",
+			)
+		} catch (err) {
+			addNotification(
+				err instanceof Error
+					? err.message
+					: "No se pudo descargar el reporte PDF.",
+				"error",
+			)
+		} finally {
+			setBusyAction(null)
 		}
 	}
 
@@ -419,6 +476,139 @@ const ProjectPage: React.FC = () => {
 		}
 	}
 
+	const handleSubmitDelivery = async (
+		node: NodeView,
+		isRedelivery: boolean,
+	) => {
+		if (pid == null || !address) return
+		setBusyAction(`deliver-${node.id.toString()}`)
+		try {
+			await submitDelivery({
+				projectId: pid,
+				nodeId: node.id,
+				payee: address,
+				signTransaction,
+			})
+			const txHash = getLastTxHash() ?? undefined
+			const actorLabel =
+				findActorByPublicKey(address)?.label || shortAddr(address)
+			await addDisputeLogApi(Number(pid), Number(node.id), {
+				actor: actorLabel,
+				action: "deliver",
+				note: isRedelivery
+					? "Re-entrega corregida enviada on-chain (reinicia ventana de revisión de 7 días)."
+					: "Entrega enviada on-chain (inicia ventana de revisión de 7 días).",
+			})
+			addNotification(
+				isRedelivery
+					? `Re-entrega del entregable #${node.id.toString()} registrada. Ventana de 7 días reiniciada.`
+					: `Entregable #${node.id.toString()} marcado como entregado. Ventana de revisión de 7 días iniciada.`,
+				"success",
+				txHash ? { txHash } : undefined,
+			)
+			await invalidateAll()
+			void updateBalances()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleFinalizeDelivery = async (node: NodeView) => {
+		if (pid == null || !address) return
+		setBusyAction(`finalize-${node.id.toString()}`)
+		try {
+			await finalizeDelivery({
+				projectId: pid,
+				nodeId: node.id,
+				sourceAddress: address,
+				signTransaction,
+			})
+			const txHash = getLastTxHash() ?? undefined
+			addNotification(
+				`Auto-aprobación (7d) completada para el entregable #${node.id.toString()}.`,
+				"success",
+				txHash ? { txHash } : undefined,
+			)
+			await invalidateAll()
+			void updateBalances()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleDisputeNode = async (node: NodeView, reason: string) => {
+		if (pid == null || !address) return
+		setBusyAction(`dispute-${node.id.toString()}`)
+		try {
+			await disputeNode({
+				projectId: pid,
+				nodeId: node.id,
+				funder: address,
+				signTransaction,
+			})
+			const txHash = getLastTxHash() ?? undefined
+			const actorLabel =
+				findActorByPublicKey(address)?.label || shortAddr(address)
+			await addDisputeLogApi(Number(pid), Number(node.id), {
+				actor: actorLabel,
+				action: "dispute",
+				note: reason,
+			})
+			addNotification(
+				`Entrega #${node.id.toString()} objetada. El entregable quedó congelado en disputa.`,
+				"warning",
+				txHash ? { txHash } : undefined,
+			)
+			await invalidateAll()
+			void updateBalances()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
+	const handleResolveDispute = async (node: NodeView, approve: boolean) => {
+		if (pid == null || !address) return
+		setBusyAction(`resolve-${node.id.toString()}`)
+		try {
+			await resolveDispute({
+				projectId: pid,
+				nodeId: node.id,
+				approve,
+				arbiter: address,
+				signTransaction,
+			})
+			const txHash = getLastTxHash() ?? undefined
+			const actorLabel =
+				findActorByPublicKey(address)?.label || shortAddr(address)
+			await addDisputeLogApi(Number(pid), Number(node.id), {
+				actor: actorLabel,
+				action: "resolve",
+				note: approve
+					? "Árbitro resolvió la disputa aprobando el entregable."
+					: "Árbitro devolvió el entregable a estado Fondeado para corrección.",
+			})
+			addNotification(
+				approve
+					? `Disputa #${node.id.toString()} resuelta: entregable aprobado por el Árbitro.`
+					: `Disputa #${node.id.toString()} resuelta: entregable devuelto a Fondeado.`,
+				"success",
+				txHash ? { txHash } : undefined,
+			)
+			await invalidateAll()
+			void updateBalances()
+		} catch (err) {
+			addNotification(parseAdendaError(err).message, "error")
+		} finally {
+			setBusyAction(null)
+		}
+	}
+
 	const handleConfirmCancelProject = async (byArbiter: boolean) => {
 		if (pid == null || !address || !project) return
 		setBusyAction(byArbiter ? "cancel-arbiter" : "cancel-2of2")
@@ -564,6 +754,17 @@ const ProjectPage: React.FC = () => {
 							+ Nueva Adenda
 						</button>
 					)}
+
+					<button
+						type="button"
+						className={`${styles.btn} ${styles.btnPrimary}`}
+						onClick={() => void handleDownloadPdf()}
+						disabled={Boolean(busyAction)}
+					>
+						{busyAction === "download-pdf"
+							? "Generando PDF…"
+							: "📄 Reporte PDF"}
+					</button>
 
 					<button
 						type="button"
@@ -741,6 +942,10 @@ const ProjectPage: React.FC = () => {
 				onClaimDeposit={handleClaimDeposit}
 				onApproveNode={handleApproveNode}
 				onReleaseBatch={handleReleaseBatch}
+				onSubmitDelivery={handleSubmitDelivery}
+				onFinalizeDelivery={handleFinalizeDelivery}
+				onDisputeNode={handleDisputeNode}
+				onResolveDispute={handleResolveDispute}
 			/>
 
 			{/* Amendments Pending & History */}
@@ -773,7 +978,7 @@ const ProjectPage: React.FC = () => {
 				) : (
 					<div className={styles.amendmentGrid}>
 						{sortedAmendments.map((am) => {
-							const meta = getAmendmentMeta(pid, am.id)
+							const meta = getAmendmentMetaFromBundle(am.id)
 							const sigCount = am.signatures.length
 							const reqCount = am.required_signers.length
 							return (
@@ -880,10 +1085,101 @@ const ProjectPage: React.FC = () => {
 											.join(", ")
 									: "Ninguna (raíz)"}
 							</div>
+							{selectedNode.delivered_at != null &&
+								selectedNode.delivered_at > 0n && (
+									<div>
+										<strong>Entregado el:</strong>{" "}
+										{formatDeadline(selectedNode.delivered_at)}
+									</div>
+								)}
+							{selectedNode.review_deadline != null &&
+								selectedNode.review_deadline > 0n && (
+									<div>
+										<strong>Fin revisión 7d:</strong>{" "}
+										{formatDeadline(selectedNode.review_deadline)}
+									</div>
+								)}
 						</div>
 
+						{(() => {
+							const nodeDisputes = disputes.filter(
+								(d) => d.nid === Number(selectedNode.id),
+							)
+							return (
+								<div style={{ marginTop: "0.75rem", marginBottom: "0.75rem" }}>
+									<div
+										style={{
+											fontWeight: 700,
+											fontSize: "0.86rem",
+											marginBottom: "0.4rem",
+										}}
+									>
+										Historial de entregas y disputas ({nodeDisputes.length})
+									</div>
+									{nodeDisputes.length === 0 ? (
+										<div className={styles.helperText}>
+											Sin registros de entregas ni disputas todavía.
+										</div>
+									) : (
+										<div
+											style={{
+												display: "flex",
+												flexDirection: "column",
+												gap: "0.45rem",
+												maxHeight: "180px",
+												overflowY: "auto",
+											}}
+										>
+											{nodeDisputes.map((entry) => (
+												<div
+													key={entry.id}
+													style={{
+														padding: "0.5rem 0.65rem",
+														borderRadius: "8px",
+														border: "1px solid var(--adenda-border)",
+														background: "var(--adenda-bg-subtle, #f8fafc)",
+														fontSize: "0.82rem",
+													}}
+												>
+													<div
+														style={{
+															display: "flex",
+															justifyContent: "space-between",
+															gap: "0.5rem",
+															fontWeight: 600,
+														}}
+													>
+														<span>
+															{entry.action === "deliver"
+																? "📦 Entrega"
+																: entry.action === "dispute"
+																	? "⚠️ Disputa"
+																	: "⚖️ Resolución"}{" "}
+															· {entry.actor}
+														</span>
+														<span className={styles.helperText}>
+															{new Date(entry.createdAt).toLocaleString("es-CL", {
+																dateStyle: "short",
+																timeStyle: "short",
+															})}
+														</span>
+													</div>
+													<div style={{ marginTop: "0.2rem" }}>{entry.note}</div>
+													{entry.evidenceUri && (
+														<div className={styles.monoMuted}>
+															{entry.evidenceUri}
+														</div>
+													)}
+												</div>
+											))}
+										</div>
+									)}
+								</div>
+							)
+						})()}
+
 						<form
-							onSubmit={handleSaveNodeMeta}
+							onSubmit={(e) => void handleSaveNodeMeta(e)}
 							style={{
 								display: "flex",
 								flexDirection: "column",

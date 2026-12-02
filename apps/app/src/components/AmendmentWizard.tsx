@@ -3,7 +3,9 @@ import React, { useEffect, useMemo, useState } from "react"
 import { amendmentQueryKey } from "../hooks/useAmendment"
 import { dashboardQueryKey } from "../hooks/useDashboard"
 import { useNotification } from "../hooks/useNotification"
+import { projectMetaQueryKey } from "../hooks/useProjectMeta"
 import { useWallet } from "../hooks/useWallet"
+import { saveAmendmentMetaApi } from "../lib/adenda-api"
 import {
 	type AmendmentImpact,
 	type NodeChange,
@@ -21,7 +23,7 @@ import {
 	parseUsdc,
 	shortAddr,
 } from "../lib/adenda-format"
-import { getNodeMeta, setAmendmentMeta } from "../lib/adenda-meta"
+import { getNodeMeta } from "../lib/adenda-meta"
 import styles from "./amendment.module.css"
 
 export interface AmendmentWizardProps {
@@ -358,9 +360,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 			)
 
 			const nextVersion = project.version + 1n
-			setAmendmentMeta({
-				pid: Number(projectId),
-				aid: Number(amendmentId),
+			await saveAmendmentMetaApi(Number(projectId), Number(amendmentId), {
 				title:
 					title.trim() ||
 					`Adenda #${amendmentId.toString()} · v${project.version.toString()}→v${nextVersion.toString()}`,
@@ -376,6 +376,9 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 				}),
 				queryClient.invalidateQueries({
 					queryKey: amendmentQueryKey(projectId, amendmentId),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: projectMetaQueryKey(projectId),
 				}),
 			])
 

@@ -4,13 +4,10 @@ import { SignFundPanel } from "../components/SignFundPanel"
 import styles from "../components/amendment.module.css"
 import { useAmendment } from "../hooks/useAmendment"
 import { useNotification } from "../hooks/useNotification"
+import { useProjectMeta } from "../hooks/useProjectMeta"
 import { parseAdendaError } from "../lib/adenda-errors"
 import { formatDeadline, formatUsdc, shortAddr } from "../lib/adenda-format"
-import {
-	getAmendmentMeta,
-	getNodeMeta,
-	getProjectMeta,
-} from "../lib/adenda-meta"
+import { getNodeMeta } from "../lib/adenda-meta"
 
 function parseBigIntParam(val: string | undefined): bigint | undefined {
 	if (!val || !/^\d+$/.test(val)) return undefined
@@ -41,17 +38,12 @@ export const AmendmentPage: React.FC = () => {
 		refetch,
 	} = useAmendment(projectId, amendmentId)
 
-	const projectMeta = useMemo(
-		() => (projectId != null ? getProjectMeta(projectId) : null),
-		[projectId],
-	)
+	const { projectMeta, getAmendment: getAmendmentMetaFromBundle } =
+		useProjectMeta(projectId)
 
 	const amendmentMeta = useMemo(
-		() =>
-			projectId != null && amendmentId != null
-				? getAmendmentMeta(projectId, amendmentId)
-				: null,
-		[projectId, amendmentId],
+		() => (amendmentId != null ? getAmendmentMetaFromBundle(amendmentId) : null),
+		[amendmentId, getAmendmentMetaFromBundle],
 	)
 
 	const handleCopyLink = async () => {

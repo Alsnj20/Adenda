@@ -18,6 +18,8 @@ import {
 export type NodeStatus =
 	| "Draft"
 	| "Funded"
+	| "Delivered"
+	| "Disputed"
 	| "Approved"
 	| "Released"
 	| "Cancelled"
@@ -47,6 +49,8 @@ export interface NodeView {
 	deadline: bigint
 	status: NodeStatus
 	blocked: boolean
+	delivered_at?: bigint
+	review_deadline?: bigint
 	dependencies?: bigint[]
 }
 
@@ -155,6 +159,8 @@ function normalizeNodeStatus(raw: unknown): NodeStatus {
 	switch (tag) {
 		case "Draft":
 		case "Funded":
+		case "Delivered":
+		case "Disputed":
 		case "Approved":
 		case "Released":
 		case "Cancelled":
@@ -176,6 +182,12 @@ function normalizeNodeView(raw: Record<string, unknown>): NodeView {
 		deadline: toBigInt(raw.deadline),
 		status: normalizeNodeStatus(raw.status),
 		blocked: Boolean(raw.blocked),
+		...(raw.delivered_at != null
+			? { delivered_at: toBigInt(raw.delivered_at) }
+			: {}),
+		...(raw.review_deadline != null
+			? { review_deadline: toBigInt(raw.review_deadline) }
+			: {}),
 		...(deps ? { dependencies: deps } : {}),
 	}
 }
@@ -829,4 +841,106 @@ export async function cancelProject(
 		!params.byArbiter ? params.extraSignerSecrets : undefined,
 	)
 	return { refunded: toBigInt(result), txHash }
+}
+
+export async function submitDelivery(
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		payee: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result } = await invokeWrite<unknown>(
+		cfg,
+		{ publicKey: params.payee, signTransaction: params.signTransaction },
+		contractId,
+		"submit_delivery",
+		[encodeU64(params.projectId), encodeU64(params.nodeId)],
+	)
+	return toBigInt(result)
+}
+
+export async function finalizeDelivery(
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		sourceAddress: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<void> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	await invokeWrite<void>(
+		cfg,
+		{
+			publicKey: params.sourceAddress,
+			signTransaction: params.signTransaction,
+		},
+		contractId,
+		"finalize_delivery",
+		[encodeU64(params.projectId), encodeU64(params.nodeId)],
+	)
+}
+
+export async function disputeNode(
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		funder: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<void> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	await invokeWrite<void>(
+		cfg,
+		{ publicKey: params.funder, signTransaction: params.signTransaction },
+		contractId,
+		"dispute_node",
+		[encodeU64(params.projectId), encodeU64(params.nodeId)],
+	)
+}
+
+export async function resolveDispute(
+	params: {
+		projectId: bigint | number
+		nodeId: bigint | number
+		approve: boolean
+		arbiter: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<NodeStatus> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result } = await invokeWrite<unknown>(
+		cfg,
+		{ publicKey: params.arbiter, signTransaction: params.signTransaction },
+		contractId,
+		"resolve_dispute",
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.nodeId),
+			encodeBool(params.approve),
+		],
+	)
+	return normalizeNodeStatus(result)
 }
