@@ -1,21 +1,25 @@
-//! Contract interface: each endpoint forwards to `modules/*`, keeping
-//! all logic in a single layer.
-
-use soroban_sdk::{Address, Env, Vec, contract, contractimpl};
+use soroban_sdk::{Address, BytesN, Env, Vec, contract, contractimpl};
 
 use crate::core::types::{
-    Amendment, AmendmentImpact, ContractConfig, NodeChange, NodeStatus, Project, ProjectDashboard,
+    Amendment, ContractConfig, Node, NodeChange, NodeStatus, PayoutMode, Project, ProjectVersion,
 };
+use crate::core::views::{AmendmentImpact, ProjectDashboard};
 use crate::error::AdendaError;
-use crate::modules::{amendment, project, settlement, views};
+use crate::modules::{amendment, delivery, project, settlement, views};
 
 #[contract]
 pub struct AdendaContract;
 
 #[contractimpl]
 impl AdendaContract {
-    pub fn __constructor(env: &Env, platform_admin: Address, usdc: Address) {
-        project::init(env, platform_admin, usdc);
+    pub fn __constructor(
+        env: &Env,
+        platform_admin: Address,
+        usdc: Address,
+        treasury: Address,
+        fee_bps: u32,
+    ) {
+        project::init(env, platform_admin, usdc, treasury, fee_bps);
     }
 
     pub fn create_project(
@@ -23,8 +27,10 @@ impl AdendaContract {
         admin: Address,
         funder: Address,
         arbiter: Option<Address>,
-    ) -> u64 {
-        project::create_project(env, admin, funder, arbiter)
+        payout_mode: PayoutMode,
+        meta_hash: Option<BytesN<32>>,
+    ) -> Result<u64, AdendaError> {
+        project::create_project(env, admin, funder, arbiter, payout_mode, meta_hash)
     }
 
     pub fn add_node(
@@ -34,8 +40,17 @@ impl AdendaContract {
         amount: i128,
         deadline: u64,
         dependencies: Vec<u64>,
+        meta_hash: Option<BytesN<32>>,
     ) -> Result<u64, AdendaError> {
-        project::add_node(env, project_id, payee, amount, deadline, dependencies)
+        project::add_node(
+            env,
+            project_id,
+            payee,
+            amount,
+            deadline,
+            dependencies,
+            meta_hash,
+        )
     }
 
     pub fn claim_node_deposit(
@@ -60,24 +75,22 @@ impl AdendaContract {
         env: &Env,
         project_id: u64,
         node_id: u64,
+        evidence_hash: Option<BytesN<32>>,
     ) -> Result<u64, AdendaError> {
-        project::submit_delivery(env, project_id, node_id)
+        delivery::submit_delivery(env, project_id, node_id, evidence_hash)
     }
 
-    pub fn finalize_delivery(
-        env: &Env,
-        project_id: u64,
-        node_id: u64,
-    ) -> Result<(), AdendaError> {
-        project::finalize_delivery(env, project_id, node_id)
+    pub fn finalize_delivery(env: &Env, project_id: u64, node_id: u64) -> Result<(), AdendaError> {
+        delivery::finalize_delivery(env, project_id, node_id)
     }
 
     pub fn dispute_node(
         env: &Env,
         project_id: u64,
         node_id: u64,
+        evidence_hash: Option<BytesN<32>>,
     ) -> Result<(), AdendaError> {
-        project::dispute_node(env, project_id, node_id)
+        delivery::dispute_node(env, project_id, node_id, evidence_hash)
     }
 
     pub fn resolve_dispute(
@@ -86,15 +99,16 @@ impl AdendaContract {
         node_id: u64,
         approve: bool,
     ) -> Result<NodeStatus, AdendaError> {
-        project::resolve_dispute(env, project_id, node_id, approve)
+        delivery::resolve_dispute(env, project_id, node_id, approve)
     }
 
     pub fn create_amendment(
         env: &Env,
         project_id: u64,
         changes: Vec<NodeChange>,
+        meta_hash: Option<BytesN<32>>,
     ) -> Result<u64, AdendaError> {
-        amendment::create_amendment(env, project_id, changes)
+        amendment::create_amendment(env, project_id, changes, meta_hash)
     }
 
     pub fn sign_amendment(
@@ -113,6 +127,15 @@ impl AdendaContract {
         amount: i128,
     ) -> Result<bool, AdendaError> {
         amendment::claim_push_deposit(env, project_id, amendment_id, amount)
+    }
+
+    pub fn cancel_amendment(
+        env: &Env,
+        project_id: u64,
+        amendment_id: u64,
+        caller: Address,
+    ) -> Result<i128, AdendaError> {
+        amendment::cancel_amendment(env, project_id, amendment_id, caller)
     }
 
     pub fn release_batch(
@@ -147,12 +170,28 @@ impl AdendaContract {
         views::get_project(env, project_id)
     }
 
+    pub fn get_node(env: &Env, project_id: u64, node_id: u64) -> Result<Node, AdendaError> {
+        views::get_node(env, project_id, node_id)
+    }
+
+    pub fn get_version(
+        env: &Env,
+        project_id: u64,
+        version: u64,
+    ) -> Result<ProjectVersion, AdendaError> {
+        views::get_version(env, project_id, version)
+    }
+
     pub fn get_amendment(
         env: &Env,
         project_id: u64,
         amendment_id: u64,
     ) -> Result<Amendment, AdendaError> {
         views::get_amendment(env, project_id, amendment_id)
+    }
+
+    pub fn get_project_allocated(env: &Env, project_id: u64) -> i128 {
+        views::get_project_allocated(env, project_id)
     }
 
     pub fn get_config(env: &Env) -> ContractConfig {

@@ -1,10 +1,5 @@
 #![no_std]
 
-//! Adenda: versioned multi-party amendments over a DAG of obligations.
-//!
-//! Uses a Bell (Protocol 30 / CAP-84) Push+Claim SAC vault via
-//! `modules::vault_adapter`.
-
 pub mod contract;
 pub mod core;
 pub mod error;

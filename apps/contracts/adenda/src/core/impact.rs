@@ -1,11 +1,41 @@
 use soroban_sdk::{Env, Map, Vec};
 
 use crate::core::propagation;
-use crate::core::types::{AmendmentImpact, Node, NodeChange, NodeStatus};
+use crate::core::types::{Node, NodeChange, NodeStatus};
+use crate::core::views::AmendmentImpact;
 use crate::error::AdendaError;
 
-/// Simulates budget and deadlines as if the changes were applied, without
-/// writing state. Requires validated input: all targets must exist.
+fn compute_max_deadline_after(nodes: &Map<u64, Node>, changes: &Vec<NodeChange>) -> u64 {
+    let mut max_after: u64 = 0;
+    for id in nodes.keys().iter() {
+        if let Some(n) = nodes.get(id) {
+            if matches!(n.status, NodeStatus::Cancelled) {
+                continue;
+            }
+            let mut d = n.deadline;
+            for change in changes.iter() {
+                if change.target == Some(id)
+                    && let Some(nd) = change.deadline
+                {
+                    d = nd;
+                }
+            }
+            if d > max_after {
+                max_after = d;
+            }
+        }
+    }
+    for change in changes.iter() {
+        if change.target.is_none()
+            && let Some(d) = change.deadline
+            && d > max_after
+        {
+            max_after = d;
+        }
+    }
+    max_after
+}
+
 pub fn simulate(
     env: &Env,
     nodes: &Map<u64, Node>,
@@ -62,47 +92,17 @@ pub fn simulate(
         }
     }
 
-    // Compute the resulting latest deadline: apply date overrides to stored
-    // active nodes first, then include created nodes.
-    let mut max_after: u64 = 0;
-    for id in nodes.keys().iter() {
-        if let Some(n) = nodes.get(id) {
-            if matches!(n.status, NodeStatus::Cancelled) {
-                continue;
-            }
-            let mut d = n.deadline;
-            for change in changes.iter() {
-                if change.target == Some(id) {
-                    if let Some(nd) = change.deadline {
-                        d = nd;
-                    }
-                }
-            }
-            if d > max_after {
-                max_after = d;
-            }
-        }
-    }
-    for change in changes.iter() {
-        if change.target.is_none() {
-            if let Some(d) = change.deadline {
-                if d > max_after {
-                    max_after = d;
-                }
-            }
-        }
-    }
-
     let delta = budget_after
         .checked_sub(budget_before)
         .ok_or(AdendaError::InvalidAmount)?;
+    let max_deadline_after = compute_max_deadline_after(nodes, changes);
     let affected = propagation::collect_affected(env, nodes, &seeds);
     Ok(AmendmentImpact {
         budget_before,
         budget_after,
         delta,
         max_deadline_before: max_before,
-        max_deadline_after: max_after,
+        max_deadline_after,
         required_funding,
         affected,
     })

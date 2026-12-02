@@ -2,13 +2,14 @@ use soroban_sdk::{Env, Vec};
 
 use crate::core::impact;
 use crate::core::types::{
-    Amendment, AmendmentImpact, ContractConfig, NodeChange, NodeStatus, NodeView, Project,
-    ProjectDashboard, REVIEW_WINDOW_SECS,
+    Amendment, ContractConfig, Node, NodeChange, NodeStatus, Project, ProjectVersion,
+    REVIEW_WINDOW_SECS,
 };
+use crate::core::views::{AmendmentImpact, NodeView, ProjectDashboard};
 use crate::error::AdendaError;
-use crate::modules::amendment::validate_changes;
+use crate::modules::amendment_validate::validate_changes;
 use crate::modules::vault_adapter;
-use crate::storage::{amendment, node, project};
+use crate::storage::{amendment, config, node, project};
 
 pub fn preview_impact(
     env: &Env,
@@ -16,6 +17,9 @@ pub fn preview_impact(
     changes: Vec<NodeChange>,
 ) -> Result<AmendmentImpact, AdendaError> {
     let proj = project::get(env, project_id)?;
+    if proj.cancelled || changes.is_empty() {
+        return Err(AdendaError::InvalidChange);
+    }
     let nodes = node::load_all(env, project_id, proj.node_count)?;
     validate_changes(env, &nodes, &changes)?;
     impact::simulate(env, &nodes, &changes)
@@ -70,17 +74,23 @@ pub fn get_dashboard(env: &Env, project_id: u64) -> Result<ProjectDashboard, Ade
             amount: n.amount,
             funded_amount: n.funded_amount,
             deadline: n.deadline,
+            dependencies: n.dependencies.clone(),
             status: n.status.clone(),
             blocked,
             delivered_at: n.delivered_at,
             review_deadline,
+            evidence_hash: n.evidence_hash.clone(),
         });
     }
     let coverage_bps: u32 = if budget <= 0 {
         10_000
     } else {
-        (funded * 10_000 / budget).min(10_000) as u32
+        let scaled = funded
+            .checked_mul(10_000)
+            .ok_or(AdendaError::InvalidAmount)?;
+        (scaled / budget).min(10_000) as u32
     };
+    let project_allocated = project::get_project_allocated(env, project_id);
     let vault_balance = vault_adapter::balance(env, &proj.token);
     let unallocated_vault = vault_adapter::unallocated(env, &proj.token);
     Ok(ProjectDashboard {
@@ -88,6 +98,7 @@ pub fn get_dashboard(env: &Env, project_id: u64) -> Result<ProjectDashboard, Ade
         version: proj.version,
         budget,
         funded,
+        project_allocated,
         vault_balance,
         unallocated_vault,
         coverage_bps,
@@ -100,6 +111,18 @@ pub fn get_project(env: &Env, project_id: u64) -> Result<Project, AdendaError> {
     project::get(env, project_id)
 }
 
+pub fn get_node(env: &Env, project_id: u64, node_id: u64) -> Result<Node, AdendaError> {
+    node::get(env, project_id, node_id)
+}
+
+pub fn get_version(
+    env: &Env,
+    project_id: u64,
+    version: u64,
+) -> Result<ProjectVersion, AdendaError> {
+    project::get_version(env, project_id, version)
+}
+
 pub fn get_amendment(
     env: &Env,
     project_id: u64,
@@ -108,11 +131,12 @@ pub fn get_amendment(
     amendment::get(env, project_id, amendment_id)
 }
 
+pub fn get_project_allocated(env: &Env, project_id: u64) -> i128 {
+    project::get_project_allocated(env, project_id)
+}
+
 pub fn get_config(env: &Env) -> ContractConfig {
-    ContractConfig {
-        platform_admin: project::get_platform_admin(env),
-        usdc: project::get_usdc(env),
-    }
+    config::get_config(env)
 }
 
 pub fn get_project_count(env: &Env) -> u64 {

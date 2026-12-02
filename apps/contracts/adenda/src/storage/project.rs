@@ -1,34 +1,11 @@
-use soroban_sdk::{Address, Env};
+use soroban_sdk::Env;
 
 use crate::core::types::{Project, ProjectVersion};
 use crate::error::AdendaError;
 use crate::storage::keys::{DataKey, bump_instance, bump_persistent};
 
-pub fn set_config(env: &Env, platform_admin: &Address, usdc: &Address) {
-    env.storage()
-        .instance()
-        .set(&DataKey::PlatformAdmin, platform_admin);
-    env.storage().instance().set(&DataKey::UsdcToken, usdc);
-    bump_instance(env);
-}
-
-pub fn get_platform_admin(env: &Env) -> Address {
-    bump_instance(env);
-    env.storage()
-        .instance()
-        .get(&DataKey::PlatformAdmin)
-        .expect("platform_admin not initialized")
-}
-
-pub fn get_usdc(env: &Env) -> Address {
-    bump_instance(env);
-    env.storage()
-        .instance()
-        .get(&DataKey::UsdcToken)
-        .expect("usdc token not initialized")
-}
-
 pub fn get_project_count(env: &Env) -> u64 {
+    bump_instance(env);
     let key = DataKey::Counter;
     if let Some(count) = env.storage().persistent().get(&key) {
         bump_persistent(env, &key);
@@ -49,6 +26,7 @@ pub fn next_project_id(env: &Env) -> u64 {
 }
 
 pub fn get(env: &Env, project_id: u64) -> Result<Project, AdendaError> {
+    bump_instance(env);
     let key = DataKey::Project(project_id);
     let proj: Project = env
         .storage()
@@ -66,14 +44,32 @@ pub fn set(env: &Env, project: &Project) {
     bump_instance(env);
 }
 
+pub fn get_version(
+    env: &Env,
+    project_id: u64,
+    version: u64,
+) -> Result<ProjectVersion, AdendaError> {
+    bump_instance(env);
+    let key = DataKey::Version(project_id, version);
+    let ver: ProjectVersion = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .ok_or(AdendaError::ProjectNotFound)?;
+    bump_persistent(env, &key);
+    Ok(ver)
+}
+
 pub fn save_version(env: &Env, project_id: u64, version: &ProjectVersion) {
     let key = DataKey::Version(project_id, version.version);
     env.storage().persistent().set(&key, version);
     bump_persistent(env, &key);
+    bump_instance(env);
 }
 
-pub fn get_allocated(env: &Env, token: &Address) -> i128 {
-    let key = DataKey::AllocatedTotal(token.clone());
+pub fn get_project_allocated(env: &Env, project_id: u64) -> i128 {
+    bump_instance(env);
+    let key = DataKey::ProjectAllocated(project_id);
     if let Some(val) = env.storage().persistent().get(&key) {
         bump_persistent(env, &key);
         val
@@ -82,27 +78,37 @@ pub fn get_allocated(env: &Env, token: &Address) -> i128 {
     }
 }
 
-pub fn add_allocated(env: &Env, token: &Address, amount: i128) -> Result<i128, AdendaError> {
-    let current = get_allocated(env, token);
+pub fn add_project_allocated(
+    env: &Env,
+    project_id: u64,
+    amount: i128,
+) -> Result<i128, AdendaError> {
+    let current = get_project_allocated(env, project_id);
     let next = current
         .checked_add(amount)
         .ok_or(AdendaError::InvalidAmount)?;
-    let key = DataKey::AllocatedTotal(token.clone());
+    let key = DataKey::ProjectAllocated(project_id);
     env.storage().persistent().set(&key, &next);
     bump_persistent(env, &key);
+    bump_instance(env);
     Ok(next)
 }
 
-pub fn sub_allocated(env: &Env, token: &Address, amount: i128) -> Result<i128, AdendaError> {
-    let current = get_allocated(env, token);
+pub fn sub_project_allocated(
+    env: &Env,
+    project_id: u64,
+    amount: i128,
+) -> Result<i128, AdendaError> {
+    let current = get_project_allocated(env, project_id);
+    if current < amount {
+        return Err(AdendaError::ProjectUnderfunded);
+    }
     let next = current
         .checked_sub(amount)
-        .ok_or(AdendaError::InvalidAmount)?;
-    if next < 0 {
-        return Err(AdendaError::InvalidAmount);
-    }
-    let key = DataKey::AllocatedTotal(token.clone());
+        .ok_or(AdendaError::ProjectUnderfunded)?;
+    let key = DataKey::ProjectAllocated(project_id);
     env.storage().persistent().set(&key, &next);
     bump_persistent(env, &key);
+    bump_instance(env);
     Ok(next)
 }

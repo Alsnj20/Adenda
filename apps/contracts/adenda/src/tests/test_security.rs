@@ -19,14 +19,20 @@ fn config_and_project_count_views() {
         ContractConfig {
             platform_admin: ctx.platform_admin.clone(),
             usdc: ctx.token.clone(),
+            treasury: ctx.treasury.clone(),
+            fee_bps: 0,
         }
     );
     assert_eq!(ctx.client.get_project_count(), 0);
 
     let arbiter = Address::generate(&env);
-    let pid1 = ctx
-        .client
-        .create_project(&ctx.admin, &ctx.funder, &Some(arbiter.clone()));
+    let pid1 = ctx.client.create_project(
+        &ctx.admin,
+        &ctx.funder,
+        &Some(arbiter.clone()),
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
     assert_eq!(pid1, 1);
     assert_eq!(ctx.client.get_project_count(), 1);
 
@@ -34,10 +40,42 @@ fn config_and_project_count_views() {
     assert_eq!(proj1.token, ctx.token);
     assert_eq!(proj1.arbiter, Some(arbiter));
 
-    let pid2 = ctx.client.create_project(&ctx.admin, &ctx.funder, &None);
+    let pid2 = ctx.client.create_project(
+        &ctx.admin,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
     assert_eq!(pid2, 2);
     assert_eq!(ctx.client.get_project_count(), 2);
     assert_eq!(ctx.client.get_project(&pid2).arbiter, None);
+}
+
+#[test]
+fn rejects_arbiter_conflict_with_admin_or_funder() {
+    let env = Env::default();
+    let ctx = setup::init(&env);
+    assert_eq!(
+        ctx.client.try_create_project(
+            &ctx.admin,
+            &ctx.funder,
+            &Some(ctx.admin.clone()),
+            &crate::core::types::PayoutMode::ByDeliverable,
+            &None,
+        ),
+        Err(Ok(AdendaError::InvalidChange))
+    );
+    assert_eq!(
+        ctx.client.try_create_project(
+            &ctx.admin,
+            &ctx.funder,
+            &Some(ctx.funder.clone()),
+            &crate::core::types::PayoutMode::ByDeliverable,
+            &None,
+        ),
+        Err(Ok(AdendaError::InvalidChange))
+    );
 }
 
 #[test]
@@ -50,22 +88,26 @@ fn approve_node_role_separation_funder_and_arbiter_only() {
     let payee = Address::generate(&env);
     let stranger = Address::generate(&env);
 
-    let pid = ctx
-        .client
-        .create_project(&pm, &funder, &Some(arbiter.clone()));
-    ctx.client.add_node(&pid, &payee, &1000, &10, &ids(&env, &[]));
-    ctx.client.add_node(&pid, &payee, &2000, &20, &ids(&env, &[]));
+    let pid = ctx.client.create_project(
+        &pm,
+        &funder,
+        &Some(arbiter.clone()),
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    ctx.client
+        .add_node(&pid, &payee, &1000, &10, &ids(&env, &[]), &None);
+    ctx.client
+        .add_node(&pid, &payee, &2000, &20, &ids(&env, &[]), &None);
 
     push_usdc(&env, &ctx.token, &funder, &ctx.contract_id, 3000);
     ctx.client.claim_node_deposit(&pid, &1, &1000);
     ctx.client.claim_node_deposit(&pid, &2, &2000);
 
-    // PM cannot approve deliverables unilaterally.
     assert_eq!(
         ctx.client.try_approve_node(&pid, &1, &pm),
         Err(Ok(AdendaError::Unauthorized))
     );
-    // Payee and strangers cannot approve either.
     assert_eq!(
         ctx.client.try_approve_node(&pid, &1, &payee),
         Err(Ok(AdendaError::Unauthorized))
@@ -75,14 +117,12 @@ fn approve_node_role_separation_funder_and_arbiter_only() {
         Err(Ok(AdendaError::Unauthorized))
     );
 
-    // Client (funder) CAN approve node 1.
     ctx.client.approve_node(&pid, &1, &funder);
     assert_eq!(
         ctx.client.get_dashboard(&pid).nodes.get(0).unwrap().status,
         NodeStatus::Approved
     );
 
-    // Neutral arbiter CAN approve node 2.
     ctx.client.approve_node(&pid, &2, &arbiter);
     assert_eq!(
         ctx.client.get_dashboard(&pid).nodes.get(1).unwrap().status,
@@ -97,8 +137,15 @@ fn claim_deposits_require_platform_admin_not_project_admin() {
     let pm = Address::generate(&env);
     let payee = Address::generate(&env);
 
-    let pid = ctx.client.create_project(&pm, &ctx.funder, &None);
-    ctx.client.add_node(&pid, &payee, &1000, &10, &ids(&env, &[]));
+    let pid = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    ctx.client
+        .add_node(&pid, &payee, &1000, &10, &ids(&env, &[]), &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 2000);
 
@@ -109,7 +156,7 @@ fn claim_deposits_require_platform_admin_not_project_admin() {
 
     let mut changes = Vec::new(&env);
     changes.push_back(setup::update(1, Some(2000), None, None));
-    let aid = ctx.client.create_amendment(&pid, &changes);
+    let aid = ctx.client.create_amendment(&pid, &changes, &None);
 
     ctx.client.claim_push_deposit(&pid, &aid, &1000);
     let auths = env.auths();
@@ -124,15 +171,20 @@ fn release_batch_is_permissionless_once_approved() {
     let pm = Address::generate(&env);
     let payee = Address::generate(&env);
 
-    let pid = ctx.client.create_project(&pm, &ctx.funder, &None);
-    ctx.client.add_node(&pid, &payee, &2500, &10, &ids(&env, &[]));
+    let pid = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    ctx.client
+        .add_node(&pid, &payee, &2500, &10, &ids(&env, &[]), &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 2500);
     ctx.client.claim_node_deposit(&pid, &1, &2500);
     ctx.client.approve_node(&pid, &1, &ctx.funder);
 
-    // Clear all mocked auths: release_batch requires zero authorizations, so
-    // the payee or any third party can trigger settlement permissionlessly.
     env.set_auths(&[]);
     ctx.client.release_batch(&pid, &ids(&env, &[1]));
     assert!(env.auths().is_empty());
@@ -148,12 +200,18 @@ fn cancel_project_requires_2_of_2_when_not_by_arbiter() {
     let pm = Address::generate(&env);
     let payee = Address::generate(&env);
 
-    let pid = ctx.client.create_project(&pm, &ctx.funder, &None);
-    ctx.client.add_node(&pid, &payee, &1000, &10, &ids(&env, &[]));
+    let pid = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    ctx.client
+        .add_node(&pid, &payee, &1000, &10, &ids(&env, &[]), &None);
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 1000);
     ctx.client.claim_node_deposit(&pid, &1, &1000);
 
-    // Cancelling with by_arbiter=false records BOTH pm and funder as required auths.
     let refunded = ctx.client.cancel_project(&pid, &false);
     assert_eq!(refunded, 1000);
 
@@ -181,9 +239,14 @@ fn cancel_project_2_of_2_fails_with_only_pm_auth() {
     let ctx = setup::init(&env);
     let pm = Address::generate(&env);
 
-    let pid = ctx.client.create_project(&pm, &ctx.funder, &None);
+    let pid = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
 
-    // Only PM signs, funder does NOT -> must fail authorization.
     env.mock_auths(&[MockAuth {
         address: &pm,
         invoke: &MockAuthInvoke {
@@ -204,18 +267,27 @@ fn cancel_project_by_arbiter_works_and_fails_when_none() {
     let arbiter = Address::generate(&env);
     let payee = Address::generate(&env);
 
-    // Project without arbiter rejects by_arbiter=true with Unauthorized.
-    let pid_no_arb = ctx.client.create_project(&pm, &ctx.funder, &None);
+    let pid_no_arb = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
     assert_eq!(
         ctx.client.try_cancel_project(&pid_no_arb, &true),
         Err(Ok(AdendaError::Unauthorized))
     );
 
-    // Project with arbiter allows arbiter alone to cancel and refund funder.
-    let pid = ctx
-        .client
-        .create_project(&pm, &ctx.funder, &Some(arbiter.clone()));
-    ctx.client.add_node(&pid, &payee, &1500, &10, &ids(&env, &[]));
+    let pid = ctx.client.create_project(
+        &pm,
+        &ctx.funder,
+        &Some(arbiter.clone()),
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    ctx.client
+        .add_node(&pid, &payee, &1500, &10, &ids(&env, &[]), &None);
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 1500);
     ctx.client.claim_node_deposit(&pid, &1, &1500);
 
@@ -224,5 +296,8 @@ fn cancel_project_by_arbiter_works_and_fails_when_none() {
     let auths = env.auths();
     assert_eq!(auths.len(), 1);
     assert_eq!(auths[0].0, arbiter);
-    assert_eq!(balance(&env, &ctx.token, &ctx.funder), INITIAL_FUNDER_BALANCE);
+    assert_eq!(
+        balance(&env, &ctx.token, &ctx.funder),
+        INITIAL_FUNDER_BALANCE
+    );
 }

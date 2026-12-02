@@ -1,14 +1,14 @@
-use soroban_sdk::{Address, Env, Vec};
+use soroban_sdk::{Address, BytesN, Env, Vec};
 
 use crate::core::dag;
-use crate::core::types::{Node, NodeStatus, Project, ProjectVersion, REVIEW_WINDOW_SECS};
+use crate::core::types::{Node, NodeStatus, PayoutMode, Project, ProjectVersion};
 use crate::error::AdendaError;
 use crate::events;
 use crate::modules::vault_adapter;
-use crate::storage::{node, project};
+use crate::storage::{config, node, project};
 
-pub fn init(env: &Env, platform_admin: Address, usdc: Address) {
-    project::set_config(env, &platform_admin, &usdc);
+pub fn init(env: &Env, platform_admin: Address, usdc: Address, treasury: Address, fee_bps: u32) {
+    config::set_config(env, &platform_admin, &usdc, &treasury, fee_bps);
 }
 
 pub fn create_project(
@@ -16,21 +16,31 @@ pub fn create_project(
     admin: Address,
     funder: Address,
     arbiter: Option<Address>,
-) -> u64 {
+    payout_mode: PayoutMode,
+    meta_hash: Option<BytesN<32>>,
+) -> Result<u64, AdendaError> {
     admin.require_auth();
-    let token = project::get_usdc(env);
+    if let Some(ref arb) = arbiter
+        && (*arb == admin || *arb == funder)
+    {
+        return Err(AdendaError::InvalidChange);
+    }
+    let token = config::get_usdc(env);
     let id = project::next_project_id(env);
     project::set(
         env,
         &Project {
             id,
-            admin,
-            funder,
-            arbiter,
+            admin: admin.clone(),
+            funder: funder.clone(),
+            arbiter: arbiter.clone(),
             token,
+            payout_mode,
             version: 1,
             node_count: 0,
             amendment_count: 0,
+            pending_amendment_id: None,
+            meta_hash: meta_hash.clone(),
             cancelled: false,
         },
     );
@@ -44,7 +54,8 @@ pub fn create_project(
             ledger: env.ledger().sequence(),
         },
     );
-    id
+    events::project::created(env, id, &admin, &funder, &arbiter, &meta_hash);
+    Ok(id)
 }
 
 pub fn add_node(
@@ -54,11 +65,15 @@ pub fn add_node(
     amount: i128,
     deadline: u64,
     dependencies: Vec<u64>,
+    meta_hash: Option<BytesN<32>>,
 ) -> Result<u64, AdendaError> {
     let mut proj = project::get(env, project_id)?;
     proj.admin.require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
+    }
+    if proj.version != 1 || proj.amendment_count != 0 {
+        return Err(AdendaError::GenesisLocked);
     }
     if amount <= 0 {
         return Err(AdendaError::InvalidAmount);
@@ -66,6 +81,16 @@ pub fn add_node(
     if deadline <= env.ledger().timestamp() {
         return Err(AdendaError::InvalidDeadline);
     }
+    let mut v1 = project::get_version(env, project_id, 1)?;
+    v1.budget = v1
+        .budget
+        .checked_add(amount)
+        .ok_or(AdendaError::InvalidAmount)?;
+    if deadline > v1.max_deadline {
+        v1.max_deadline = deadline;
+    }
+    v1.ledger = env.ledger().sequence();
+
     let nodes = node::load_all(env, project_id, proj.node_count)?;
     let new_id = proj.node_count + 1;
     dag::assert_valid_dependencies(env, &nodes, new_id, &dependencies)?;
@@ -75,18 +100,23 @@ pub fn add_node(
         project_id,
         &Node {
             id: new_id,
-            payee,
+            payee: payee.clone(),
             amount,
             funded_amount: 0,
             deadline,
             dependencies,
-            tranches: Vec::new(env),
             status: NodeStatus::Draft,
             delivered_at: 0,
+            meta_hash: meta_hash.clone(),
+            evidence_hash: None,
         },
     );
     proj.node_count = new_id;
     project::set(env, &proj);
+    project::save_version(env, project_id, &v1);
+    events::project::node_added(
+        env, project_id, new_id, &payee, amount, deadline, &meta_hash,
+    );
     Ok(new_id)
 }
 
@@ -97,7 +127,7 @@ pub fn claim_node_deposit(
     amount: i128,
 ) -> Result<NodeStatus, AdendaError> {
     let proj = project::get(env, project_id)?;
-    project::get_platform_admin(env).require_auth();
+    config::get_platform_admin(env).require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -116,25 +146,18 @@ pub fn claim_node_deposit(
         return Err(AdendaError::Overfunding);
     }
 
-    vault_adapter::claim_push(env, &proj.token, amount)?;
+    vault_adapter::claim_push(env, project_id, &proj.token, amount)?;
 
     target.funded_amount = new_funded;
     if target.funded_amount == target.amount && target.status == NodeStatus::Draft {
         target.status = NodeStatus::Funded;
     }
     node::set(env, project_id, &target);
-    events::settlement::funds_locked(
-        env,
-        project_id,
-        0,
-        &env.current_contract_address(),
-        amount,
-        target.funded_amount,
-    );
+    events::project::node_funded(env, project_id, node_id, amount, target.funded_amount);
     Ok(target.status)
 }
 
-fn assert_dependencies_approved(
+pub(crate) fn assert_dependencies_approved(
     env: &Env,
     project_id: u64,
     dependencies: &Vec<u64>,
@@ -168,116 +191,13 @@ pub fn approve_node(
     if !matches!(
         target.status,
         NodeStatus::Funded | NodeStatus::Delivered | NodeStatus::Disputed
-    ) {
+    ) || target.funded_amount < target.amount
+    {
         return Err(AdendaError::NotApprovable);
     }
     assert_dependencies_approved(env, project_id, &target.dependencies)?;
     target.status = NodeStatus::Approved;
     node::set(env, project_id, &target);
+    events::project::node_approved(env, project_id, node_id, &approver);
     Ok(())
-}
-
-pub fn submit_delivery(
-    env: &Env,
-    project_id: u64,
-    node_id: u64,
-) -> Result<u64, AdendaError> {
-    let proj = project::get(env, project_id)?;
-    if proj.cancelled {
-        return Err(AdendaError::InvalidChange);
-    }
-    let mut target = node::get(env, project_id, node_id)?;
-    target.payee.require_auth();
-    if !matches!(target.status, NodeStatus::Funded | NodeStatus::Disputed) {
-        return Err(AdendaError::NotApprovable);
-    }
-    assert_dependencies_approved(env, project_id, &target.dependencies)?;
-
-    let delivered_at = env.ledger().timestamp();
-    let review_deadline = delivered_at
-        .checked_add(REVIEW_WINDOW_SECS)
-        .ok_or(AdendaError::InvalidAmount)?;
-
-    target.status = NodeStatus::Delivered;
-    target.delivered_at = delivered_at;
-    node::set(env, project_id, &target);
-    events::settlement::delivery_submitted(env, project_id, node_id, delivered_at, review_deadline);
-    Ok(review_deadline)
-}
-
-pub fn finalize_delivery(
-    env: &Env,
-    project_id: u64,
-    node_id: u64,
-) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
-    if proj.cancelled {
-        return Err(AdendaError::InvalidChange);
-    }
-    let mut target = node::get(env, project_id, node_id)?;
-    if !matches!(target.status, NodeStatus::Delivered) {
-        return Err(AdendaError::NotApprovable);
-    }
-    if env.ledger().timestamp() < target.delivered_at.saturating_add(REVIEW_WINDOW_SECS) {
-        return Err(AdendaError::ReviewWindowActive);
-    }
-    assert_dependencies_approved(env, project_id, &target.dependencies)?;
-
-    target.status = NodeStatus::Approved;
-    node::set(env, project_id, &target);
-    Ok(())
-}
-
-pub fn dispute_node(
-    env: &Env,
-    project_id: u64,
-    node_id: u64,
-) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
-    if proj.cancelled {
-        return Err(AdendaError::InvalidChange);
-    }
-    proj.funder.require_auth();
-    let mut target = node::get(env, project_id, node_id)?;
-    if !matches!(target.status, NodeStatus::Delivered) {
-        return Err(AdendaError::NotApprovable);
-    }
-    if env.ledger().timestamp() >= target.delivered_at.saturating_add(REVIEW_WINDOW_SECS) {
-        return Err(AdendaError::ReviewWindowExpired);
-    }
-
-    target.status = NodeStatus::Disputed;
-    node::set(env, project_id, &target);
-    events::settlement::node_disputed(env, project_id, node_id, &proj.funder);
-    Ok(())
-}
-
-pub fn resolve_dispute(
-    env: &Env,
-    project_id: u64,
-    node_id: u64,
-    approve: bool,
-) -> Result<NodeStatus, AdendaError> {
-    let proj = project::get(env, project_id)?;
-    if proj.cancelled {
-        return Err(AdendaError::InvalidChange);
-    }
-    match &proj.arbiter {
-        Some(arb) => arb.require_auth(),
-        None => return Err(AdendaError::Unauthorized),
-    }
-    let mut target = node::get(env, project_id, node_id)?;
-    if !matches!(target.status, NodeStatus::Disputed) {
-        return Err(AdendaError::NotDisputed);
-    }
-    if approve {
-        assert_dependencies_approved(env, project_id, &target.dependencies)?;
-        target.status = NodeStatus::Approved;
-    } else {
-        target.status = NodeStatus::Funded;
-        target.delivered_at = 0;
-    }
-    node::set(env, project_id, &target);
-    events::settlement::dispute_resolved(env, project_id, node_id, approve);
-    Ok(target.status)
 }
