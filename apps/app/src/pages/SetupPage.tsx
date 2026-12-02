@@ -8,7 +8,7 @@ import { useWallet } from "../hooks/useWallet"
 import { deriveMuxedContractAddress } from "../lib/adenda-bell"
 import {
 	type ContractConfig,
-	type TxSigner,
+	type PayoutMode,
 	addNode,
 	createProject,
 	getAdendaConfig,
@@ -16,6 +16,7 @@ import {
 } from "../lib/adenda-client"
 import { parseAdendaError } from "../lib/adenda-errors"
 import { parseUsdc, shortAddr } from "../lib/adenda-format"
+import { sha256Hex } from "../lib/adenda-hash"
 import { saveNodeMetaApi, saveProjectMetaApi } from "../lib/adenda-api"
 import { ANDESTECH_PRESET } from "../lib/adenda-meta"
 
@@ -76,16 +77,15 @@ const SetupPage: React.FC = () => {
 
 	const [step, setStep] = useState<1 | 2 | 3>(1)
 
-	// Step 1 fields
 	const [projectName, setProjectName] = useState("")
 	const [clientName, setClientName] = useState("")
 	const [projectDesc, setProjectDesc] = useState("")
 	const [funder, setFunder] = useState("")
 	const [arbiter, setArbiter] = useState(env.PUBLIC_DEMO_ARBITER || "")
+	const [payoutMode, setPayoutMode] = useState<PayoutMode>("ByDeliverable")
 	const [createdProjectId, setCreatedProjectId] = useState<bigint | null>(null)
 	const [creatingProject, setCreatingProject] = useState(false)
 
-	// Step 2 fields
 	const [nodeDrafts, setNodeDrafts] = useState<NodeDraft[]>([
 		{
 			localId: 1,
@@ -100,16 +100,6 @@ const SetupPage: React.FC = () => {
 	const [addingNodes, setAddingNodes] = useState(false)
 	const [progressMsg, setProgressMsg] = useState<string | null>(null)
 	const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
-	const makeSigner = (): TxSigner => {
-		if (!address) {
-			throw new Error("Selecciona un actor Testnet o conecta tu wallet para continuar.")
-		}
-		return {
-			publicKey: address,
-			signTransaction: (xdrStr, opts) => signTransaction(xdrStr, opts),
-		}
-	}
 
 	const handleLoadAndesTechPreset = () => {
 		setProjectName(ANDESTECH_PRESET.project.name)
@@ -161,18 +151,31 @@ const SetupPage: React.FC = () => {
 
 		setCreatingProject(true)
 		try {
+			const trimmedName = projectName.trim()
+			const trimmedClient = clientName.trim()
+			const trimmedDesc = projectDesc.trim()
+			const metaHash =
+				trimmedName || trimmedClient || trimmedDesc
+					? await sha256Hex({
+							name: trimmedName,
+							client: trimmedClient || shortAddr(funder.trim()),
+							description: trimmedDesc,
+						})
+					: null
 			const { projectId, txHash } = await createProject({
 				admin: address,
 				funder: funder.trim(),
 				arbiter: arbiter.trim() || null,
+				payoutMode,
+				metaHash,
 				signTransaction,
 			})
 			setCreatedProjectId(projectId)
 
 			await saveProjectMetaApi(Number(projectId), {
-				name: projectName.trim() || `Proyecto #${projectId.toString()}`,
-				client: clientName.trim() || shortAddr(funder.trim()),
-				description: projectDesc.trim() || undefined,
+				name: trimmedName || `Proyecto #${projectId.toString()}`,
+				client: trimmedClient || shortAddr(funder.trim()),
+				description: trimmedDesc || undefined,
 				createdAt: new Date().toISOString(),
 			})
 
@@ -232,7 +235,6 @@ const SetupPage: React.FC = () => {
 			return
 		}
 
-		// Validate all pending drafts before signing
 		try {
 			for (const d of pendingDrafts) {
 				if (!d.payee.trim()) {
@@ -254,9 +256,13 @@ const SetupPage: React.FC = () => {
 			return
 		}
 
+		if (!address) {
+			setErrorMsg("Selecciona un actor Testnet o conecta tu wallet para continuar.")
+			return
+		}
+
 		setAddingNodes(true)
 		try {
-			const signer = makeSigner()
 			const total = nodeDrafts.length
 
 			let lastHash: string | undefined
@@ -271,19 +277,31 @@ const SetupPage: React.FC = () => {
 				const amount = parseUsdc(draft.amountUsdc)
 				const deadline = dateIsoToUnixSeconds(draft.deadlineDate)
 				const dependencies = parseDepsCsv(draft.dependenciesCsv)
+				const nodeTitle = draft.title.trim() || `Entregable #${idx + 1}`
+				const nodeDesc = draft.description.trim()
+				const nodeMetaHash = await sha256Hex({
+					pid: Number(createdProjectId),
+					nid: idx + 1,
+					title: nodeTitle,
+					description: nodeDesc,
+					evidenceURIs: [],
+				})
 
-				const { nodeId, txHash } = await addNode(signer, {
-					pid: createdProjectId,
+				const { nodeId, txHash } = await addNode({
+					projectId: createdProjectId,
 					payee: draft.payee.trim(),
 					amount,
 					deadline,
 					dependencies,
+					metaHash: nodeMetaHash,
+					admin: address,
+					signTransaction,
 				})
 				lastHash = txHash
 
 				await saveNodeMetaApi(Number(createdProjectId), Number(nodeId), {
 					title: draft.title.trim() || `Entregable #${nodeId.toString()}`,
-					description: draft.description.trim() || undefined,
+					description: nodeDesc || undefined,
 					evidenceURIs: [],
 				})
 
@@ -363,7 +381,6 @@ const SetupPage: React.FC = () => {
 				</div>
 			</div>
 
-			{/* Stepper */}
 			<div className={styles.stepper} aria-label="Pasos de configuración">
 				<span
 					className={`${styles.stepItem} ${
@@ -392,7 +409,6 @@ const SetupPage: React.FC = () => {
 				</div>
 			)}
 
-			{/* STEP 1 */}
 			{step === 1 && (
 				<form onSubmit={handleCreateProject} className={styles.sectionCard}>
 					<div className={styles.sectionHeader}>
@@ -490,6 +506,94 @@ const SetupPage: React.FC = () => {
 					</div>
 
 					<div className={styles.field} style={{ marginTop: "1rem" }}>
+						<span className={styles.label}>Modo de pago *</span>
+						<div
+							role="radiogroup"
+							aria-label="Modo de pago"
+							style={{
+								display: "grid",
+								gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+								gap: "0.75rem",
+								marginTop: "0.25rem",
+							}}
+						>
+							<label
+								style={{
+									display: "flex",
+									alignItems: "flex-start",
+									gap: "0.6rem",
+									padding: "0.75rem 0.9rem",
+									borderRadius: "10px",
+									border:
+										payoutMode === "ByDeliverable"
+											? "1.5px solid var(--adenda-indigo)"
+											: "1px solid var(--adenda-border)",
+									background:
+										payoutMode === "ByDeliverable"
+											? "var(--adenda-indigo-bg)"
+											: "#ffffff",
+									cursor: "pointer",
+								}}
+							>
+								<input
+									type="radio"
+									name="payoutMode"
+									value="ByDeliverable"
+									checked={payoutMode === "ByDeliverable"}
+									onChange={() => setPayoutMode("ByDeliverable")}
+									style={{ marginTop: "0.2rem" }}
+								/>
+								<span>
+									<strong>Por entregables (ByDeliverable)</strong>
+									<span
+										className={styles.helperText}
+										style={{ display: "block", marginTop: "0.2rem" }}
+									>
+										Cada entregable aprobado se cobra por separado.
+									</span>
+								</span>
+							</label>
+
+							<label
+								style={{
+									display: "flex",
+									alignItems: "flex-start",
+									gap: "0.6rem",
+									padding: "0.75rem 0.9rem",
+									borderRadius: "10px",
+									border:
+										payoutMode === "AllOrNothing"
+											? "1.5px solid var(--adenda-indigo)"
+											: "1px solid var(--adenda-border)",
+									background:
+										payoutMode === "AllOrNothing"
+											? "var(--adenda-indigo-bg)"
+											: "#ffffff",
+									cursor: "pointer",
+								}}
+							>
+								<input
+									type="radio"
+									name="payoutMode"
+									value="AllOrNothing"
+									checked={payoutMode === "AllOrNothing"}
+									onChange={() => setPayoutMode("AllOrNothing")}
+									style={{ marginTop: "0.2rem" }}
+								/>
+								<span>
+									<strong>Todo o nada (AllOrNothing)</strong>
+									<span
+										className={styles.helperText}
+										style={{ display: "block", marginTop: "0.2rem" }}
+									>
+										Solo se libera cuando el 100% de entregables están aprobados.
+									</span>
+								</span>
+							</label>
+						</div>
+					</div>
+
+					<div className={styles.field} style={{ marginTop: "1rem" }}>
 						<label className={styles.label} htmlFor="setup-desc">
 							Descripción (off-chain)
 						</label>
@@ -524,7 +628,6 @@ const SetupPage: React.FC = () => {
 				</form>
 			)}
 
-			{/* STEP 2 */}
 			{step === 2 && createdProjectId != null && (
 				<form onSubmit={handleAddAllNodes} className={styles.sectionCard}>
 					<div className={styles.sectionHeader}>
@@ -689,7 +792,6 @@ const SetupPage: React.FC = () => {
 				</form>
 			)}
 
-			{/* STEP 3 */}
 			{step === 3 && createdProjectId != null && (
 				<section className={styles.sectionCard}>
 					<div className={styles.sectionHeader}>

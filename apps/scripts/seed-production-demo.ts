@@ -1,21 +1,9 @@
 #!/usr/bin/env bun
-/**
- * Adenda — Production Demo Seeder on Stellar Testnet (CAP-84 Bell Architecture)
- *
- * Seeds 4 complete, realistic projects end-to-end on Stellar Testnet against the
- * hardened Adenda contract:
- *   1. AndesTech: "Portal Minero"             (100% Complete & Paid, v2 Adenda, permissionless payout)
- *   2. SolarGrid: "Parque Fotovoltaico Atacama" (Pending Adenda v2 — ready for interactive UI demo)
- *   3. BioLab:    "Plataforma Genómica"       (Risk Board — partial genesis funding 🟢/🟡/🔴)
- *   4. AgroChain: "Trazabilidad Café"         (Arbiter Cancellation — real payout + refund)
- *
- * Usage:
- *   bun run apps/scripts/seed-production-demo.ts
- */
 
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { sha256Hex } from "../api/src/hash.ts"
 import { StrKey } from "../app-lib/sdk.ts"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -126,6 +114,10 @@ function loadConfig() {
 	const network = (
 		get("PUBLIC_STELLAR_NETWORK", contractJson.network || "testnet")
 	).toLowerCase()
+	const apiUrl = get("PUBLIC_API_URL", "http://localhost:3001").replace(
+		/\/+$/,
+		"",
+	)
 
 	if (!adendaContractId) {
 		throw new Error(
@@ -145,18 +137,19 @@ function loadConfig() {
 		accounts[alias] = addr
 	}
 
-	return { adendaContractId, usdcContractId, network, accounts }
+	return { adendaContractId, usdcContractId, network, apiUrl, accounts }
 }
 
-/**
- * Derives a CAP-84 Muxed Contract Address: W(C_adenda, (pid << 32) | aid)
- */
+function encodeMuxId(pid: bigint, aid: bigint): bigint {
+	return (pid << 32n) | (aid & 0xffffffffn)
+}
+
 function deriveMuxedContractAddress(
 	contractId: string,
 	pid: bigint,
 	aid: bigint,
 ): string {
-	const muxId = (pid << 32n) | (aid & 0xffffffffn)
+	const muxId = encodeMuxId(pid, aid)
 	const contractBytes = StrKey.decodeContract(contractId)
 	const payload = new Uint8Array(40)
 	payload.set(contractBytes, 0)
@@ -246,8 +239,89 @@ function parseBigIntOutput(output: string, label: string): bigint {
 	return BigInt(last)
 }
 
-function main() {
-	const { adendaContractId, usdcContractId, network, accounts } = loadConfig()
+async function createApiSync(apiUrl: string) {
+	let online = false
+	try {
+		const res = await fetch(`${apiUrl}/api/health`)
+		online = res.ok
+	} catch {
+		online = false
+	}
+
+	if (online) {
+		console.log(`  Postgres API    : ${apiUrl} (online — syncing metadata + deposits)`)
+	} else {
+		console.log(`  Postgres API    : ${apiUrl} (offline — skipping DB sync)`)
+	}
+
+	const putJson = async (path: string, body: unknown) => {
+		if (!online) return
+		const res = await fetch(`${apiUrl}${path}`, {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		})
+		if (!res.ok) {
+			console.warn(`  ⚠ API PUT ${path} failed: HTTP ${res.status}`)
+		}
+	}
+
+	const postJson = async (path: string, body: unknown) => {
+		if (!online) return
+		const res = await fetch(`${apiUrl}${path}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		})
+		if (!res.ok) {
+			console.warn(`  ⚠ API POST ${path} failed: HTTP ${res.status}`)
+		}
+	}
+
+	return {
+		saveProject: (pid: bigint, data: { name: string; client: string; description: string }) =>
+			putJson(`/api/projects/${pid.toString()}/meta`, data),
+		saveNode: (
+			pid: bigint,
+			nid: number,
+			data: { title: string; description: string; evidenceURIs: string[] },
+		) => putJson(`/api/projects/${pid.toString()}/nodes/${nid}`, data),
+		saveAmendment: (
+			pid: bigint,
+			aid: bigint,
+			data: { title: string; rationale: string },
+		) =>
+			putJson(
+				`/api/projects/${pid.toString()}/amendments/${aid.toString()}`,
+				data,
+			),
+		saveDeposit: (
+			pid: bigint,
+			data: {
+				txHash: string | null
+				aid: bigint
+				sender: string
+				amountStroops: string
+				status: "detected" | "claimed"
+			},
+		) => {
+			if (!data.txHash) return Promise.resolve()
+			return postJson(`/api/projects/${pid.toString()}/deposits`, {
+				txHash: data.txHash,
+				ledger: 0,
+				aid: Number(data.aid),
+				muxId: encodeMuxId(pid, data.aid).toString(),
+				sender: data.sender,
+				amountStroops: data.amountStroops,
+				status: data.status,
+			})
+		},
+	}
+}
+
+async function main() {
+	const { adendaContractId, usdcContractId, network, apiUrl, accounts } =
+		loadConfig()
 	const nowSec = Math.floor(Date.now() / 1000)
 	const keyTxs: KeyTxRecord[] = []
 	const summaries: ProjectSummary[] = []
@@ -279,6 +353,29 @@ function main() {
 			label,
 			network,
 		)
+
+	const getNextProjectId = (): bigint => {
+		const res = invokeStellar(
+			[
+				"contract",
+				"invoke",
+				"--id",
+				adendaContractId,
+				"--source-account",
+				"pm",
+				"--network",
+				network,
+				"--send",
+				"no",
+				"--",
+				"get_project_count",
+			],
+			"get_project_count",
+			network,
+			{ silent: true },
+		)
+		return parseBigIntOutput(res.stdout, "get_project_count") + 1n
+	}
 
 	const transferUsdc = (
 		fromAlias: AccountAlias,
@@ -343,9 +440,8 @@ function main() {
 	console.log(`  Platform Admin  : pm (${accounts.pm})`)
 	console.log(`  Arbiter         : arbiter (${accounts.arbiter})`)
 
-	// =========================================================================
-	// PROYECTO #1 — AndesTech: "Portal Minero" (100% Completo y Pagado)
-	// =========================================================================
+	const api = await createApiSync(apiUrl)
+
 	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	console.log('  PROYECTO #1 — AndesTech: "Portal Minero" (End-to-End Pagado)')
 	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -357,6 +453,15 @@ function main() {
 		redaccion: getUsdcBalance("redaccion"),
 	}
 
+	const p1Meta = {
+		name: "AndesTech — Portal Minero",
+		client: "Minera del Sur S.A.",
+		description:
+			"Plataforma de monitoreo operativo y reportería en tiempo real para faenas mineras.",
+	}
+	const p1ExpectedPid = getNextProjectId()
+	const p1MetaHash = sha256Hex({ pid: Number(p1ExpectedPid), ...p1Meta })
+
 	const p1Create = invokeAdenda(
 		"pm",
 		[
@@ -367,11 +472,16 @@ function main() {
 			accounts.cliente,
 			"--arbiter",
 			JSON.stringify(accounts.arbiter),
+			"--payout_mode",
+			'"ByDeliverable"',
+			"--meta_hash",
+			JSON.stringify(p1MetaHash),
 		],
-		"P1.1 create_project(pm, cliente, arbiter)",
+		"P1.1 create_project(pm, cliente, arbiter, ByDeliverable, meta_hash)",
 	)
 	const pid1 = parseBigIntOutput(p1Create.stdout, "P1 create_project")
 	recordKeyTx("P1 AndesTech", "create_project", p1Create)
+	await api.saveProject(pid1, p1Meta)
 
 	const p1Deadlines = {
 		n1: nowSec + 30 * DAY_SEC,
@@ -381,13 +491,52 @@ function main() {
 	}
 
 	const p1Nodes = [
-		{ id: 1, name: "Datos", payee: accounts.datos, usd: 4000, deadline: p1Deadlines.n1, deps: "[]" },
-		{ id: 2, name: "Diseño UI", payee: accounts.diseno, usd: 3000, deadline: p1Deadlines.n2, deps: "[1]" },
-		{ id: 3, name: "Auditoría", payee: accounts.auditoria, usd: 3000, deadline: p1Deadlines.n3, deps: "[2]" },
-		{ id: 4, name: "Redacción", payee: accounts.redaccion, usd: 1500, deadline: p1Deadlines.n4, deps: "[]" },
+		{
+			id: 1,
+			name: "Datos",
+			description: "Ingesta ETL, modelo de telemetría y API de consultas ($4,000).",
+			payee: accounts.datos,
+			usd: 4000,
+			deadline: p1Deadlines.n1,
+			deps: "[]",
+		},
+		{
+			id: 2,
+			name: "Diseño UI",
+			description: "Sistema de diseño y pantallas operativas del portal ($3,000).",
+			payee: accounts.diseno,
+			usd: 3000,
+			deadline: p1Deadlines.n2,
+			deps: "[1]",
+		},
+		{
+			id: 3,
+			name: "Auditoría",
+			description: "Auditoría de seguridad, pruebas de carga y QA integral ($3,000).",
+			payee: accounts.auditoria,
+			usd: 3000,
+			deadline: p1Deadlines.n3,
+			deps: "[2]",
+		},
+		{
+			id: 4,
+			name: "Redacción",
+			description: "Manual operativo y documentación técnica independiente ($1,500).",
+			payee: accounts.redaccion,
+			usd: 1500,
+			deadline: p1Deadlines.n4,
+			deps: "[]",
+		},
 	]
 
 	for (const n of p1Nodes) {
+		const nodeMetaHash = sha256Hex({
+			pid: Number(pid1),
+			nid: n.id,
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 		invokeAdenda(
 			"pm",
 			[
@@ -402,9 +551,16 @@ function main() {
 				n.deadline.toString(),
 				"--dependencies",
 				n.deps,
+				"--meta_hash",
+				JSON.stringify(nodeMetaHash),
 			],
 			`P1.2.${n.id} add_node #${n.id} ${n.name} ($${n.usd}, deps=${n.deps})`,
 		)
+		await api.saveNode(pid1, n.id, {
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 	}
 
 	const p1W0 = deriveMuxedContractAddress(adendaContractId, pid1, 0n)
@@ -435,6 +591,13 @@ function main() {
 			`P1.4.${n.id} claim_node_deposit #${n.id} ($${n.usd}) [auth: pm]`,
 		)
 	}
+	await api.saveDeposit(pid1, {
+		txHash: p1Push0.txHash,
+		aid: 0n,
+		sender: accounts.cliente,
+		amountStroops: usdc(11_500),
+		status: "claimed",
+	})
 
 	for (const n of p1Nodes) {
 		invokeAdenda(
@@ -459,6 +622,7 @@ function main() {
 			amount: usdc(5000),
 			deadline: p1Deadlines.n1 + 14 * DAY_SEC,
 			dependencies: null,
+			meta_hash: null,
 		},
 		{
 			target: 2,
@@ -466,6 +630,7 @@ function main() {
 			amount: usdc(3600),
 			deadline: p1Deadlines.n2 + 14 * DAY_SEC,
 			dependencies: null,
+			meta_hash: null,
 		},
 		{
 			target: 3,
@@ -473,8 +638,20 @@ function main() {
 			amount: usdc(3400),
 			deadline: p1Deadlines.n3 + 14 * DAY_SEC,
 			dependencies: null,
+			meta_hash: null,
 		},
 	])
+
+	const p1AmendMeta = {
+		title: "Adenda #1 · v1→v2 — Módulo reportes PDF",
+		rationale:
+			"El cliente solicita agregar exportación de reportes PDF regulatorios con impacto en Datos (+$1,000), Diseño UI (+$600) y Auditoría (+$400).",
+	}
+	const p1AmendMetaHash = sha256Hex({
+		pid: Number(pid1),
+		aid: 1,
+		...p1AmendMeta,
+	})
 
 	const p1Amend = invokeAdenda(
 		"pm",
@@ -484,11 +661,14 @@ function main() {
 			pid1.toString(),
 			"--changes",
 			p1Changes,
+			"--meta_hash",
+			JSON.stringify(p1AmendMetaHash),
 		],
 		"P1.6 create_amendment #1 (+$1,000 #1, +$600 #2, +$400 #3, +14d = +$2,000)",
 	)
 	const p1Aid = parseBigIntOutput(p1Amend.stdout, "P1 create_amendment")
 	recordKeyTx("P1 AndesTech", "create_amendment #1 (+$2,000)", p1Amend)
+	await api.saveAmendment(pid1, p1Aid, p1AmendMeta)
 
 	const p1Signers: AccountAlias[] = ["datos", "diseno", "auditoria", "cliente"]
 	for (let i = 0; i < p1Signers.length; i++) {
@@ -530,6 +710,13 @@ function main() {
 		`P1.9 claim_push_deposit #${p1Aid} ($2,000) → activates v2 atomically!`,
 	)
 	recordKeyTx("P1 AndesTech", "claim_push_deposit → v2 Activated", p1ClaimPush)
+	await api.saveDeposit(pid1, {
+		txHash: p1Push1.txHash,
+		aid: p1Aid,
+		sender: accounts.cliente,
+		amountStroops: usdc(2_000),
+		status: "claimed",
+	})
 
 	for (const nodeId of [1, 2, 3]) {
 		invokeAdenda(
@@ -547,7 +734,6 @@ function main() {
 		)
 	}
 
-	// Permissionless payout: invoked by `datos` (a provider, NOT the PM!)
 	const p1Release = invokeAdenda(
 		"datos",
 		[
@@ -559,7 +745,11 @@ function main() {
 		],
 		"P1.11 release_batch([1, 2, 3, 4]) by datos [PERMISSIONLESS PAYOUT!]",
 	)
-	recordKeyTx("P1 AndesTech", "release_batch (by datos, permissionless)", p1Release)
+	recordKeyTx(
+		"P1 AndesTech",
+		"release_batch (by datos, permissionless)",
+		p1Release,
+	)
 
 	const p1AfterBalances = {
 		datos: getUsdcBalance("datos"),
@@ -568,7 +758,9 @@ function main() {
 		redaccion: getUsdcBalance("redaccion"),
 	}
 
-	console.log("\n  💰 Proyecto #1 — Final Provider USDC Balances (and payout delta):")
+	console.log(
+		"\n  💰 Proyecto #1 — Final Provider USDC Balances (and payout delta):",
+	)
 	console.log(
 		`     datos     : ${formatUsdc(p1AfterBalances.datos)}  (Δ ${formatUsdc(p1AfterBalances.datos - p1BeforeBalances.datos)}, expected +$5,000.00)`,
 	)
@@ -591,12 +783,18 @@ function main() {
 		url: `http://localhost:5173/p/${pid1.toString()}`,
 	})
 
-	// =========================================================================
-	// PROYECTO #2 — SolarGrid: "Parque Fotovoltaico Atacama" (Adenda v2 Pendiente)
-	// =========================================================================
 	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	console.log('  PROYECTO #2 — SolarGrid: "Parque Fotovoltaico Atacama" (UI Demo)')
 	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+
+	const p2Meta = {
+		name: "SolarGrid — Parque Fotovoltaico Atacama",
+		client: "Energía Atacama SpA",
+		description:
+			"Ingeniería eléctrica, montaje de inversores y certificación SEC para planta solar de 12 MW en Atacama.",
+	}
+	const p2ExpectedPid = getNextProjectId()
+	const p2MetaHash = sha256Hex({ pid: Number(p2ExpectedPid), ...p2Meta })
 
 	const p2Create = invokeAdenda(
 		"pm2",
@@ -608,11 +806,16 @@ function main() {
 			accounts.cliente2,
 			"--arbiter",
 			JSON.stringify(accounts.arbiter),
+			"--payout_mode",
+			'"ByDeliverable"',
+			"--meta_hash",
+			JSON.stringify(p2MetaHash),
 		],
-		"P2.1 create_project(pm2, cliente2, arbiter)",
+		"P2.1 create_project(pm2, cliente2, arbiter, ByDeliverable, meta_hash)",
 	)
 	const pid2 = parseBigIntOutput(p2Create.stdout, "P2 create_project")
 	recordKeyTx("P2 SolarGrid", "create_project", p2Create)
+	await api.saveProject(pid2, p2Meta)
 
 	const p2Deadlines = {
 		n1: nowSec + 30 * DAY_SEC,
@@ -621,12 +824,43 @@ function main() {
 	}
 
 	const p2Nodes = [
-		{ id: 1, name: "Ingeniería", payee: accounts.ing_solar, usd: 5000, deadline: p2Deadlines.n1, deps: "[]" },
-		{ id: 2, name: "Inversores", payee: accounts.datos, usd: 4000, deadline: p2Deadlines.n2, deps: "[1]" },
-		{ id: 3, name: "Certificación", payee: accounts.auditoria, usd: 2000, deadline: p2Deadlines.n3, deps: "[2]" },
+		{
+			id: 1,
+			name: "Ingeniería Eléctrica",
+			description: "Diseño unilineal, estudio de cortocircuito y planos de interconexión.",
+			payee: accounts.ing_solar,
+			usd: 5000,
+			deadline: p2Deadlines.n1,
+			deps: "[]",
+		},
+		{
+			id: 2,
+			name: "Inversores y Montaje",
+			description: "Suministro e instalación de inversores trifásicos y tableros DC/AC.",
+			payee: accounts.datos,
+			usd: 4000,
+			deadline: p2Deadlines.n2,
+			deps: "[1]",
+		},
+		{
+			id: 3,
+			name: "Certificación SEC",
+			description: "Pruebas de puesta en servicio e inscripción TE4 ante la SEC.",
+			payee: accounts.auditoria,
+			usd: 2000,
+			deadline: p2Deadlines.n3,
+			deps: "[2]",
+		},
 	]
 
 	for (const n of p2Nodes) {
+		const nodeMetaHash = sha256Hex({
+			pid: Number(pid2),
+			nid: n.id,
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 		invokeAdenda(
 			"pm2",
 			[
@@ -641,9 +875,16 @@ function main() {
 				n.deadline.toString(),
 				"--dependencies",
 				n.deps,
+				"--meta_hash",
+				JSON.stringify(nodeMetaHash),
 			],
 			`P2.2.${n.id} add_node #${n.id} ${n.name} ($${n.usd}, deps=${n.deps})`,
 		)
+		await api.saveNode(pid2, n.id, {
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 	}
 
 	const p2W0 = deriveMuxedContractAddress(adendaContractId, pid2, 0n)
@@ -674,6 +915,13 @@ function main() {
 			`P2.4.${n.id} claim_node_deposit #${n.id} ($${n.usd}) [auth: pm]`,
 		)
 	}
+	await api.saveDeposit(pid2, {
+		txHash: p2Push0.txHash,
+		aid: 0n,
+		sender: accounts.cliente2,
+		amountStroops: usdc(11_000),
+		status: "claimed",
+	})
 
 	for (const n of p2Nodes) {
 		invokeAdenda(
@@ -698,6 +946,7 @@ function main() {
 			amount: usdc(6500),
 			deadline: p2Deadlines.n1 + 10 * DAY_SEC,
 			dependencies: null,
+			meta_hash: null,
 		},
 		{
 			target: 2,
@@ -705,8 +954,20 @@ function main() {
 			amount: usdc(5000),
 			deadline: p2Deadlines.n2 + 10 * DAY_SEC,
 			dependencies: null,
+			meta_hash: null,
 		},
 	])
+
+	const p2AmendMeta = {
+		title: "Adenda #1 · Ampliación Subestación +$2,500",
+		rationale:
+			"Ampliación de celda de media tensión y protecciones adicionales en la subestación (+$2,500 USDC).",
+	}
+	const p2AmendMetaHash = sha256Hex({
+		pid: Number(pid2),
+		aid: 1,
+		...p2AmendMeta,
+	})
 
 	const p2Amend = invokeAdenda(
 		"pm2",
@@ -716,13 +977,15 @@ function main() {
 			pid2.toString(),
 			"--changes",
 			p2Changes,
+			"--meta_hash",
+			JSON.stringify(p2AmendMetaHash),
 		],
 		"P2.6 create_amendment #1 (+$1,500 #1, +$1,000 #2, +10d = +$2,500; #3 cascades!)",
 	)
 	const p2Aid = parseBigIntOutput(p2Amend.stdout, "P2 create_amendment")
 	recordKeyTx("P2 SolarGrid", "create_amendment #1 (+$2,500)", p2Amend)
+	await api.saveAmendment(pid2, p2Aid, p2AmendMeta)
 
-	// 3/4 sign — leave cliente2 unsigned for live UI demo!
 	const p2Signers: AccountAlias[] = ["ing_solar", "datos", "auditoria"]
 	for (let i = 0; i < p2Signers.length; i++) {
 		const signer = p2Signers[i]
@@ -762,7 +1025,18 @@ function main() {
 		],
 		`P2.9 claim_push_deposit #${p2Aid} partial ($1,000 claimed; $1,500 unallocated in vault for UI!)`,
 	)
-	recordKeyTx("P2 SolarGrid", "claim_push_deposit partial ($1,000 / $2,500)", p2ClaimPartial)
+	recordKeyTx(
+		"P2 SolarGrid",
+		"claim_push_deposit partial ($1,000 / $2,500)",
+		p2ClaimPartial,
+	)
+	await api.saveDeposit(pid2, {
+		txHash: p2Push1.txHash,
+		aid: p2Aid,
+		sender: accounts.cliente2,
+		amountStroops: usdc(2_500),
+		status: "detected",
+	})
 
 	summaries.push({
 		pid: pid2,
@@ -773,12 +1047,18 @@ function main() {
 		url: `http://localhost:5173/p/${pid2.toString()}`,
 	})
 
-	// =========================================================================
-	// PROYECTO #3 — BioLab: "Plataforma Genómica" (Tablero de Riesgo)
-	// =========================================================================
 	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	console.log('  PROYECTO #3 — BioLab: "Plataforma Genómica" (Risk Board 🟢/🟡/🔴)')
 	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+
+	const p3Meta = {
+		name: "BioLab — Plataforma Genómica",
+		client: "BioLab Diagnostics S.A.",
+		description:
+			"Pipeline de secuenciación NGS, análisis bioinformático con IA y validación clínica certificada.",
+	}
+	const p3ExpectedPid = getNextProjectId()
+	const p3MetaHash = sha256Hex({ pid: Number(p3ExpectedPid), ...p3Meta })
 
 	const p3Create = invokeAdenda(
 		"pm",
@@ -790,19 +1070,55 @@ function main() {
 			accounts.cliente,
 			"--arbiter",
 			JSON.stringify(accounts.arbiter),
+			"--payout_mode",
+			'"AllOrNothing"',
+			"--meta_hash",
+			JSON.stringify(p3MetaHash),
 		],
-		"P3.1 create_project(pm, cliente, arbiter)",
+		"P3.1 create_project(pm, cliente, arbiter, AllOrNothing, meta_hash)",
 	)
 	const pid3 = parseBigIntOutput(p3Create.stdout, "P3 create_project")
 	recordKeyTx("P3 BioLab", "create_project", p3Create)
+	await api.saveProject(pid3, p3Meta)
 
 	const p3Nodes = [
-		{ id: 1, name: "Secuenciación", payee: accounts.biotech, usd: 6000, deadline: nowSec + 25 * DAY_SEC, deps: "[]" },
-		{ id: 2, name: "Pipeline IA", payee: accounts.datos, usd: 4000, deadline: nowSec + 45 * DAY_SEC, deps: "[1]" },
-		{ id: 3, name: "Validación", payee: accounts.auditoria, usd: 3000, deadline: nowSec + 65 * DAY_SEC, deps: "[2]" },
+		{
+			id: 1,
+			name: "Secuenciación NGS",
+			description: "Ingesta de lecturas FASTQ, control de calidad y alineamiento de genoma.",
+			payee: accounts.biotech,
+			usd: 6000,
+			deadline: nowSec + 25 * DAY_SEC,
+			deps: "[]",
+		},
+		{
+			id: 2,
+			name: "Pipeline IA",
+			description: "Modelo de clasificación de variantes patogénicas y panel de interpretación.",
+			payee: accounts.datos,
+			usd: 4000,
+			deadline: nowSec + 45 * DAY_SEC,
+			deps: "[1]",
+		},
+		{
+			id: 3,
+			name: "Validación Clínica",
+			description: "Validación cruzada con cohortes de referencia y auditoría de trazabilidad.",
+			payee: accounts.auditoria,
+			usd: 3000,
+			deadline: nowSec + 65 * DAY_SEC,
+			deps: "[2]",
+		},
 	]
 
 	for (const n of p3Nodes) {
+		const nodeMetaHash = sha256Hex({
+			pid: Number(pid3),
+			nid: n.id,
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 		invokeAdenda(
 			"pm",
 			[
@@ -817,9 +1133,16 @@ function main() {
 				n.deadline.toString(),
 				"--dependencies",
 				n.deps,
+				"--meta_hash",
+				JSON.stringify(nodeMetaHash),
 			],
 			`P3.2.${n.id} add_node #${n.id} ${n.name} ($${n.usd}, deps=${n.deps})`,
 		)
+		await api.saveNode(pid3, n.id, {
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 	}
 
 	const p3W0 = deriveMuxedContractAddress(adendaContractId, pid3, 0n)
@@ -863,6 +1186,13 @@ function main() {
 		"P3.4.2 claim_node_deposit #2 partial ($1,500 / $4,000 → 🟡 Draft Partial; #3 🔴 $0)",
 	)
 	recordKeyTx("P3 BioLab", "claim_node_deposit #2 partial ($1,500)", p3Claim2)
+	await api.saveDeposit(pid3, {
+		txHash: p3Push0.txHash,
+		aid: 0n,
+		sender: accounts.cliente,
+		amountStroops: usdc(7_500),
+		status: "claimed",
+	})
 
 	summaries.push({
 		pid: pid3,
@@ -873,15 +1203,21 @@ function main() {
 		url: `http://localhost:5173/p/${pid3.toString()}`,
 	})
 
-	// =========================================================================
-	// PROYECTO #4 — AgroChain: "Trazabilidad Café" (Cancelación por Árbitro)
-	// =========================================================================
 	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	console.log('  PROYECTO #4 — AgroChain: "Trazabilidad Café" (Arbiter Cancel)')
 	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
 	const p4AgroBefore = getUsdcBalance("agro_dev")
 	const p4Cliente2Before = getUsdcBalance("cliente2")
+
+	const p4Meta = {
+		name: "AgroChain — Trazabilidad Café",
+		client: "Cooperativa Cafetalera Andina",
+		description:
+			"Red de sensores IoT en fincas de origen, registro inmutable en Soroban y aplicación móvil para exportadores.",
+	}
+	const p4ExpectedPid = getNextProjectId()
+	const p4MetaHash = sha256Hex({ pid: Number(p4ExpectedPid), ...p4Meta })
 
 	const p4Create = invokeAdenda(
 		"pm2",
@@ -893,19 +1229,55 @@ function main() {
 			accounts.cliente2,
 			"--arbiter",
 			JSON.stringify(accounts.arbiter),
+			"--payout_mode",
+			'"ByDeliverable"',
+			"--meta_hash",
+			JSON.stringify(p4MetaHash),
 		],
-		"P4.1 create_project(pm2, cliente2, arbiter)",
+		"P4.1 create_project(pm2, cliente2, arbiter, ByDeliverable, meta_hash)",
 	)
 	const pid4 = parseBigIntOutput(p4Create.stdout, "P4 create_project")
 	recordKeyTx("P4 AgroChain", "create_project", p4Create)
+	await api.saveProject(pid4, p4Meta)
 
 	const p4Nodes = [
-		{ id: 1, name: "Sensores IoT", payee: accounts.agro_dev, usd: 3000, deadline: nowSec + 20 * DAY_SEC, deps: "[]" },
-		{ id: 2, name: "Backend", payee: accounts.datos, usd: 2500, deadline: nowSec + 35 * DAY_SEC, deps: "[1]" },
-		{ id: 3, name: "App Móvil", payee: accounts.diseno, usd: 2000, deadline: nowSec + 50 * DAY_SEC, deps: "[2]" },
+		{
+			id: 1,
+			name: "Sensores IoT",
+			description: "Despliegue de nodos de humedad, temperatura y geolocalización de lotes.",
+			payee: accounts.agro_dev,
+			usd: 3000,
+			deadline: nowSec + 20 * DAY_SEC,
+			deps: "[]",
+		},
+		{
+			id: 2,
+			name: "Backend Soroban",
+			description: "Indexación de eventos de cosecha, certificaciones de origen y API REST.",
+			payee: accounts.datos,
+			usd: 2500,
+			deadline: nowSec + 35 * DAY_SEC,
+			deps: "[1]",
+		},
+		{
+			id: 3,
+			name: "App Móvil",
+			description: "Aplicación para productores y compradores con escaneo QR de lotes.",
+			payee: accounts.diseno,
+			usd: 2000,
+			deadline: nowSec + 50 * DAY_SEC,
+			deps: "[2]",
+		},
 	]
 
 	for (const n of p4Nodes) {
+		const nodeMetaHash = sha256Hex({
+			pid: Number(pid4),
+			nid: n.id,
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 		invokeAdenda(
 			"pm2",
 			[
@@ -920,9 +1292,16 @@ function main() {
 				n.deadline.toString(),
 				"--dependencies",
 				n.deps,
+				"--meta_hash",
+				JSON.stringify(nodeMetaHash),
 			],
 			`P4.2.${n.id} add_node #${n.id} ${n.name} ($${n.usd}, deps=${n.deps})`,
 		)
+		await api.saveNode(pid4, n.id, {
+			title: n.name,
+			description: n.description,
+			evidenceURIs: [],
+		})
 	}
 
 	const p4W0 = deriveMuxedContractAddress(adendaContractId, pid4, 0n)
@@ -953,8 +1332,36 @@ function main() {
 			`P4.4.${n.id} claim_node_deposit #${n.id} ($${n.usd}) [auth: pm]`,
 		)
 	}
+	await api.saveDeposit(pid4, {
+		txHash: p4Push0.txHash,
+		aid: 0n,
+		sender: accounts.cliente2,
+		amountStroops: usdc(7_500),
+		status: "claimed",
+	})
 
-	// Approve ONLY #1
+	const p4DeliveryHash = sha256Hex({
+		pid: Number(pid4),
+		nid: 1,
+		actor: accounts.agro_dev,
+		action: "deliver",
+		note: "Sensores IoT desplegados y reportando telemetría en campo.",
+		evidenceUri: "",
+	})
+	invokeAdenda(
+		"agro_dev",
+		[
+			"submit_delivery",
+			"--project_id",
+			pid4.toString(),
+			"--node_id",
+			"1",
+			"--evidence_hash",
+			JSON.stringify(p4DeliveryHash),
+		],
+		"P4.4b submit_delivery #1 Sensores IoT [payee: agro_dev]",
+	)
+
 	invokeAdenda(
 		"cliente2",
 		[
@@ -969,7 +1376,6 @@ function main() {
 		"P4.5 approve_node #1 Sensores IoT ONLY [approver: cliente2]",
 	)
 
-	// Arbiter cancels project → pays #1 ($3,000 to agro_dev), cancels #2/#3, refunds $4,500 to cliente2
 	const p4Cancel = invokeAdenda(
 		"arbiter",
 		[
@@ -1003,16 +1409,11 @@ function main() {
 		url: `http://localhost:5173/p/${pid4.toString()}`,
 	})
 
-	// =========================================================================
-	// FINAL SUMMARY TABLE
-	// =========================================================================
 	console.log("\n═══════════════════════════════════════════════════════════════════")
 	console.log("  ✅ ALL 4 PRODUCTION DEMO PROJECTS SEEDED ON STELLAR TESTNET!")
 	console.log("═══════════════════════════════════════════════════════════════════\n")
 
-	console.log(
-		"  PID | Project                                 | Scenario",
-	)
+	console.log("  PID | Project                                 | Scenario")
 	console.log(
 		"  ----+-----------------------------------------+-------------------------------------------------",
 	)
@@ -1039,4 +1440,7 @@ function main() {
 	console.log("")
 }
 
-main()
+main().catch((err) => {
+	console.error(`\n✖ Error: ${err instanceof Error ? err.message : String(err)}`)
+	process.exit(1)
+})

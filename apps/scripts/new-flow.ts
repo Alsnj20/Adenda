@@ -1,35 +1,11 @@
 #!/usr/bin/env bun
-/**
- * Adenda — Reusable Custom Project Flow CLI on Stellar Testnet
- *
- * Spin up any custom project DAG on Stellar Testnet with your own nodes,
- * optional Bell CAP-84 genesis funding, and optional brand-new Testnet accounts.
- *
- * Usage (CLI flags):
- *   bun run apps/scripts/new-flow.ts \
- *     --name "Mi Proyecto" \
- *     --nodes "Backend:2000,Frontend:1500:1,QA:1000:2" \
- *     --fund 4500 \
- *     --new-users
- *
- * Usage (interactive prompts if flags are omitted):
- *   bun run apps/scripts/new-flow.ts
- *
- * Options:
- *   --name <string>        Project name (for display/summary)
- *   --nodes <spec>         Comma-separated nodes: Title:AmountUSDC[:DepIdx]
- *                          (use "+" for multiple deps, e.g. "QA:1000:1+2")
- *   --fund <amountUSDC>    Optional USDC amount to push to W(pid, 0) & claim
- *   --new-users            Generate fresh Testnet accounts (--fund), set USDC:pm
- *                          trustlines, and mint test USDC to the new client
- *   -h, --help             Show this help message
- */
 
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
-import { createInterface } from "node:readline/promises"
 import { stdin as input, stdout as output } from "node:process"
+import { createInterface } from "node:readline/promises"
 import { fileURLToPath } from "node:url"
+import { sha256Hex } from "../api/src/hash.ts"
 import { StrKey } from "../app-lib/sdk.ts"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -58,10 +34,13 @@ interface NodeSpec {
 	deps: number[]
 }
 
+type PayoutMode = "ByDeliverable" | "AllOrNothing"
+
 interface CliOptions {
 	name?: string
 	nodesRaw?: string
 	fundUsd?: number
+	mode: PayoutMode
 	newUsers: boolean
 	newUsersExplicit: boolean
 	help: boolean
@@ -91,6 +70,7 @@ Options:
                          Example: "Backend:2000,Frontend:1500:1,QA:1000:2"
                          Multiple deps: "QA:1000:1+2"
   --fund <amountUSDC>    Optional USDC to push via Bell W(pid, 0) & claim
+  --mode <mode>          Payout mode: ByDeliverable (default) or AllOrNothing
   --new-users            Generate brand-new Testnet accounts, add USDC:pm
                          trustlines, and mint test USDC to the new client
   -h, --help             Show this help message
@@ -99,8 +79,16 @@ If --name or --nodes are omitted, interactive prompts will guide you.
 `)
 }
 
+function parsePayoutMode(raw: string): PayoutMode {
+	if (raw === "ByDeliverable" || raw === "AllOrNothing") return raw
+	throw new Error(
+		`Invalid --mode value: "${raw}". Expected ByDeliverable or AllOrNothing`,
+	)
+}
+
 function parseArgs(argv: string[]): CliOptions {
 	const opts: CliOptions = {
+		mode: "ByDeliverable",
 		newUsers: false,
 		newUsersExplicit: false,
 		help: false,
@@ -121,6 +109,10 @@ function parseArgs(argv: string[]): CliOptions {
 			opts.nodesRaw = argv[++i]
 		} else if (arg.startsWith("--nodes=")) {
 			opts.nodesRaw = arg.slice("--nodes=".length)
+		} else if (arg === "--mode" && argv[i + 1]) {
+			opts.mode = parsePayoutMode(argv[++i])
+		} else if (arg.startsWith("--mode=")) {
+			opts.mode = parsePayoutMode(arg.slice("--mode=".length))
 		} else if (arg === "--fund" && argv[i + 1]) {
 			const parsed = Number(argv[++i])
 			if (!Number.isFinite(parsed) || parsed < 0) {
@@ -204,6 +196,10 @@ function loadConfig() {
 	const network = (
 		get("PUBLIC_STELLAR_NETWORK", contractJson.network || "testnet")
 	).toLowerCase()
+	const apiUrl = get("PUBLIC_API_URL", "http://localhost:3001").replace(
+		/\/+$/,
+		"",
+	)
 
 	if (!adendaContractId || !usdcContractId) {
 		throw new Error(
@@ -218,6 +214,7 @@ function loadConfig() {
 		adendaContractId,
 		usdcContractId,
 		network,
+		apiUrl,
 		getAccount,
 	}
 }
@@ -239,12 +236,16 @@ function formatUsdc(stroops: bigint): string {
 	return `${sign}$${wholeFmt}.${frac}`
 }
 
+function encodeMuxId(pid: bigint, aid: bigint): bigint {
+	return (pid << 32n) | (aid & 0xffffffffn)
+}
+
 function deriveMuxedContractAddress(
 	contractId: string,
 	pid: bigint,
 	aid: bigint,
 ): string {
-	const muxId = (pid << 32n) | (aid & 0xffffffffn)
+	const muxId = encodeMuxId(pid, aid)
 	const contractBytes = StrKey.decodeContract(contractId)
 	const payload = new Uint8Array(40)
 	payload.set(contractBytes, 0)
@@ -274,8 +275,11 @@ function runStellar(
 	args: string[],
 	label: string,
 	network: string,
+	opts?: { silent?: boolean },
 ): InvokeResult {
-	console.log(`\n▶ ${label}`)
+	if (!opts?.silent) {
+		console.log(`\n▶ ${label}`)
+	}
 	const proc = Bun.spawnSync(["stellar", ...args], {
 		stdout: "pipe",
 		stderr: "pipe",
@@ -291,8 +295,10 @@ function runStellar(
 	}
 
 	const txHash = extractTxHash(stderr)
-	if (stdout) console.log(`  ↳ result : ${stdout}`)
-	if (txHash) console.log(`  🔗 tx    : ${explorerTxUrl(txHash, network)}`)
+	if (!opts?.silent) {
+		if (stdout) console.log(`  ↳ result : ${stdout}`)
+		if (txHash) console.log(`  🔗 tx    : ${explorerTxUrl(txHash, network)}`)
+	}
 	return { stdout, stderr, txHash }
 }
 
@@ -381,7 +387,7 @@ async function promptMissingOptions(opts: CliOptions): Promise<{
 
 		let name = opts.name
 		if (!name) {
-			const ans = (await rl.question('Project name [Mi Proyecto]: ')).trim()
+			const ans = (await rl.question("Project name [Mi Proyecto]: ")).trim()
 			name = ans || "Mi Proyecto"
 		}
 
@@ -389,7 +395,7 @@ async function promptMissingOptions(opts: CliOptions): Promise<{
 		if (!nodesRaw) {
 			const ans = (
 				await rl.question(
-					'Nodes (Title:AmountUSDC[:DepIdx]) [Backend:2000,Frontend:1500:1,QA:1000:2]: ',
+					"Nodes (Title:AmountUSDC[:DepIdx]) [Backend:2000,Frontend:1500:1,QA:1000:2]: ",
 				)
 			).trim()
 			nodesRaw = ans || "Backend:2000,Frontend:1500:1,QA:1000:2"
@@ -433,6 +439,23 @@ async function promptMissingOptions(opts: CliOptions): Promise<{
 	}
 }
 
+async function syncToApi(
+	apiUrl: string,
+	method: "PUT" | "POST",
+	path: string,
+	body: unknown,
+) {
+	try {
+		await fetch(`${apiUrl}${path}`, {
+			method,
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		})
+	} catch {
+		return
+	}
+}
+
 async function main() {
 	const rawOpts = parseArgs(process.argv.slice(2))
 	if (rawOpts.help) {
@@ -440,7 +463,8 @@ async function main() {
 		return
 	}
 
-	const { adendaContractId, usdcContractId, network, getAccount } = loadConfig()
+	const { adendaContractId, usdcContractId, network, apiUrl, getAccount } =
+		loadConfig()
 	const { name, nodes, fundUsd, newUsers } = await promptMissingOptions(rawOpts)
 
 	const pmAddr = getAccount("pm")
@@ -458,11 +482,17 @@ async function main() {
 	console.log(`  Network         : ${network}`)
 	console.log(`  Adenda Contract : ${adendaContractId}`)
 	console.log(`  USDC SAC        : ${usdcContractId}`)
-	console.log(`  Nodes           : ${nodes.length} (Total Budget: $${totalBudgetUsd.toLocaleString("en-US")})`)
-	console.log(`  Initial Fund    : ${fundUsd ? `$${fundUsd.toLocaleString("en-US")} USDC` : "None (Draft only)"}`)
-	console.log(`  New Accounts    : ${newUsers ? "Yes (auto-generate + Friendbot + trustlines + mint)" : "No (reusing Testnet demo identities)"}`)
+	console.log(`  Payout Mode     : ${rawOpts.mode}`)
+	console.log(
+		`  Nodes           : ${nodes.length} (Total Budget: $${totalBudgetUsd.toLocaleString("en-US")})`,
+	)
+	console.log(
+		`  Initial Fund    : ${fundUsd ? `$${fundUsd.toLocaleString("en-US")} USDC` : "None (Draft only)"}`,
+	)
+	console.log(
+		`  New Accounts    : ${newUsers ? "Yes (auto-generate + Friendbot + trustlines + mint)" : "No (reusing Testnet demo identities)"}`,
+	)
 
-	// 1. Resolve or provision accounts
 	let clientAlias = "cliente"
 	let clientAddr = getAccount("cliente")
 	const providerAssignments: Array<{ alias: string; address: string }> = []
@@ -472,7 +502,6 @@ async function main() {
 		clientAlias = `flow_cli_${tag}`
 		console.log(`\n▶ Provisioning brand-new Testnet accounts (tag=${tag})...`)
 
-		// Create & fund client
 		runStellar(
 			["keys", "generate", clientAlias, "--network", network, "--fund"],
 			`Generate & Friendbot-fund client "${clientAlias}"`,
@@ -497,7 +526,6 @@ async function main() {
 		)
 		recordTx(`Trustline (${clientAlias})`, cliTrust)
 
-		// Mint test USDC to the new client (2x budget or at least $25,000)
 		const mintUsd = Math.max(totalBudgetUsd * 2, fundUsd ?? 0, 25_000)
 		const mintRes = runStellar(
 			[
@@ -521,7 +549,6 @@ async function main() {
 		)
 		recordTx(`Mint $${mintUsd} USDC → ${clientAlias}`, mintRes)
 
-		// Create & fund one provider per node
 		for (const node of nodes) {
 			const provAlias = `flow_p${node.index}_${tag}`
 			runStellar(
@@ -554,7 +581,36 @@ async function main() {
 		}
 	}
 
-	// 2. create_project(pm, client, arbiter)
+	const countRes = runStellar(
+		[
+			"contract",
+			"invoke",
+			"--id",
+			adendaContractId,
+			"--source-account",
+			"pm",
+			"--network",
+			network,
+			"--send",
+			"no",
+			"--",
+			"get_project_count",
+		],
+		"get_project_count",
+		network,
+		{ silent: true },
+	)
+	const expectedPid = parseBigIntOutput(countRes.stdout, "get_project_count") + 1n
+	const projectMeta = {
+		name,
+		client: clientAlias,
+		description: `Proyecto creado vía CLI (${nodes.length} entregables).`,
+	}
+	const projectMetaHash = sha256Hex({
+		pid: Number(expectedPid),
+		...projectMeta,
+	})
+
 	const createRes = runStellar(
 		[
 			"contract",
@@ -573,20 +629,34 @@ async function main() {
 			clientAddr,
 			"--arbiter",
 			JSON.stringify(arbiterAddr),
+			"--payout_mode",
+			JSON.stringify(rawOpts.mode),
+			"--meta_hash",
+			JSON.stringify(projectMetaHash),
 		],
-		`create_project(admin=pm, funder=${clientAlias}, arbiter=arbiter)`,
+		`create_project(admin=pm, funder=${clientAlias}, arbiter=arbiter, mode=${rawOpts.mode}, meta_hash)`,
 		network,
 	)
 	const pid = parseBigIntOutput(createRes.stdout, "create_project")
 	recordTx(`create_project #${pid}`, createRes)
+	await syncToApi(apiUrl, "PUT", `/api/projects/${pid.toString()}/meta`, projectMeta)
 
-	// 3. add_node for each node in the DAG
 	const nowSec = Math.floor(Date.now() / 1000)
 	for (let i = 0; i < nodes.length; i++) {
 		const n = nodes[i]
 		const prov = providerAssignments[i]
 		const deadline = nowSec + (30 + i * 15) * DAY_SEC
 		const depsJson = JSON.stringify(n.deps)
+		const nodeMeta = {
+			title: n.title,
+			description: `Entregable #${n.index} ($${n.amountUsd} USDC).`,
+			evidenceURIs: [] as string[],
+		}
+		const nodeMetaHash = sha256Hex({
+			pid: Number(pid),
+			nid: n.index,
+			...nodeMeta,
+		})
 
 		const addRes = runStellar(
 			[
@@ -610,18 +680,24 @@ async function main() {
 				deadline.toString(),
 				"--dependencies",
 				depsJson,
+				"--meta_hash",
+				JSON.stringify(nodeMetaHash),
 			],
 			`add_node #${n.index} "${n.title}" ($${n.amountUsd}, payee=${prov.alias}, deps=${depsJson})`,
 			network,
 		)
 		recordTx(`add_node #${n.index} (${n.title})`, addRes)
+		await syncToApi(
+			apiUrl,
+			"PUT",
+			`/api/projects/${pid.toString()}/nodes/${n.index}`,
+			nodeMeta,
+		)
 	}
 
-	// 4. Derive CAP-84 Bell Muxed Addresses
 	const wGenesis = deriveMuxedContractAddress(adendaContractId, pid, 0n)
 	const wAdenda1 = deriveMuxedContractAddress(adendaContractId, pid, 1n)
 
-	// 5. Optional Bell CAP-84 Push + sequential claim_node_deposit
 	if (fundUsd && fundUsd > 0) {
 		const fundStroops = usdcToStroops(fundUsd)
 		const pushRes = runStellar(
@@ -651,7 +727,8 @@ async function main() {
 		let remaining = fundStroops
 		for (const n of nodes) {
 			if (remaining <= 0n) break
-			const claimAmt = remaining >= n.amountStroops ? n.amountStroops : remaining
+			const claimAmt =
+				remaining >= n.amountStroops ? n.amountStroops : remaining
 			remaining -= claimAmt
 
 			const claimRes = runStellar(
@@ -679,6 +756,18 @@ async function main() {
 			recordTx(`claim_node_deposit #${n.index}`, claimRes)
 		}
 
+		if (pushRes.txHash) {
+			await syncToApi(apiUrl, "POST", `/api/projects/${pid.toString()}/deposits`, {
+				txHash: pushRes.txHash,
+				ledger: 0,
+				aid: 0,
+				muxId: encodeMuxId(pid, 0n).toString(),
+				sender: clientAddr,
+				amountStroops: fundStroops.toString(),
+				status: remaining === 0n ? "claimed" : "detected",
+			})
+		}
+
 		if (remaining > 0n) {
 			console.log(
 				`\n  ℹ️  ${formatUsdc(remaining)} remains unallocated in W(${pid}, 0) vault.`,
@@ -686,7 +775,6 @@ async function main() {
 		}
 	}
 
-	// 6. Final Summary
 	console.log("\n═══════════════════════════════════════════════════════════════════")
 	console.log(`  ✅ Project "${name}" deployed on Stellar Testnet!`)
 	console.log("═══════════════════════════════════════════════════════════════════")

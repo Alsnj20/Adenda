@@ -12,7 +12,7 @@ import { bellWatcherQueryKey, useBellWatcher } from "../hooks/useBellWatcher"
 import { dashboardQueryKey, useDashboard } from "../hooks/useDashboard"
 import { useNotification } from "../hooks/useNotification"
 import { projectMetaQueryKey, useProjectMeta } from "../hooks/useProjectMeta"
-import { useRole } from "../hooks/useRole"
+import { contractConfigQueryKey, useRole } from "../hooks/useRole"
 import { useWallet } from "../hooks/useWallet"
 import {
 	addDisputeLogApi,
@@ -23,6 +23,7 @@ import {
 } from "../lib/adenda-api"
 import { buildBellPushTransferXdr } from "../lib/adenda-bell"
 import {
+	type ContractConfig,
 	type NodeView,
 	type TxSigner,
 	approveNode,
@@ -32,6 +33,7 @@ import {
 	fetchUsdcBalance,
 	finalizeDelivery,
 	getAdendaConfig,
+	getConfig,
 	getLastTxHash,
 	releaseBatch,
 	resolveDispute,
@@ -45,6 +47,7 @@ import {
 	parseUsdc,
 	shortAddr,
 } from "../lib/adenda-format"
+import { sha256Hex } from "../lib/adenda-hash"
 import {
 	exportProjectBundle,
 	importProjectBundle,
@@ -84,12 +87,17 @@ const ProjectPage: React.FC = () => {
 		getAmendment: getAmendmentMetaFromBundle,
 	} = useProjectMeta(pid)
 	const role = useRole(project, dashboard?.nodes)
+	const { data: contractConfig } = useQuery<ContractConfig>({
+		queryKey: contractConfigQueryKey(),
+		enabled: Boolean(cfg.adendaContractId),
+		staleTime: 5 * 60_000,
+		queryFn: () => getConfig(),
+	})
 	const hasDraftNodes = Boolean(
 		dashboard?.nodes.some((n) => n.status === "Draft"),
 	)
 	const bellWatcher = useBellWatcher(pid, 0n, { enabled: pid != null })
 
-	// Fallback vault balance if contract dashboard doesn't include vault_balance
 	const vaultBalanceQuery = useQuery<bigint>({
 		queryKey: ["adenda", "vault-balance", cfg.adendaContractId],
 		enabled:
@@ -116,7 +124,6 @@ const ProjectPage: React.FC = () => {
 		return vaultBalance > totalAllocated ? vaultBalance - totalAllocated : 0n
 	}, [dashboard, amendments, vaultBalance])
 
-	// Local UI state
 	const [, setMetaVersion] = useState(0)
 	const [wizardOpen, setWizardOpen] = useState(false)
 	const [cancelModalOpen, setCancelModalOpen] = useState(false)
@@ -124,7 +131,6 @@ const ProjectPage: React.FC = () => {
 	const [busyAction, setBusyAction] = useState<string | null>(null)
 	const [pushAmountInput, setPushAmountInput] = useState("")
 
-	// Node Drawer form state
 	const [drawerTitle, setDrawerTitle] = useState("")
 	const [drawerDesc, setDrawerDesc] = useState("")
 	const [drawerEvidences, setDrawerEvidences] = useState("")
@@ -483,21 +489,31 @@ const ProjectPage: React.FC = () => {
 		if (pid == null || !address) return
 		setBusyAction(`deliver-${node.id.toString()}`)
 		try {
+			const actorLabel =
+				findActorByPublicKey(address)?.label || shortAddr(address)
+			const note = isRedelivery
+				? "Re-entrega corregida enviada on-chain (reinicia ventana de revisión de 7 días)."
+				: "Entrega enviada on-chain (inicia ventana de revisión de 7 días)."
+			const evidenceHash = await sha256Hex({
+				pid: Number(pid),
+				nid: Number(node.id),
+				actor: actorLabel,
+				action: "deliver",
+				note,
+				evidenceUri: "",
+			})
 			await submitDelivery({
 				projectId: pid,
 				nodeId: node.id,
 				payee: address,
+				evidenceHash,
 				signTransaction,
 			})
 			const txHash = getLastTxHash() ?? undefined
-			const actorLabel =
-				findActorByPublicKey(address)?.label || shortAddr(address)
 			await addDisputeLogApi(Number(pid), Number(node.id), {
 				actor: actorLabel,
 				action: "deliver",
-				note: isRedelivery
-					? "Re-entrega corregida enviada on-chain (reinicia ventana de revisión de 7 días)."
-					: "Entrega enviada on-chain (inicia ventana de revisión de 7 días).",
+				note,
 			})
 			addNotification(
 				isRedelivery
@@ -544,15 +560,24 @@ const ProjectPage: React.FC = () => {
 		if (pid == null || !address) return
 		setBusyAction(`dispute-${node.id.toString()}`)
 		try {
+			const actorLabel =
+				findActorByPublicKey(address)?.label || shortAddr(address)
+			const evidenceHash = await sha256Hex({
+				pid: Number(pid),
+				nid: Number(node.id),
+				actor: actorLabel,
+				action: "dispute",
+				note: reason,
+				evidenceUri: "",
+			})
 			await disputeNode({
 				projectId: pid,
 				nodeId: node.id,
 				funder: address,
+				evidenceHash,
 				signTransaction,
 			})
 			const txHash = getLastTxHash() ?? undefined
-			const actorLabel =
-				findActorByPublicKey(address)?.label || shortAddr(address)
 			await addDisputeLogApi(Number(pid), Number(node.id), {
 				actor: actorLabel,
 				action: "dispute",
@@ -714,7 +739,6 @@ const ProjectPage: React.FC = () => {
 
 	return (
 		<div className={styles.pageStack}>
-			{/* Header */}
 			<header className={styles.pageHeader}>
 				<div>
 					<div className={styles.pageTitleRow}>
@@ -722,6 +746,22 @@ const ProjectPage: React.FC = () => {
 							{projectMeta?.name || `Proyecto #${pid.toString()}`}
 						</h1>
 						<RoleBadge role={role} />
+						<span
+							className={`${styles.badge} ${
+								project.payout_mode === "AllOrNothing"
+									? styles.badgeYellow
+									: styles.badgeIndigo
+							}`}
+						>
+							{project.payout_mode === "AllOrNothing"
+								? "Modo: Todo o nada"
+								: "Modo: Por entregables"}
+						</span>
+						{contractConfig && (
+							<span className={`${styles.badge} ${styles.badgeGray}`}>
+								Comisión: {(contractConfig.fee_bps / 100).toFixed(2)}%
+							</span>
+						)}
 						{isCancelled && (
 							<span className={`${styles.badge} ${styles.badgeGray}`}>
 								⚪ Cancelado y reembolsado
@@ -810,14 +850,12 @@ const ProjectPage: React.FC = () => {
 				</div>
 			)}
 
-			{/* KPI Bar */}
 			<KpiBar
 				dashboard={dashboard}
 				vaultBalance={vaultBalance}
 				unallocatedVault={unallocatedVault}
 			/>
 
-			{/* Genesis Bell Push+Claim Bar */}
 			{hasDraftNodes && !isCancelled && (
 				<section
 					className={styles.bellBanner}
@@ -922,7 +960,6 @@ const ProjectPage: React.FC = () => {
 				</section>
 			)}
 
-			{/* Interactive SVG DAG */}
 			<DagGraph
 				projectId={pid}
 				nodes={dashboard.nodes}
@@ -930,7 +967,6 @@ const ProjectPage: React.FC = () => {
 				onSelectNode={openNodeDrawer}
 			/>
 
-			{/* Node Table */}
 			<NodeTable
 				projectId={pid}
 				project={project}
@@ -948,7 +984,6 @@ const ProjectPage: React.FC = () => {
 				onResolveDispute={handleResolveDispute}
 			/>
 
-			{/* Amendments Pending & History */}
 			<section className={styles.sectionCard}>
 				<div className={styles.sectionHeader}>
 					<div>
@@ -1032,7 +1067,6 @@ const ProjectPage: React.FC = () => {
 				)}
 			</section>
 
-			{/* Node Detail Drawer */}
 			{selectedNode && (
 				<div
 					className={styles.drawerBackdrop}
@@ -1253,7 +1287,6 @@ const ProjectPage: React.FC = () => {
 				</div>
 			)}
 
-			{/* Cancel Project Modal */}
 			{cancelModalOpen && (
 				<div
 					className={styles.backdrop}
@@ -1343,7 +1376,6 @@ const ProjectPage: React.FC = () => {
 				</div>
 			)}
 
-			{/* Amendment Wizard (created by parallel subagent) */}
 			<AmendmentWizard
 				projectId={pid}
 				project={project}

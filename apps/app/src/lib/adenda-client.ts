@@ -24,9 +24,13 @@ export type NodeStatus =
 	| "Released"
 	| "Cancelled"
 
+export type PayoutMode = "ByDeliverable" | "AllOrNothing"
+
 export interface ContractConfig {
 	platform_admin: string
 	usdc: string
+	treasury: string
+	fee_bps: number
 }
 
 export interface Project {
@@ -34,11 +38,35 @@ export interface Project {
 	admin: string
 	funder: string
 	arbiter: string | null
+	token?: string
+	payout_mode?: PayoutMode
 	version: bigint
 	node_count: bigint
 	amendment_count: bigint
+	pending_amendment_id?: bigint | null
+	meta_hash?: string | null
 	cancelled?: boolean
 	usdc?: string
+}
+
+export interface ProjectVersion {
+	version: bigint
+	budget: bigint
+	max_deadline: bigint
+	ledger: number
+}
+
+export interface Node {
+	id: bigint
+	payee: string
+	amount: bigint
+	funded_amount: bigint
+	deadline: bigint
+	dependencies: number[]
+	status: NodeStatus
+	delivered_at: bigint
+	meta_hash: string | null
+	evidence_hash: string | null
 }
 
 export interface NodeView {
@@ -47,11 +75,12 @@ export interface NodeView {
 	amount: bigint
 	funded_amount: bigint
 	deadline: bigint
+	dependencies: number[]
 	status: NodeStatus
 	blocked: boolean
 	delivered_at?: bigint
 	review_deadline?: bigint
-	dependencies?: bigint[]
+	evidence_hash?: string | null
 }
 
 export interface ProjectDashboard {
@@ -59,11 +88,12 @@ export interface ProjectDashboard {
 	version: bigint
 	budget: bigint
 	funded: bigint
+	project_allocated?: bigint
+	vault_balance?: bigint
+	unallocated_vault?: bigint
 	coverage_bps: number
 	at_risk: number
 	nodes: NodeView[]
-	vault_balance?: bigint
-	unallocated_vault?: bigint
 }
 
 export interface NodeChange {
@@ -71,17 +101,20 @@ export interface NodeChange {
 	payee?: string | null
 	amount?: bigint | null
 	deadline?: bigint | null
-	dependencies?: bigint[] | null
+	dependencies?: (bigint | number)[] | null
+	meta_hash?: string | null
 }
 
 export interface Amendment {
 	id: bigint
 	project_id: bigint
+	base_version?: bigint
 	changes: NodeChange[]
 	required_signers: string[]
 	signatures: string[]
 	required_funding: bigint
 	funded_so_far: bigint
+	meta_hash?: string | null
 	executed: boolean
 }
 
@@ -111,7 +144,6 @@ export interface TxSigner {
 	) => Promise<{ signedTxXdr: string }>
 }
 
-// Valid zero-byte Ed25519 public key used purely for read-only Soroban simulations
 const SIMULATION_SOURCE_ACCOUNT =
 	"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 
@@ -154,6 +186,19 @@ function toBigInt(v: unknown, fallback = 0n): bigint {
 	return fallback
 }
 
+function bytesToHex(raw: unknown): string | null {
+	if (raw == null) return null
+	if (raw instanceof Uint8Array) {
+		return Array.from(raw)
+			.map((b) => b.toString(16).padStart(2, "0"))
+			.join("")
+	}
+	if (typeof raw === "string" && raw.length > 0) {
+		return raw
+	}
+	return null
+}
+
 function normalizeNodeStatus(raw: unknown): NodeStatus {
 	const tag = Array.isArray(raw) ? raw[0] : raw
 	switch (tag) {
@@ -170,16 +215,35 @@ function normalizeNodeStatus(raw: unknown): NodeStatus {
 	}
 }
 
-function normalizeNodeView(raw: Record<string, unknown>): NodeView {
-	const deps = Array.isArray(raw.dependencies)
-		? raw.dependencies.map((d) => toBigInt(d))
-		: undefined
+function normalizeNode(raw: Record<string, unknown>): Node {
+	const dependencies = Array.isArray(raw.dependencies)
+		? raw.dependencies.map((d) => Number(toBigInt(d)))
+		: []
 	return {
 		id: toBigInt(raw.id),
 		payee: String(raw.payee ?? ""),
 		amount: toBigInt(raw.amount),
 		funded_amount: toBigInt(raw.funded_amount),
 		deadline: toBigInt(raw.deadline),
+		dependencies,
+		status: normalizeNodeStatus(raw.status),
+		delivered_at: toBigInt(raw.delivered_at),
+		meta_hash: bytesToHex(raw.meta_hash),
+		evidence_hash: bytesToHex(raw.evidence_hash),
+	}
+}
+
+function normalizeNodeView(raw: Record<string, unknown>): NodeView {
+	const dependencies = Array.isArray(raw.dependencies)
+		? raw.dependencies.map((d) => Number(toBigInt(d)))
+		: []
+	return {
+		id: toBigInt(raw.id),
+		payee: String(raw.payee ?? ""),
+		amount: toBigInt(raw.amount),
+		funded_amount: toBigInt(raw.funded_amount),
+		deadline: toBigInt(raw.deadline),
+		dependencies,
 		status: normalizeNodeStatus(raw.status),
 		blocked: Boolean(raw.blocked),
 		...(raw.delivered_at != null
@@ -188,8 +252,13 @@ function normalizeNodeView(raw: Record<string, unknown>): NodeView {
 		...(raw.review_deadline != null
 			? { review_deadline: toBigInt(raw.review_deadline) }
 			: {}),
-		...(deps ? { dependencies: deps } : {}),
+		evidence_hash: bytesToHex(raw.evidence_hash),
 	}
+}
+
+function normalizePayoutMode(raw: unknown): PayoutMode {
+	const tag = Array.isArray(raw) ? raw[0] : raw
+	return tag === "AllOrNothing" ? "AllOrNothing" : "ByDeliverable"
 }
 
 function normalizeProject(raw: Record<string, unknown>): Project {
@@ -197,12 +266,31 @@ function normalizeProject(raw: Record<string, unknown>): Project {
 		id: toBigInt(raw.id),
 		admin: String(raw.admin ?? ""),
 		funder: String(raw.funder ?? ""),
-		arbiter: raw.arbiter != null && String(raw.arbiter).length > 0 ? String(raw.arbiter) : null,
+		arbiter:
+			raw.arbiter != null && String(raw.arbiter).length > 0
+				? String(raw.arbiter)
+				: null,
+		...(raw.token ? { token: String(raw.token) } : {}),
+		payout_mode: normalizePayoutMode(raw.payout_mode),
 		version: toBigInt(raw.version),
 		node_count: toBigInt(raw.node_count),
 		amendment_count: toBigInt(raw.amendment_count),
+		pending_amendment_id:
+			raw.pending_amendment_id != null
+				? toBigInt(raw.pending_amendment_id)
+				: null,
+		meta_hash: bytesToHex(raw.meta_hash),
 		cancelled: Boolean(raw.cancelled),
 		...(raw.usdc ? { usdc: String(raw.usdc) } : {}),
+	}
+}
+
+function normalizeProjectVersion(raw: Record<string, unknown>): ProjectVersion {
+	return {
+		version: toBigInt(raw.version),
+		budget: toBigInt(raw.budget),
+		max_deadline: toBigInt(raw.max_deadline),
+		ledger: Number(raw.ledger ?? 0),
 	}
 }
 
@@ -215,6 +303,7 @@ function normalizeNodeChange(raw: Record<string, unknown>): NodeChange {
 		dependencies: Array.isArray(raw.dependencies)
 			? raw.dependencies.map((d) => toBigInt(d))
 			: null,
+		meta_hash: bytesToHex(raw.meta_hash),
 	}
 }
 
@@ -222,6 +311,9 @@ function normalizeAmendment(raw: Record<string, unknown>): Amendment {
 	return {
 		id: toBigInt(raw.id),
 		project_id: toBigInt(raw.project_id),
+		...(raw.base_version != null
+			? { base_version: toBigInt(raw.base_version) }
+			: {}),
 		changes: Array.isArray(raw.changes)
 			? raw.changes.map((c) => normalizeNodeChange(c as Record<string, unknown>))
 			: [],
@@ -233,6 +325,7 @@ function normalizeAmendment(raw: Record<string, unknown>): Amendment {
 			: [],
 		required_funding: toBigInt(raw.required_funding),
 		funded_so_far: toBigInt(raw.funded_so_far),
+		meta_hash: bytesToHex(raw.meta_hash),
 		executed: Boolean(raw.executed),
 	}
 }
@@ -272,6 +365,10 @@ function encodeOptionAddress(addr?: string | null): xdr.ScVal {
 	return encodeAddress(addr)
 }
 
+function encodePayoutMode(mode: PayoutMode = "ByDeliverable"): xdr.ScVal {
+	return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(mode)])
+}
+
 function encodeU64Vec(ids: readonly (bigint | number)[]): xdr.ScVal {
 	return xdr.ScVal.scvVec(ids.map((id) => encodeU64(id)))
 }
@@ -280,10 +377,19 @@ function encodeVoid(): xdr.ScVal {
 	return xdr.ScVal.scvVoid()
 }
 
-/**
- * Encode `NodeChange` into a Soroban `ScVal` map with alphabetically sorted keys:
- * `amount`, `deadline`, `dependencies`, `payee`, `target`.
- */
+export function optBytes32ToScVal(hex?: string | null): xdr.ScVal {
+	if (!hex) return xdr.ScVal.scvVoid()
+	const cleaned = hex.trim().replace(/^0x/i, "")
+	if (!/^[0-9a-fA-F]{64}$/.test(cleaned)) {
+		throw new Error("Invalid 32-byte hex hash: expected 64 hex chars")
+	}
+	const bytes = new Uint8Array(32)
+	for (let i = 0; i < 32; i++) {
+		bytes[i] = Number.parseInt(cleaned.slice(i * 2, i * 2 + 2), 16)
+	}
+	return nativeToScVal(bytes, { type: "bytes" })
+}
+
 function encodeNodeChange(change: NodeChange): xdr.ScVal {
 	const entries: xdr.ScMapEntry[] = [
 		new xdr.ScMapEntry({
@@ -302,6 +408,10 @@ function encodeNodeChange(change: NodeChange): xdr.ScVal {
 				change.dependencies != null
 					? encodeU64Vec(change.dependencies)
 					: encodeVoid(),
+		}),
+		new xdr.ScMapEntry({
+			key: nativeToScVal("meta_hash", { type: "symbol" }),
+			val: optBytes32ToScVal(change.meta_hash),
 		}),
 		new xdr.ScMapEntry({
 			key: nativeToScVal("payee", { type: "symbol" }),
@@ -370,7 +480,7 @@ async function invokeWrite<T>(
 	const sourceAccount = await server.getAccount(signer.publicKey)
 
 	const baseOp = contract.call(method, ...args)
-	let tx = new TransactionBuilder(sourceAccount, {
+	const tx = new TransactionBuilder(sourceAccount, {
 		fee: BASE_FEE,
 		networkPassphrase: cfg.networkPassphrase,
 	})
@@ -381,8 +491,6 @@ async function invokeWrite<T>(
 	let prepared
 	try {
 		if (extraSignerSecrets && extraSignerSecrets.length > 0) {
-			// Multi-party Soroban auth (e.g. 2-of-2 cancel_project with admin + funder):
-			// Simulate, sign non-source SorobanAuthorizationEntry items, and assemble.
 			const sim = await server.simulateTransaction(tx)
 			if (rpc.Api.isSimulationError(sim)) {
 				throw new Error(sim.error)
@@ -435,7 +543,6 @@ async function invokeWrite<T>(
 		throw new Error(parsed.message)
 	}
 
-	// Poll until confirmed (max ~30s)
 	const deadline = Date.now() + 30_000
 	while (Date.now() < deadline) {
 		const txResp = await server.getTransaction(sendResp.hash)
@@ -458,10 +565,6 @@ async function invokeWrite<T>(
 	)
 }
 
-// ============================================================================
-// Read-only views (free RPC simulation, no wallet required)
-// ============================================================================
-
 export async function getConfig(
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<ContractConfig> {
@@ -479,6 +582,8 @@ export async function getConfig(
 	return {
 		platform_admin: String(raw.platform_admin ?? ""),
 		usdc: String(raw.usdc ?? cfg.usdcContractId ?? ""),
+		treasury: String(raw.treasury ?? ""),
+		fee_bps: Number(raw.fee_bps ?? 0),
 	}
 }
 
@@ -519,17 +624,20 @@ export async function getDashboard(
 		version: toBigInt(raw.version),
 		budget: toBigInt(raw.budget),
 		funded: toBigInt(raw.funded),
-		coverage_bps: Number(raw.coverage_bps ?? 0),
-		at_risk: Number(raw.at_risk ?? 0),
-		nodes: Array.isArray(raw.nodes)
-			? raw.nodes.map((n) => normalizeNodeView(n as Record<string, unknown>))
-			: [],
+		...(raw.project_allocated != null
+			? { project_allocated: toBigInt(raw.project_allocated) }
+			: {}),
 		...(raw.vault_balance != null
 			? { vault_balance: toBigInt(raw.vault_balance) }
 			: {}),
 		...(raw.unallocated_vault != null
 			? { unallocated_vault: toBigInt(raw.unallocated_vault) }
 			: {}),
+		coverage_bps: Number(raw.coverage_bps ?? 0),
+		at_risk: Number(raw.at_risk ?? 0),
+		nodes: Array.isArray(raw.nodes)
+			? raw.nodes.map((n) => normalizeNodeView(n as Record<string, unknown>))
+			: [],
 	}
 }
 
@@ -549,6 +657,62 @@ export async function getProject(
 		[encodeU64(pid)],
 	)
 	return normalizeProject(raw)
+}
+
+export async function getNode(
+	projectId: bigint | number,
+	nodeId: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<Node> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_node",
+		[encodeU64(projectId), encodeU64(nodeId)],
+	)
+	return normalizeNode(raw)
+}
+
+export async function getVersion(
+	projectId: bigint | number,
+	version: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<ProjectVersion> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<Record<string, unknown>>(
+		cfg,
+		contractId,
+		"get_version",
+		[encodeU64(projectId), encodeU64(version)],
+	)
+	return normalizeProjectVersion(raw)
+}
+
+export async function getProjectAllocated(
+	projectId: bigint | number,
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const raw = await simulateRead<unknown>(
+		cfg,
+		contractId,
+		"get_project_allocated",
+		[encodeU64(projectId)],
+	)
+	return toBigInt(raw)
 }
 
 export async function getAmendment(
@@ -589,9 +753,6 @@ export async function previewImpact(
 	return normalizeImpact(raw)
 }
 
-/**
- * Query a Stellar account or contract's USDC balance via SAC `balance(id)` simulation.
- */
 export async function fetchUsdcBalance(
 	address: string,
 	cfgOverride?: Partial<AdendaClientConfig>,
@@ -607,15 +768,13 @@ export async function fetchUsdcBalance(
 	return toBigInt(raw)
 }
 
-// ============================================================================
-// Write endpoints (Direct Testnet Keyring or Freighter signed)
-// ============================================================================
-
 export async function createProject(
 	params: {
 		admin: string
 		funder: string
 		arbiter?: string | null
+		payoutMode?: PayoutMode
+		metaHash?: string | null
 		signTransaction: TxSigner["signTransaction"]
 	},
 	cfgOverride?: Partial<AdendaClientConfig>,
@@ -629,6 +788,8 @@ export async function createProject(
 		encodeAddress(params.admin),
 		encodeAddress(params.funder),
 		encodeOptionAddress(params.arbiter),
+		encodePayoutMode(params.payoutMode ?? "ByDeliverable"),
+		optBytes32ToScVal(params.metaHash),
 	]
 	const { result, txHash } = await invokeWrite<unknown>(
 		cfg,
@@ -641,13 +802,15 @@ export async function createProject(
 }
 
 export async function addNode(
-	signer: TxSigner,
 	params: {
-		pid: bigint | number
+		projectId: bigint | number
 		payee: string
 		amount: bigint
 		deadline: bigint | number
 		dependencies: readonly (bigint | number)[]
+		metaHash?: string | null
+		admin: string
+		signTransaction: TxSigner["signTransaction"]
 	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ nodeId: bigint; txHash: string }> {
@@ -658,15 +821,16 @@ export async function addNode(
 	)
 	const { result, txHash } = await invokeWrite<unknown>(
 		cfg,
-		signer,
+		{ publicKey: params.admin, signTransaction: params.signTransaction },
 		contractId,
 		"add_node",
 		[
-			encodeU64(params.pid),
+			encodeU64(params.projectId),
 			encodeAddress(params.payee),
 			encodeI128(params.amount),
 			encodeU64(params.deadline),
 			encodeU64Vec(params.dependencies),
+			optBytes32ToScVal(params.metaHash),
 		],
 	)
 	return { nodeId: toBigInt(result), txHash }
@@ -723,9 +887,13 @@ export async function approveNode(
 }
 
 export async function createAmendment(
-	signer: TxSigner,
-	pid: bigint | number,
-	changes: readonly NodeChange[],
+	params: {
+		projectId: bigint | number
+		changes: readonly NodeChange[]
+		metaHash?: string | null
+		admin: string
+		signTransaction: TxSigner["signTransaction"]
+	},
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ amendmentId: bigint; txHash: string }> {
 	const cfg = { ...getAdendaConfig(), ...cfgOverride }
@@ -735,10 +903,14 @@ export async function createAmendment(
 	)
 	const { result, txHash } = await invokeWrite<unknown>(
 		cfg,
-		signer,
+		{ publicKey: params.admin, signTransaction: params.signTransaction },
 		contractId,
 		"create_amendment",
-		[encodeU64(pid), encodeNodeChanges(changes)],
+		[
+			encodeU64(params.projectId),
+			encodeNodeChanges(params.changes),
+			optBytes32ToScVal(params.metaHash),
+		],
 	)
 	return { amendmentId: toBigInt(result), txHash }
 }
@@ -785,6 +957,34 @@ export async function claimPushDeposit(
 		[encodeU64(pid), encodeU64(aid), encodeI128(amount)],
 	)
 	return { executed: Boolean(result), txHash }
+}
+
+export async function cancelAmendment(
+	params: {
+		projectId: bigint | number
+		amendmentId: bigint | number
+		caller: string
+		signTransaction: TxSigner["signTransaction"]
+	},
+	cfgOverride?: Partial<AdendaClientConfig>,
+): Promise<bigint> {
+	const cfg = { ...getAdendaConfig(), ...cfgOverride }
+	const contractId = requireContractId(
+		cfg.adendaContractId,
+		"PUBLIC_ADENDA_CONTRACT_ID",
+	)
+	const { result } = await invokeWrite<unknown>(
+		cfg,
+		{ publicKey: params.caller, signTransaction: params.signTransaction },
+		contractId,
+		"cancel_amendment",
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.amendmentId),
+			encodeAddress(params.caller),
+		],
+	)
+	return toBigInt(result)
 }
 
 export async function releaseBatch(
@@ -848,6 +1048,7 @@ export async function submitDelivery(
 		projectId: bigint | number
 		nodeId: bigint | number
 		payee: string
+		evidenceHash?: string | null
 		signTransaction: TxSigner["signTransaction"]
 	},
 	cfgOverride?: Partial<AdendaClientConfig>,
@@ -862,7 +1063,11 @@ export async function submitDelivery(
 		{ publicKey: params.payee, signTransaction: params.signTransaction },
 		contractId,
 		"submit_delivery",
-		[encodeU64(params.projectId), encodeU64(params.nodeId)],
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.nodeId),
+			optBytes32ToScVal(params.evidenceHash),
+		],
 	)
 	return toBigInt(result)
 }
@@ -898,6 +1103,7 @@ export async function disputeNode(
 		projectId: bigint | number
 		nodeId: bigint | number
 		funder: string
+		evidenceHash?: string | null
 		signTransaction: TxSigner["signTransaction"]
 	},
 	cfgOverride?: Partial<AdendaClientConfig>,
@@ -912,7 +1118,11 @@ export async function disputeNode(
 		{ publicKey: params.funder, signTransaction: params.signTransaction },
 		contractId,
 		"dispute_node",
-		[encodeU64(params.projectId), encodeU64(params.nodeId)],
+		[
+			encodeU64(params.projectId),
+			encodeU64(params.nodeId),
+			optBytes32ToScVal(params.evidenceHash),
+		],
 	)
 }
 

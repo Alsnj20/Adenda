@@ -3,6 +3,7 @@ export interface ProjectMeta {
 	name: string
 	client: string
 	description?: string
+	metaHash?: string
 	createdAt: string
 }
 
@@ -12,6 +13,7 @@ export interface NodeMeta {
 	title: string
 	description?: string
 	evidenceURIs?: string[]
+	metaHash?: string
 }
 
 export interface AmendmentMeta {
@@ -19,6 +21,7 @@ export interface AmendmentMeta {
 	aid: number
 	title: string
 	rationale: string
+	metaHash?: string
 	createdAt: string
 }
 
@@ -40,7 +43,11 @@ export const ADENDA_META_STORAGE_KEY = "adenda:meta:v1"
 const memoryFallback = new Map<string, string>()
 
 function getStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
-	if (typeof globalThis !== "undefined" && "localStorage" in globalThis && globalThis.localStorage) {
+	if (
+		typeof globalThis !== "undefined" &&
+		"localStorage" in globalThis &&
+		globalThis.localStorage
+	) {
 		return globalThis.localStorage
 	}
 	return {
@@ -191,11 +198,6 @@ export function clearAdendaMeta(): void {
 	getStorage().removeItem(ADENDA_META_STORAGE_KEY)
 }
 
-/**
- * Canonical AndesTech "Portal Minero" demo preset:
- * - 4 deliverables: Datos ($4,000), Diseño UI ($3,000), Auditoría ($3,000), Redacción ($1,500)
- * - Default v2 amendment rationale ("Módulo reportes PDF")
- */
 export const ANDESTECH_PRESET: {
 	project: Omit<ProjectMeta, "pid">
 	nodes: Array<Omit<NodeMeta, "pid"> & { defaultAmountUsdc: number }>
@@ -264,166 +266,4 @@ export function applyAndesTechPreset(pid: number | bigint): AdendaMetaBundle {
 		...ANDESTECH_PRESET.defaultAmendmentV2,
 	})
 	return JSON.parse(exportProjectBundle(numericPid)) as AdendaMetaBundle
-}
-
-export interface ProductionPreset {
-	pid: number
-	project: Omit<ProjectMeta, "pid">
-	nodes: Array<Omit<NodeMeta, "pid"> & { defaultAmountUsdc: number }>
-	amendments: Array<Omit<AmendmentMeta, "pid">>
-}
-
-/**
- * Built-in Spanish metadata presets for the 4 production Testnet demo projects (`pid = 1..4`).
- */
-export const PRODUCTION_PRESETS: ProductionPreset[] = [
-	{
-		pid: 1,
-		project: ANDESTECH_PRESET.project,
-		nodes: ANDESTECH_PRESET.nodes,
-		amendments: [
-			{
-				aid: 1,
-				...ANDESTECH_PRESET.defaultAmendmentV2,
-			},
-		],
-	},
-	{
-		pid: 2,
-		project: {
-			name: "SolarGrid — Parque Fotovoltaico Atacama",
-			client: "Energía Atacama SpA",
-			description:
-				"Ingeniería eléctrica, montaje de inversores y certificación SEC para planta solar de 12 MW en Atacama.",
-			createdAt: "2026-11-29T00:00:00.000Z",
-		},
-		nodes: [
-			{
-				nid: 1,
-				title: "Ingeniería Eléctrica",
-				description: "Diseño unilineal, estudio de cortocircuito y planos de interconexión.",
-				defaultAmountUsdc: 6000,
-				evidenceURIs: [],
-			},
-			{
-				nid: 2,
-				title: "Inversores y Montaje",
-				description: "Suministro e instalación de inversores trifásicos y tableros DC/AC.",
-				defaultAmountUsdc: 8000,
-				evidenceURIs: [],
-			},
-			{
-				nid: 3,
-				title: "Certificación SEC",
-				description: "Pruebas de puesta en servicio e inscripción TE4 ante la SEC.",
-				defaultAmountUsdc: 4000,
-				evidenceURIs: [],
-			},
-		],
-		amendments: [
-			{
-				aid: 1,
-				title: "Adenda #1 · Ampliación Subestación +$2,500",
-				rationale:
-					"Ampliación de celda de media tensión y protecciones adicionales en la subestación (+$2,500 USDC).",
-				createdAt: "2026-11-29T00:00:00.000Z",
-			},
-		],
-	},
-	{
-		pid: 3,
-		project: {
-			name: "BioLab — Plataforma Genómica",
-			client: "BioLab Diagnostics S.A.",
-			description:
-				"Pipeline de secuenciación NGS, análisis bioinformático con IA y validación clínica certificada.",
-			createdAt: "2026-11-29T00:00:00.000Z",
-		},
-		nodes: [
-			{
-				nid: 1,
-				title: "Secuenciación NGS",
-				description: "Ingesta de lecturas FASTQ, control de calidad y alineamiento de genoma.",
-				defaultAmountUsdc: 5000,
-				evidenceURIs: [],
-			},
-			{
-				nid: 2,
-				title: "Pipeline IA",
-				description: "Modelo de clasificación de variantes patogénicas y panel de interpretación.",
-				defaultAmountUsdc: 4500,
-				evidenceURIs: [],
-			},
-			{
-				nid: 3,
-				title: "Validación Clínica",
-				description: "Validación cruzada con cohortes de referencia y auditoría de trazabilidad.",
-				defaultAmountUsdc: 3500,
-				evidenceURIs: [],
-			},
-		],
-		amendments: [],
-	},
-	{
-		pid: 4,
-		project: {
-			name: "AgroChain — Trazabilidad Café",
-			client: "Cooperativa Cafetalera Andina",
-			description:
-				"Red de sensores IoT en fincas de origen, registro inmutable en Soroban y aplicación móvil para exportadores.",
-			createdAt: "2026-11-29T00:00:00.000Z",
-		},
-		nodes: [
-			{
-				nid: 1,
-				title: "Sensores IoT",
-				description: "Despliegue de nodos de humedad, temperatura y geolocalización de lotes.",
-				defaultAmountUsdc: 3000,
-				evidenceURIs: [],
-			},
-			{
-				nid: 2,
-				title: "Backend Soroban",
-				description: "Indexación de eventos de cosecha, certificaciones de origen y API REST.",
-				defaultAmountUsdc: 3500,
-				evidenceURIs: [],
-			},
-			{
-				nid: 3,
-				title: "App Móvil",
-				description: "Aplicación para productores y compradores con escaneo QR de lotes.",
-				defaultAmountUsdc: 2500,
-				evidenceURIs: [],
-			},
-		],
-		amendments: [],
-	},
-]
-
-/**
- * Auto-hydrates built-in metadata presets for projects `1..4` if not already stored in `localStorage`.
- */
-export function hydrateProductionPresets(): void {
-	for (const preset of PRODUCTION_PRESETS) {
-		if (getProjectMeta(preset.pid)) continue
-		setProjectMeta({ pid: preset.pid, ...preset.project })
-		for (const node of preset.nodes) {
-			setNodeMeta({
-				pid: preset.pid,
-				nid: node.nid,
-				title: node.title,
-				description: node.description,
-				evidenceURIs: [...(node.evidenceURIs ?? [])],
-			})
-		}
-		for (const amendment of preset.amendments) {
-			setAmendmentMeta({
-				pid: preset.pid,
-				aid: amendment.aid,
-				title: amendment.title,
-				rationale: amendment.rationale,
-				createdAt: amendment.createdAt,
-			})
-		}
-	}
 }

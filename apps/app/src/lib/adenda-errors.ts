@@ -3,12 +3,7 @@ export interface AdendaErrorInfo {
 	action: string
 }
 
-/**
- * Structured error table for all 20 `AdendaError` contract codes
- * (`101`–`103`, `201`–`203`, `301`–`307`, `401`–`407`).
- */
 export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
-	// 1xx: storage lookups
 	101: {
 		msg: "Proyecto inexistente",
 		action: "Revisa el ID o recarga.",
@@ -21,8 +16,6 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 		msg: "Adenda inexistente",
 		action: "Recarga las propuestas pendientes.",
 	},
-
-	// 2xx: DAG validation
 	201: {
 		msg: "Dependencia circular detectada",
 		action: "Elige dependencias que no cierren un ciclo.",
@@ -35,8 +28,6 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 		msg: "Dependencia sin aprobar",
 		action: "Aprueba primero los nodos previos en orden del DAG.",
 	},
-
-	// 3xx: amendment & authorization flow
 	301: {
 		msg: "No eres firmante requerido",
 		action: "Solo el fondeador y los proveedores afectados firman esta adenda.",
@@ -65,8 +56,14 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 		msg: "Fecha límite en el pasado",
 		action: "Elige una fecha futura para el entregable.",
 	},
-
-	// 4xx: settlement & vault custody
+	308: {
+		msg: "Adenda pendiente existente",
+		action: "Ya existe una adenda pendiente en este proyecto; ejecútala o cancélala antes de crear otra.",
+	},
+	309: {
+		msg: "Alcance génesis bloqueado",
+		action: "El proyecto ya salió de génesis; agrega nuevos entregables mediante una adenda.",
+	},
 	401: {
 		msg: "Nodo no aprobable o no liberable",
 		action: "Verifica que esté fondeado al 100% y en el estado correcto.",
@@ -78,10 +75,6 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 	403: {
 		msg: "Bóveda sin saldo suficiente",
 		action: "El balance USDC del contrato no cubre esta operación.",
-	},
-	404: {
-		msg: "Depósito push no comprobado",
-		action: "Asegúrate de que la transferencia USDC a la dirección W… esté confirmada en la red.",
 	},
 	405: {
 		msg: "Ventana de revisión de 7 días activa",
@@ -95,11 +88,24 @@ export const ADENDA_ERRORS: Record<number, AdendaErrorInfo> = {
 		msg: "Entregable sin disputa",
 		action: "Este entregable no se encuentra en estado de disputa.",
 	},
+	408: {
+		msg: "Entregas o disputas activas",
+		action: "No se puede cancelar 2-de-2 mientras haya entregas en revisión o disputas activas; debe resolverlas el Árbitro.",
+	},
+	409: {
+		msg: "Proyecto sin saldo asignado",
+		action: "El proyecto no tiene saldo asignado suficiente en la bóveda.",
+	},
+	410: {
+		msg: "Todos los entregables requeridos",
+		action: "Este proyecto es Todo o Nada: todos los entregables activos deben tener visto bueno antes de liberar pagos.",
+	},
+	411: {
+		msg: "Comisión inválida",
+		action: "La comisión configurada supera el límite máximo permitido (5%).",
+	},
 }
 
-/**
- * Single-string Spanish message map for all 20 `AdendaError` codes.
- */
 export const ADENDA_ERROR_MESSAGES: Record<number, string> = Object.fromEntries(
 	Object.entries(ADENDA_ERRORS).map(([code, info]) => [
 		Number(code),
@@ -142,10 +148,6 @@ function collectErrorText(err: unknown): string {
 	return String(err ?? "")
 }
 
-/**
- * Extract a contract `AdendaError` code (`Error(Contract, #NNN)`) from Stellar RPC,
- * simulation, or wallet errors and return a user-friendly Spanish message.
- */
 export function parseAdendaError(err: unknown): {
 	code: number | null
 	message: string

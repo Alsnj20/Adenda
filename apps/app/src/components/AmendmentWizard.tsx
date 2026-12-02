@@ -23,6 +23,7 @@ import {
 	parseUsdc,
 	shortAddr,
 } from "../lib/adenda-format"
+import { sha256Hex } from "../lib/adenda-hash"
 import { getNodeMeta } from "../lib/adenda-meta"
 import styles from "./amendment.module.css"
 
@@ -75,7 +76,6 @@ function dateInputToUnix(dateStr: string): bigint {
 	if (!trimmed) {
 		throw new Error("Debes indicar una fecha límite válida.")
 	}
-	// End of day UTC so selecting a future date is unambiguous
 	const ms = Date.parse(`${trimmed}T23:59:59Z`)
 	if (Number.isNaN(ms)) {
 		throw new Error(`Fecha inválida: "${dateStr}"`)
@@ -93,7 +93,7 @@ function makeDefaultDrafts(
 			amountStr: stroopsToInput(n.amount),
 			deadlineDate: unixToDateInput(n.deadline),
 			editDeps: false,
-			deps: [...(n.dependencies ?? [])],
+			deps: (n.dependencies ?? []).map((d) => BigInt(d)),
 		}
 	}
 	return map
@@ -137,7 +137,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 	const [isSimulating, setIsSimulating] = useState(false)
 	const [isSubmitting, setIsSubmitting] = useState(false)
 
-	// Reset wizard state whenever modal opens
 	useEffect(() => {
 		if (!isOpen) return
 		setTitle("")
@@ -149,7 +148,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 		setSimError(null)
 	}, [isOpen, projectId, dashboard.nodes])
 
-	// Close on Escape
 	useEffect(() => {
 		if (!isOpen) return
 		const handleKey = (e: KeyboardEvent) => {
@@ -255,7 +253,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 				amountStr: stroopsToInput(node.amount + addUsdc),
 				deadlineDate: unixToDateInput(shiftedDeadline),
 				editDeps: false,
-				deps: [...(node.dependencies ?? [])],
+				deps: (node.dependencies ?? []).map((d) => BigInt(d)),
 			}
 		}
 
@@ -285,6 +283,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 				amount: amountChanged ? newAmount : node.amount,
 				deadline: deadlineChanged ? newDeadline : node.deadline,
 				dependencies: draft.editDeps ? draft.deps : null,
+				meta_hash: null,
 			})
 		}
 
@@ -303,6 +302,7 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 				amount,
 				deadline,
 				dependencies: item.deps,
+				meta_hash: null,
 			})
 		}
 
@@ -353,20 +353,33 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 		setIsSubmitting(true)
 		setSimError(null)
 		try {
-			const { amendmentId, txHash } = await createAmendment(
-				{ publicKey: address, signTransaction },
-				projectId,
-				simulatedChanges,
-			)
-
 			const nextVersion = project.version + 1n
+			const nextAid = Number(project.amendment_count + 1n)
+			const amendTitle =
+				title.trim() ||
+				`Adenda #${nextAid} · v${project.version.toString()}→v${nextVersion.toString()}`
+			const amendRationale =
+				rationale.trim() ||
+				"Modificación de alcance, presupuesto y fechas del proyecto."
+			const metaHash = await sha256Hex({
+				pid: Number(projectId),
+				aid: nextAid,
+				title: amendTitle,
+				rationale: amendRationale,
+			})
+			const { amendmentId, txHash } = await createAmendment({
+				projectId,
+				changes: simulatedChanges,
+				metaHash,
+				admin: address,
+				signTransaction,
+			})
+
 			await saveAmendmentMetaApi(Number(projectId), Number(amendmentId), {
 				title:
 					title.trim() ||
 					`Adenda #${amendmentId.toString()} · v${project.version.toString()}→v${nextVersion.toString()}`,
-				rationale:
-					rationale.trim() ||
-					"Modificación de alcance, presupuesto y fechas del proyecto.",
+				rationale: amendRationale,
 				createdAt: new Date().toISOString(),
 			})
 
@@ -433,7 +446,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 				</div>
 
 				<div className={styles.modalBody}>
-					{/* 1-click AndesTech preset */}
 					{hasAndesNodes && (
 						<div className={styles.presetBanner}>
 							<span className={styles.presetText}>
@@ -451,7 +463,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 						</div>
 					)}
 
-					{/* Off-chain metadata */}
 					<div className={styles.sectionBlock}>
 						<h3 className={styles.sectionTitle}>Contexto de la Adenda (off-chain)</h3>
 						<div className={styles.fieldGrid}>
@@ -478,7 +489,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 						</label>
 					</div>
 
-					{/* Modify existing nodes */}
 					<div className={styles.sectionBlock}>
 						<div className={styles.sectionHeader}>
 							<div>
@@ -629,7 +639,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 						)}
 					</div>
 
-					{/* Add new nodes */}
 					<div className={styles.sectionBlock}>
 						<div className={styles.sectionHeader}>
 							<div>
@@ -761,7 +770,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 						)}
 					</div>
 
-					{/* Inline error box */}
 					{simError && (
 						<div className={styles.errorBox} role="alert">
 							{simError.code != null && (
@@ -773,7 +781,6 @@ export const AmendmentWizard: React.FC<AmendmentWizardProps> = ({
 						</div>
 					)}
 
-					{/* Simulated Impact panel */}
 					{impact && (
 						<div className={styles.impactCard}>
 							<div className={styles.impactHeader}>
