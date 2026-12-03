@@ -8,5 +8,12 @@
     "start": "bun src/server.ts",
     "seed": "bun src/seed.ts",
     "test": "bun test"
+  },
+  "dependencies": {
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "better-auth": "^1.7.29",
+    "nodemailer": "^10.6.3",
+    "pg": "^8.23.1"
   }
 }

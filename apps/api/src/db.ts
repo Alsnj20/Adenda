@@ -1,5 +1,5 @@
 import { SQL } from "bun"
-import { readFileSync } from "node:fs"
+import { readdir } from "node:fs/promises"
 import { resolve } from "node:path"
 
 export const DEFAULT_DATABASE_URL = "postgres://adenda:adenda@localhost:5439/adenda"
@@ -10,15 +10,18 @@ export function createPgPool(databaseUrl?: string): SQL {
 }
 
 export async function runMigrations(sql: SQL): Promise<void> {
-	const migrationPath = resolve(import.meta.dir, "../migrations/001_init.sql")
-	const raw = readFileSync(migrationPath, "utf8")
-	const statements = raw
-		.split(";")
-		.map((part) => part.trim())
-		.filter((part) => part.length > 0)
-
-	for (const stmt of statements) {
-		await sql.unsafe(stmt)
+	await sql`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`
+	const directory = resolve(import.meta.dir, "../migrations")
+	const migrations = (await readdir(directory)).filter((name) => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort()
+	for (const name of migrations) {
+		const [version] = name.split("_")
+		const applied = await sql`SELECT 1 FROM schema_migrations WHERE version = ${version}`
+		if (applied.length) continue
+		const source = await Bun.file(resolve(directory, name)).text()
+		await sql.begin(async (tx) => {
+			await tx.unsafe(source)
+			await tx`INSERT INTO schema_migrations (version) VALUES (${version})`
+		})
 	}
 }
 
