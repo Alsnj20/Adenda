@@ -8,8 +8,8 @@ import { Keypair, rpc, xdr } from "@stellar/stellar-sdk"
 import { allowHttp, networkPassphrase, rpcUrl, stellarNetwork } from "./env"
 
 // These wallets work on Local and Futurenet while the rest enforce or fail on
-// any networks beside Testnet and Mainnet. Filter below based on dApp config.
-const CUSTOM_NETWORK_WALLETS = new Set(["freighter", "xbull", "hana"])
+// any networks beside Testnet and Mainnet. Varial uses Freighter's API.
+const CUSTOM_NETWORK_WALLETS = new Set(["varial", "xbull", "hana"])
 
 StellarWalletsKit.init({
 	network: networkPassphrase as Networks,
@@ -32,6 +32,7 @@ export const disconnectWallet = () => StellarWalletsKit.disconnect()
 
 /** Sign a transaction with the active wallet. Passed to generated contract clients. */
 export const signTransaction = StellarWalletsKit.signTransaction
+export const signMessage = StellarWalletsKit.signMessage
 
 /**
  * Use the wallet's reported network if it supports it, otherwise flag the

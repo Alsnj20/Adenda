@@ -41,7 +41,10 @@ export interface WalletContextType {
 	actors: TestnetActor[]
 	activeActor: TestnetActor | null
 	selectActor: (id: string) => void
-	createTestnetActor: (label: string, roleHint?: string) => Promise<TestnetActor>
+	createTestnetActor: (
+		label: string,
+		roleHint?: string,
+	) => Promise<TestnetActor>
 	isTestnetKeyring: boolean
 }
 
@@ -62,9 +65,11 @@ export const WalletContext = // @ts-ignore
 	})
 
 export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
-	const [actors, setActors] = useState<TestnetActor[]>(() => getTestnetActors())
-	const [activeActorId, setActiveActorIdState] = useState<string | null>(
-		() => getActiveActor()?.id ?? null,
+	const [actors, setActors] = useState<TestnetActor[]>(() =>
+		demoMode ? getTestnetActors() : [],
+	)
+	const [activeActorId, setActiveActorIdState] = useState<string | null>(() =>
+		demoMode ? (getActiveActor()?.id ?? null) : null,
 	)
 
 	const isTestnetKeyring = actors.length > 0
@@ -97,6 +102,8 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 
 	const createTestnetActor = useCallback(
 		async (label: string, roleHint?: string): Promise<TestnetActor> => {
+			if (!demoMode)
+				throw new Error("Los actores de demostración están desactivados.")
 			const created = await createAndFundTestnetActor(label, roleHint)
 			setActors(getTestnetActors())
 			setActiveActorIdState(created.id)
@@ -210,3 +217,6 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 
 	return <WalletContext value={contextValue}>{children}</WalletContext>
 }
+
+export const demoMode =
+	import.meta.env.DEV && import.meta.env.PUBLIC_ENABLE_DEMO_ACTORS === "true"

@@ -36,8 +36,11 @@ import RegistroWizardPage from "./pages/RegistroWizardPage"
 import SetupPage from "./pages/SetupPage"
 import SquadsPage from "./pages/SquadsPage"
 import TesoreriaPage from "./pages/TesoreriaPage"
+import { RoomApp } from "./features/rooms/RoomApp"
+import { demoMode } from "./providers/WalletProvider"
 
 function App() {
+	if (!demoMode) return <RoomApp />
 	return (
 		<PerspectivaProvider>
 			<Routes>

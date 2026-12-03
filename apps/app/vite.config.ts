@@ -22,6 +22,9 @@ export default defineConfig({
 	envPrefix: "PUBLIC_",
 	server: {
 		proxy: {
+			"/api": {
+				target: process.env.ADENDA_API_PROXY || "http://localhost:3001",
+			},
 			"/friendbot": {
 				target: "http://localhost:8000/friendbot",
 				changeOrigin: true,

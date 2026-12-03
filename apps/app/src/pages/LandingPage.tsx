@@ -2,7 +2,11 @@ import { Link } from "react-router-dom"
 import { SeccionesLanding } from "../features/publico/SeccionesLanding"
 import { botonPrimario } from "../styles/controles"
 
-export default function LandingPage() {
+export default function LandingPage({
+	roomWorkflow = false,
+}: {
+	roomWorkflow?: boolean
+}) {
 	return (
 		<div className="min-h-dvh bg-fondo-niebla font-app text-texto [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-foco">
 			<header className="sticky top-0 z-30 border-0 border-b border-solid border-panel bg-navegacion text-texto-inverso">
@@ -52,7 +56,7 @@ export default function LandingPage() {
 
 					<div className="flex flex-wrap items-center gap-2">
 						<Link to="/auth" className={botonPrimario}>
-							Abrir demo
+							{roomWorkflow ? "Entrar a Adenda" : "Abrir demo"}
 						</Link>
 						<Link
 							to="/registro"
@@ -81,8 +85,11 @@ export default function LandingPage() {
 								promesas sueltas.
 							</p>
 							<div className="flex flex-wrap items-center gap-5">
-								<Link to="/overview" className={botonPrimario}>
-									Ver demo en vivo →
+								<Link
+									to={roomWorkflow ? "/proyectos" : "/overview"}
+									className={botonPrimario}
+								>
+									{roomWorkflow ? "Mis proyectos →" : "Ver demo en vivo →"}
 								</Link>
 								<Link
 									to="/registro"
@@ -161,7 +168,7 @@ export default function LandingPage() {
 					</div>
 				</section>
 
-				<SeccionesLanding />
+				<SeccionesLanding roomWorkflow={roomWorkflow} />
 			</main>
 
 			<footer className="border-0 border-t border-solid border-panel bg-navegacion text-texto-inverso">

@@ -565,6 +565,80 @@ async function invokeWrite<T>(
 	)
 }
 
+export interface BellClaim {
+	method: "claim_node_deposit_receipt" | "claim_amendment_deposit_receipt"
+	projectId: string
+	amendmentId: string
+	receiptId: string
+	amountStroops: string
+	allocations: { nodeId: string; amountStroops: string }[]
+}
+
+export function claimBellReceipt(
+	signer: TxSigner,
+	contractId: string,
+	claim: BellClaim,
+) {
+	const args = [encodeU64(BigInt(claim.projectId))]
+	if (claim.method === "claim_amendment_deposit_receipt")
+		args.push(encodeU64(BigInt(claim.amendmentId)))
+	args.push(
+		optBytes32ToScVal(claim.receiptId),
+		encodeI128(BigInt(claim.amountStroops)),
+	)
+	if (claim.method === "claim_node_deposit_receipt") {
+		args.push(
+			xdr.ScVal.scvVec(
+				claim.allocations.map(({ nodeId, amountStroops }) =>
+					xdr.ScVal.scvVec([
+						encodeU64(BigInt(nodeId)),
+						encodeI128(BigInt(amountStroops)),
+					]),
+				),
+			),
+		)
+	}
+	return invokeWrite(getAdendaConfig(), signer, contractId, claim.method, args)
+}
+
+export function completeRoomProject(
+	signer: TxSigner,
+	contractId: string,
+	projectId: string,
+) {
+	return invokeWrite(
+		getAdendaConfig(),
+		signer,
+		contractId,
+		"complete_project",
+		[encodeU64(BigInt(projectId))],
+	)
+}
+
+export function refundBellReceipt(
+	signer: TxSigner,
+	contractId: string,
+	refund: {
+		projectId: string
+		receiptId: string
+		sender: string
+		amountStroops: string
+	},
+) {
+	return invokeWrite(
+		getAdendaConfig(),
+		signer,
+		contractId,
+		"refund_deposit_receipt",
+		[
+			encodeU64(BigInt(refund.projectId)),
+			optBytes32ToScVal(refund.receiptId),
+			encodeAddress(refund.sender),
+			encodeI128(BigInt(refund.amountStroops)),
+		],
+	)
+}
+
 export async function getConfig(
 	cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<ContractConfig> {

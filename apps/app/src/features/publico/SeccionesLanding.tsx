@@ -120,7 +120,11 @@ const PREGUNTAS = [
 	},
 ] as const
 
-export function SeccionesLanding() {
+export function SeccionesLanding({
+	roomWorkflow = false,
+}: {
+	roomWorkflow?: boolean
+}) {
 	return (
 		<>
 			<section
@@ -280,8 +284,11 @@ export function SeccionesLanding() {
 					</div>
 
 					<div className="flex justify-center">
-						<Link to="/overview" className={botonPrimario}>
-							Ver demo en vivo
+						<Link
+							to={roomWorkflow ? "/proyectos" : "/overview"}
+							className={botonPrimario}
+						>
+							{roomWorkflow ? "Mis proyectos" : "Ver demo en vivo"}
 						</Link>
 					</div>
 				</div>
@@ -542,10 +549,10 @@ export function SeccionesLanding() {
 							Mira el dinero antes de mover un dedo.
 						</h3>
 						<Link
-							to="/overview"
+							to={roomWorkflow ? "/proyectos" : "/overview"}
 							className="inline-flex min-h-11 items-center justify-center bg-navegacion px-6 py-2.5 text-sm font-medium text-texto-inverso no-underline hover:bg-panel"
 						>
-							Abrir demo
+							{roomWorkflow ? "Entrar a Adenda" : "Abrir demo"}
 						</Link>
 						<span className="font-etiqueta text-[11px] tracking-wider uppercase">
 							Sin wallet para mirar
