@@ -8,7 +8,7 @@ import {
 	setProjectMeta,
 } from "./adenda-meta"
 
-export type DisputeAction = "deliver" | "dispute" | "resolve"
+import type { DisputeAction } from "@adenda/contracts/disputes"
 
 export interface DisputeLog {
 	id: number

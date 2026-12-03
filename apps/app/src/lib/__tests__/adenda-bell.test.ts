@@ -6,7 +6,7 @@ import {
 	deriveMuxedContractAddress,
 	encodeMuxId,
 	isValidMuxedContractAddress,
-} from "../adenda-bell"
+} from "@adenda/contracts/mux"
 
 const SAMPLE_CONTRACT_ID = StrKey.encodeContract(new Uint8Array(32).fill(0x42))
 
