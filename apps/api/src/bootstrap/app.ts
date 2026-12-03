@@ -1,12 +1,28 @@
+import type { SQL } from "bun";
 import { Hono } from "hono";
-import { onError } from "../http/errors";
-import { createApp as createWorkflow } from "../workflow";
+import { auth as defaultAuth } from "../auth";
+import { requireSession, type AuthProvider } from "../http/auth-middleware";
+import { corsAndOriginGuard } from "../http/context";
+import { notFound, onError } from "../http/errors";
+import { createAccountRoutes } from "../routes/accounts";
+import { createPublicRoutes } from "../routes/public";
+import { createRoomRoutes } from "../routes/rooms";
+import { createWalletRoutes } from "../routes/wallets";
 import type { Container } from "./container";
 
-export function buildApp(container: Container): Hono {
-	const app = new Hono();
+export function createApp(sql: SQL, auth: AuthProvider = defaultAuth): Hono {
+	const app = new Hono({ strict: false });
 	app.onError(onError);
-	const workflow = createWorkflow(container.sql);
-	app.all("*", (context) => workflow.fetch(context.req.raw));
+	app.notFound(notFound);
+	app.use("*", corsAndOriginGuard);
+	app.route("/", createPublicRoutes(sql, auth));
+	app.use("/api/*", requireSession(sql, auth));
+	app.route("/", createWalletRoutes(sql));
+	app.route("/", createAccountRoutes(sql));
+	app.route("/", createRoomRoutes(sql));
 	return app;
+}
+
+export function buildApp(container: Container): Hono {
+	return createApp(container.sql, container.auth);
 }

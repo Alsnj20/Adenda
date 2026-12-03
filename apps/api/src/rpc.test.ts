@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk"
 import { confirmedNodeEvent } from "./services/chain"
-import { verifyWalletMessage } from "./wallet-routes"
+import { verifyWalletMessage } from "./routes/wallets"
 
 test("verifies the SEP-53 published message signature", () => {
 	const address = "GBXFXNDLV4LSWA4VB7YIL5GBD7BVNR22SGBTDKMO2SBZZHDXSKZYCP7L"
