@@ -4,18 +4,19 @@ services:
     container_name: adenda-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: adenda
-      POSTGRES_USER: adenda
-      POSTGRES_PASSWORD: adenda
+      POSTGRES_DB: ${POSTGRES_DB:-adenda}
+      POSTGRES_USER: ${POSTGRES_USER:-adenda}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adenda}
     ports:
       - "5439:5432"
     volumes:
       - adenda_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U adenda -d adenda"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-adenda} -d ${POSTGRES_DB:-adenda}"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   pgadmin:
     image: dpage/pgadmin4:latest
@@ -25,8 +26,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@adenda.local
-      PGADMIN_DEFAULT_PASSWORD: adenda
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-adenda}
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
     ports:
@@ -34,6 +35,54 @@ services:
     volumes:
       - adenda_pgadmin_data:/var/lib/pgadmin
       - ./pgadmin-servers.json:/pgadmin4/servers.json:ro
+
+  api:
+    image: oven/bun:1.4-alpine
+    container_name: adenda-api
+    restart: unless-stopped
+    working_dir: /workspace/api
+    command: ["bun", "--watch", "src/server.ts"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "3001"
+      DATABASE_URL: postgres://${POSTGRES_USER:-adenda}:${POSTGRES_PASSWORD:-adenda}@postgres:5432/${POSTGRES_DB:-adenda}
+    ports:
+      - "3001:3001"
+    volumes:
+      - .:/workspace
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3001/api/health'); if (!r.ok) process.exit(1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    image: node:24.22.3-bookworm-slim
+    container_name: adenda-frontend
+    restart: unless-stopped
+    working_dir: /workspace/app
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ ! -f /workspace/node_modules/.modules.yaml ] || [ /workspace/pnpm-lock.yaml -nt /workspace/node_modules/.modules.yaml ]; then
+          corepack enable && pnpm --dir /workspace install --no-frozen-lockfile
+        fi
+        exec /workspace/app/node_modules/.bin/vite --host 0.0.0.0 --port 5173
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3001}
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/workspace
 
 volumes:
   adenda_pg_data:
