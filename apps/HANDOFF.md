@@ -15,10 +15,12 @@ pnpm --dir apps --filter @stellar-scaffold/ui-react dev
 ```
 
 - **PostgreSQL**: `postgres://adenda:adenda@localhost:5439/adenda`
-- **Mailpit UI**: `http://127.0.0.1:8035` (SMTP on `mailpit:1025` inside Compose)
-- **pgAdmin**: `http://localhost:5050` (`admin@example.com` / `adenda`, optional)
-- **API Base URL**: `http://localhost:3001` (`PUBLIC_API_URL`)
+- **Mailpit UI**: `http://127.0.0.1:8035` (SMTP exposed at `127.0.0.1:1025` for host dev and `mailpit:1025` inside Compose)
+- **Local platform admin**: `admin@adenda.test` is preconfigured in `PLATFORM_ADMIN_EMAILS` so teammates can sign in via Mailpit OTP and approve business accounts from the UI (override in `apps/.env`; see `apps/.env.example`)
+- **pgAdmin** (optional): `docker compose -f apps/docker-compose.yml --profile tools up -d pgadmin` → `http://localhost:5050` (`admin@example.com` / `adenda`)
+- **API Base URL**: `http://localhost:3001` (frontend proxies `/api` automatically; both `http://localhost:5173` and `http://127.0.0.1:5173` are trusted in dev, plus extra origins in `CORS_ORIGIN`)
 - **Frontend**: `http://localhost:5173`
+- **Bell Indexer**: Set `BELL_START_LEDGER` in `apps/.env` to a recent Testnet ledger when testing Bell deposit indexing; otherwise `bell-relayer` idles cleanly.
 - **Local fixtures / demo scripts**: `apps/scripts/seed-production-demo.ts` and `apps/scripts/new-flow.ts` are local Testnet fixture scripts; room-scoped API writes require an authenticated Better Auth session, active room membership/role, and a SEP-53 linked wallet.
 
 ---

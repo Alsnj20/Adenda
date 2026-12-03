@@ -1,5 +1,6 @@
 # Adenda local stack: postgres -> migrate -> api + bell-relayer + mailpit + frontend.
 # Secrets must come from environment / vault in production (never commit real secrets).
+# Optional pgAdmin UI: `docker compose --profile tools up -d`
 
 services:
   postgres:
@@ -24,6 +25,7 @@ services:
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: adenda-pgadmin
+    profiles: ["tools"]
     restart: unless-stopped
     depends_on:
       postgres:
@@ -44,6 +46,7 @@ services:
     container_name: adenda-mailpit
     restart: unless-stopped
     ports:
+      - "127.0.0.1:1025:1025"
       - "127.0.0.1:8035:8025"
 
   migrate:
@@ -74,13 +77,13 @@ services:
     environment:
       PORT: "3001"
       DATABASE_URL: postgres://${POSTGRES_USER:-adenda}:${POSTGRES_PASSWORD:-adenda}@postgres:5432/${POSTGRES_DB:-adenda}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://127.0.0.1:5173}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:5173}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-development-only-adenda-secret}
       MAIL_FROM: ${MAIL_FROM:-Adenda <adenda@example.test>}
       SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
-      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-admin@adenda.test}
       STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
       PUBLIC_STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
       PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CDGJM3KZCN2FHLJBKXAOYCESV777JIN4YG6W74V3HOHAV5LSBUSL2GJD}
@@ -130,7 +133,8 @@ services:
       - |
         set -e
         if [ ! -f /workspace/node_modules/.modules.yaml ] || [ /workspace/pnpm-lock.yaml -nt /workspace/node_modules/.modules.yaml ]; then
-          corepack enable && pnpm --dir /workspace install --frozen-lockfile
+          corepack enable && corepack prepare pnpm@10.33.2 --activate
+          pnpm --dir /workspace install --frozen-lockfile
         fi
         exec /workspace/app/node_modules/.bin/vite --host 0.0.0.0 --port 5173
     depends_on:
@@ -146,7 +150,15 @@ services:
       - "5173:5173"
     volumes:
       - .:/workspace
+      - adenda_web_root_modules:/workspace/node_modules
+      - adenda_web_app_modules:/workspace/app/node_modules
+      - adenda_web_lib_modules:/workspace/app-lib/node_modules
+      - adenda_web_contracts_modules:/workspace/packages/contracts/node_modules
 
 volumes:
   adenda_pg_data:
   adenda_pgadmin_data:
+  adenda_web_root_modules:
+  adenda_web_app_modules:
+  adenda_web_lib_modules:
+  adenda_web_contracts_modules:
