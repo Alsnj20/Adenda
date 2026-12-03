@@ -1,14 +1,15 @@
 import type { SQL } from "bun"
-import { createHash } from "node:crypto"
 import {
 	Account, BASE_FEE, Contract, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative,
 } from "@stellar/stellar-sdk"
+import { sha256Hex } from "./lib/hash"
 
 export interface BellConfig {
 	contractId: string
 	tokenId: string
 	startLedger: number
 	rpcUrl: string
+	batchLimit?: number
 	allowHttp?: boolean
 }
 
@@ -17,18 +18,25 @@ const simulationAccount = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 const pageSize = 200
 
 export function bellConfig(): BellConfig | null {
-	const contractId = process.env.PUBLIC_ADENDA_CONTRACT_ID
-	const tokenId = process.env.PUBLIC_USDC_CONTRACT_ID
-	const startLedger = Number(process.env.BELL_START_LEDGER)
-	if (!process.env.BELL_START_LEDGER) return null
+	const startRaw = process.env.BELL_START_LEDGER?.trim()
+	if (!startRaw) return null
+	const contractId = process.env.BELL_CONTRACT_ID?.trim() || process.env.PUBLIC_ADENDA_CONTRACT_ID?.trim()
+	const tokenId = process.env.USDC_SAC?.trim() || process.env.PUBLIC_USDC_CONTRACT_ID?.trim()
+	const startLedger = Number(startRaw)
 	if (!contractId || !tokenId || !Number.isSafeInteger(startLedger) || startLedger <= 0) {
 		throw new Error("Bell requires a contract, token and positive deployment ledger")
 	}
-	return { contractId, tokenId, startLedger, rpcUrl: process.env.PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org" }
+	const rpcUrl = process.env.SOROBAN_RPC_URL?.trim()
+		|| process.env.STELLAR_RPC_URL?.trim()
+		|| process.env.PUBLIC_STELLAR_RPC_URL?.trim()
+		|| "https://soroban-testnet.stellar.org"
+	const parsedBatch = Number(process.env.BELL_BATCH_LIMIT?.trim())
+	const batchLimit = Number.isSafeInteger(parsedBatch) && parsedBatch > 0 ? parsedBatch : 100
+	return { contractId, tokenId, startLedger, rpcUrl, batchLimit }
 }
 
 export function bellReceiptId(contractId: string, eventId: string): string {
-	return createHash("sha256").update(`${network}:${contractId}:${eventId}`).digest("hex")
+	return sha256Hex(`${network}:${contractId}:${eventId}`)
 }
 
 export function bellServer(config: BellConfig) {
@@ -86,7 +94,8 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 	const start = checkpoint ? checkpoint + 1 : config.startLedger
 	if (start < health.oldestLedger) throw new Error(`Bell event history gap at ledger ${start}`)
 	if (start > health.latestLedger) return
-	const end = Math.min(health.latestLedger + 1, start + 100)
+	const window = config.batchLimit ?? 100
+	const end = Math.min(health.latestLedger + 1, start + window)
 	const events = await ledgerRange(server, config, start, end)
 	const receipts = new Map<string, NonNullable<ReturnType<typeof decodeDeposit>>>()
 	const funders = new Map<string, string | null>()
@@ -106,7 +115,7 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 	await sql.begin(async (tx) => {
 		await tx`INSERT INTO relayer_cursors (network, contract_id) VALUES (${network}, ${config.contractId}) ON CONFLICT DO NOTHING`
 		const [locked] = await tx`SELECT latest_ledger FROM relayer_cursors WHERE network = ${network} AND contract_id = ${config.contractId} FOR UPDATE`
-		if (Number(locked.latest_ledger) !== checkpoint) return
+		if (!locked || Number(locked.latest_ledger) !== checkpoint) return
 		for (const event of events) {
 			const deposit = receipts.get(event.id)
 			if (!deposit && event.contractId?.contractId() !== config.contractId) continue
@@ -147,18 +156,4 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 		await tx`UPDATE relayer_cursors SET latest_ledger = ${end - 1}, oldest_ledger = ${health.oldestLedger}, updated_at = now()
 			WHERE network = ${network} AND contract_id = ${config.contractId}`
 	})
-}
-
-export function startBellIndexer(sql: SQL, config = bellConfig()) {
-	if (!config) return
-	const run = async () => {
-		try {
-			await indexBellOnce(sql, config)
-		} catch (error) {
-			console.error("Bell indexer:", error)
-		} finally {
-			setTimeout(() => void run(), Number(process.env.BELL_POLL_MS) || 5_000).unref()
-		}
-	}
-	void run()
 }

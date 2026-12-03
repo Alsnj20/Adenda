@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Address, Contract, Keypair, Networks, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk"
-import { bellReceiptId, decodeDeposit, indexBellOnce } from "./bell-indexer"
+import { bellConfig, bellReceiptId, decodeDeposit, indexBellOnce } from "./bell-indexer"
 import { createPgPool, runMigrations } from "./db/index"
 
 const contractId = StrKey.encodeContract(Buffer.alloc(32, 77))
@@ -40,6 +40,44 @@ test("Bell receipts preserve exact amounts and distinguish transfers in the same
 	expect(decodeDeposit({ ...transfer("first", 2n), contractId: issuer, inSuccessfulContractCall: false }, config)).toBeNull()
 })
 
+test("bellConfig supports env fallbacks, batchLimit, and returns null when start ledger is unset", () => {
+	const keys = [
+		"BELL_START_LEDGER", "BELL_CONTRACT_ID", "PUBLIC_ADENDA_CONTRACT_ID",
+		"USDC_SAC", "PUBLIC_USDC_CONTRACT_ID", "SOROBAN_RPC_URL",
+		"STELLAR_RPC_URL", "PUBLIC_STELLAR_RPC_URL", "BELL_BATCH_LIMIT",
+	] as const
+	const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+	const clear = () => { for (const k of keys) delete process.env[k] }
+	try {
+		clear()
+		expect(bellConfig()).toBeNull()
+		process.env.BELL_START_LEDGER = "   "
+		expect(bellConfig()).toBeNull()
+
+		process.env.BELL_START_LEDGER = "4200"
+		process.env.PUBLIC_ADENDA_CONTRACT_ID = contractId
+		process.env.PUBLIC_USDC_CONTRACT_ID = tokenId
+		expect(bellConfig()).toEqual({
+			contractId, tokenId, startLedger: 4200,
+			rpcUrl: "https://soroban-testnet.stellar.org", batchLimit: 100,
+		})
+
+		process.env.BELL_CONTRACT_ID = tokenId
+		process.env.USDC_SAC = contractId
+		process.env.SOROBAN_RPC_URL = "https://rpc.example"
+		process.env.BELL_BATCH_LIMIT = "50"
+		expect(bellConfig()).toEqual({
+			contractId: tokenId, tokenId: contractId, startLedger: 4200,
+			rpcUrl: "https://rpc.example", batchLimit: 50,
+		})
+	} finally {
+		for (const k of keys) {
+			if (saved[k] === undefined) delete process.env[k]
+			else process.env[k] = saved[k]
+		}
+	}
+})
+
 const dbUrl = process.env.ADENDA_TEST_DATABASE_URL
 test.skipIf(!dbUrl)("Bell indexing replays events idempotently and stops at a retention gap", async () => {
 	const sql = createPgPool(dbUrl)
@@ -77,10 +115,10 @@ test.skipIf(!dbUrl)("Bell indexing replays events idempotently and stops at a re
 		])
 		expect(scanned).toBe(4)
 		const [indexed] = await sql`SELECT jsonb_typeof(payload) AS kind FROM chain_events WHERE contract_id = ${contractId} AND event_id = 'first'`
-		expect(indexed.kind).toBe("object")
+		expect(indexed?.kind).toBe("object")
 		latestLedger = ledger + 1
 		const claimed = {
-			...events[0], id: "receipt_claimed", contractId, ledger: latestLedger,
+			...events[0]!, id: "receipt_claimed", contractId, ledger: latestLedger,
 			topic: [
 				xdr.ScVal.scvSymbol("deposit_claimed"),
 				nativeToScVal(7n, { type: "u64" }),
@@ -94,11 +132,11 @@ test.skipIf(!dbUrl)("Bell indexing replays events idempotently and stops at a re
 		events.push(claimed)
 		await indexBellOnce(sql, fixture)
 		const [updated] = await sql`SELECT status FROM bell_deposits WHERE contract_id = ${contractId} AND event_id = 'first'`
-		expect(updated.status).toBe("claimed")
+		expect(updated?.status).toBe("claimed")
 		oldestLedger = latestLedger = ledger + 3
 		await expect(indexBellOnce(sql, fixture)).rejects.toThrow("history gap")
 		const [cursor] = await sql`SELECT latest_ledger FROM relayer_cursors WHERE contract_id = ${contractId}`
-		expect(Number(cursor.latest_ledger)).toBe(ledger + 1)
+		expect(Number(cursor?.latest_ledger)).toBe(ledger + 1)
 	} finally {
 		await forgetCursor()
 		await sql`DELETE FROM bell_deposits WHERE contract_id = ${contractId}`
