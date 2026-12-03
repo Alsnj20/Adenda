@@ -35,7 +35,7 @@ export function PasosCreacion({ pasoActual }: Props) {
 							aria-current={activo ? "step" : undefined}
 						>
 							<span
-								className={`inline-flex size-5 items-center justify-center rounded-full font-etiqueta text-xs font-semibold ${numClase}`}
+								className={`inline-flex size-5 items-center justify-center rounded-none font-etiqueta text-xs font-medium ${numClase}`}
 								aria-hidden="true"
 							>
 								{completo ? "✓" : paso.numero}

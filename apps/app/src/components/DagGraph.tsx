@@ -203,7 +203,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 								<rect
 									width={gNode.width}
 									height={gNode.height}
-									rx={10}
+									rx={0}
 									ry={10}
 									fill={palette.bg}
 									stroke={isSelected ? "#6746bd" : palette.border}

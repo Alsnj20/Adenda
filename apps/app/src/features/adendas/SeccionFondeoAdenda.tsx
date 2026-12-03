@@ -88,7 +88,7 @@ export function SeccionFondeoAdenda({
 			</div>
 
 			<progress
-				className="block h-1.5 w-full overflow-hidden rounded-full border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
+				className="block h-1.5 w-full overflow-hidden rounded-none border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
 				value={fundingPct}
 				max={100}
 				aria-label="Progreso de fondeo"
@@ -138,7 +138,7 @@ export function SeccionFondeoAdenda({
 			{/* Step A */}
 			<div className="grid gap-2.5 rounded-panel border border-borde bg-fondo p-3.5">
 				<h4 className="m-0 flex items-center gap-2 text-sm font-bold text-texto">
-					<span className="inline-flex size-5 items-center justify-center rounded-full bg-navegacion font-etiqueta text-xs text-texto-inverso">
+					<span className="inline-flex size-5 items-center justify-center rounded-none bg-navegacion font-etiqueta text-xs text-texto-inverso">
 						A
 					</span>
 					Enviar USDC a la dirección Bell (W…)
@@ -196,7 +196,7 @@ export function SeccionFondeoAdenda({
 			<div className="grid gap-2 rounded-panel border border-borde bg-fondo p-3.5">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h4 className="m-0 flex items-center gap-2 text-sm font-bold text-texto">
-						<span className="inline-flex size-5 items-center justify-center rounded-full bg-navegacion font-etiqueta text-xs text-texto-inverso">
+						<span className="inline-flex size-5 items-center justify-center rounded-none bg-navegacion font-etiqueta text-xs text-texto-inverso">
 							B
 						</span>
 						Depósitos detectados en vivo
@@ -246,7 +246,7 @@ export function SeccionFondeoAdenda({
 			<div className="grid gap-2.5 rounded-panel border border-borde bg-fondo p-3.5">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h4 className="m-0 flex items-center gap-2 text-sm font-bold text-texto">
-						<span className="inline-flex size-5 items-center justify-center rounded-full bg-navegacion font-etiqueta text-xs text-texto-inverso">
+						<span className="inline-flex size-5 items-center justify-center rounded-none bg-navegacion font-etiqueta text-xs text-texto-inverso">
 							C
 						</span>
 						Confirmar depósito Bell (Operador Bell)

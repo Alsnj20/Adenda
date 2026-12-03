@@ -60,7 +60,10 @@ export const AmendmentPage: FC = () => {
 	if (projectId == null || amendmentId == null) {
 		return (
 			<div className={`${panel} grid gap-4`}>
-				<Link to="/" className={`${enlaceAccion} w-fit text-texto-secundario`}>
+				<Link
+					to="/proyectos"
+					className={`${enlaceAccion} w-fit text-texto-secundario`}
+				>
 					<span aria-hidden="true">←</span> Volver a proyectos
 				</Link>
 				<div
@@ -165,7 +168,7 @@ export const AmendmentPage: FC = () => {
 					{projectMeta?.name || `Proyecto #${projectId.toString()}`} · v
 					{project.version.toString()}
 				</p>
-				<h1 className="m-0 font-marca text-[clamp(1.625rem,3vw,2.25rem)] leading-tight font-extrabold text-texto">
+				<h1 className="m-0 font-marca text-[clamp(1.625rem,3vw,2.25rem)] leading-tight font-medium text-texto">
 					{title}
 				</h1>
 				<p className="m-0 text-sm leading-relaxed text-texto-secundario">

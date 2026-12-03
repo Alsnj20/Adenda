@@ -46,7 +46,7 @@ const ProjectPage: FC = () => {
 					<code className="font-etiqueta">{pidParam}</code>.
 				</div>
 				<div>
-					<Link to="/" className={botonSecundario}>
+					<Link to="/proyectos" className={botonSecundario}>
 						Volver a proyectos
 					</Link>
 				</div>
@@ -85,7 +85,7 @@ const ProjectPage: FC = () => {
 					>
 						Reintentar
 					</button>
-					<Link to="/" className={botonSecundario}>
+					<Link to="/proyectos" className={botonSecundario}>
 						Volver a proyectos
 					</Link>
 				</div>
@@ -111,14 +111,36 @@ const ProjectPage: FC = () => {
 	return (
 		<div className="grid gap-6 text-texto">
 			<header className="grid gap-4">
-				<Link to="/" className={`${enlaceAccion} w-fit text-texto-secundario`}>
-					<span aria-hidden="true">←</span> Proyectos
-				</Link>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<Link
+						to="/proyectos"
+						className={`${enlaceAccion} w-fit text-texto-secundario`}
+					>
+						<span aria-hidden="true">←</span> Proyectos
+					</Link>
+					<nav
+						className="flex flex-wrap items-center gap-1.5"
+						aria-label="Subvistas del proyecto"
+					>
+						<Link
+							to={`/p/${t.pid.toString()}/dinero`}
+							className={botonSecundario}
+						>
+							Dinero
+						</Link>
+						<Link
+							to={`/p/${t.pid.toString()}/hitos`}
+							className={botonSecundario}
+						>
+							Hitos
+						</Link>
+					</nav>
+				</div>
 
 				<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
 					<div className="grid gap-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="m-0 font-marca text-[clamp(1.75rem,3.5vw,2.375rem)] leading-tight font-extrabold">
+							<h1 className="m-0 font-marca text-[clamp(1.75rem,3.5vw,2.375rem)] leading-tight font-medium">
 								{t.projectMeta?.name || `Proyecto #${t.pid.toString()}`}
 							</h1>
 							<RoleBadge role={t.role} />

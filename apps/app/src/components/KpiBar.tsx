@@ -51,7 +51,7 @@ export const KpiBar: FC<KpiBarProps> = ({
 				<dd>
 					{formatBps(dashboard.coverage_bps)}
 					<progress
-						className="mt-2 block h-1.5 w-full overflow-hidden rounded-full border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
+						className="mt-2 block h-1.5 w-full overflow-hidden rounded-none border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
 						value={cobertura}
 						max={10_000}
 						aria-label="Cobertura del presupuesto"

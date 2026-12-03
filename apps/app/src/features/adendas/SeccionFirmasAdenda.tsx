@@ -59,7 +59,7 @@ export function SeccionFirmasAdenda({
 			</div>
 
 			<progress
-				className="block h-1.5 w-full overflow-hidden rounded-full border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
+				className="block h-1.5 w-full overflow-hidden rounded-none border-0 bg-progreso-fondo text-progreso [&::-moz-progress-bar]:bg-progreso [&::-webkit-progress-bar]:bg-progreso-fondo [&::-webkit-progress-value]:bg-progreso"
 				value={sigPct}
 				max={100}
 				aria-label="Progreso de firmas"

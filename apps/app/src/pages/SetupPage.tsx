@@ -16,7 +16,7 @@ const SetupPage: FC = () => {
 		<div className="grid gap-6 text-texto">
 			<header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
 				<div>
-					<h1 className="m-0 font-marca text-[clamp(2rem,4vw,2.625rem)] leading-tight font-extrabold">
+					<h1 className="m-0 font-marca text-[clamp(2rem,4vw,2.625rem)] leading-tight font-medium">
 						Nuevo proyecto
 					</h1>
 					<p className="mt-2 mb-0 text-[0.9375rem] text-texto-secundario">
@@ -38,7 +38,7 @@ const SetupPage: FC = () => {
 							Cargar plantilla AndesTech
 						</button>
 					)}
-					<Link to="/" className={botonSecundario}>
+					<Link to="/proyectos" className={botonSecundario}>
 						Volver a proyectos
 					</Link>
 				</div>

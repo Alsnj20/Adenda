@@ -1,4 +1,8 @@
-import type { Amendment, Project, ProjectDashboard } from "./adenda-client"
+import {
+	type Amendment,
+	type Project,
+	type ProjectDashboard,
+} from "./adenda-client"
 import {
 	type AmendmentMeta,
 	type NodeMeta,
@@ -245,6 +249,34 @@ export async function addDisputeLogApi(
 		return data?.dispute ?? null
 	} catch {
 		return null
+	}
+}
+
+export interface BellDepositRecord {
+	id?: number
+	pid: number
+	txHash: string
+	ledger: number
+	aid?: number | null
+	muxId?: string
+	sender: string
+	amountStroops: string
+	status: "detected" | "claimed" | "failed"
+	createdAt?: string
+}
+
+export async function fetchProjectDeposits(
+	pid: number,
+): Promise<BellDepositRecord[]> {
+	try {
+		const res = await fetch(`${getApiBaseUrl()}/api/projects/${pid}/deposits`, {
+			headers: { Accept: "application/json" },
+		})
+		if (!res.ok) return []
+		const data = (await res.json()) as { deposits?: BellDepositRecord[] }
+		return Array.isArray(data?.deposits) ? data.deposits : []
+	} catch {
+		return []
 	}
 }
 

@@ -1,5 +1,5 @@
 import { stellarNetwork } from "@stellar-scaffold/app-lib"
-import React, { useEffect, useRef, useState } from "react"
+import { type FC, useEffect, useRef, useState } from "react"
 import { useNotification } from "../hooks/useNotification"
 import { useWallet } from "../hooks/useWallet"
 import { formatUsdc, shortAddr } from "../lib/adenda-format"
@@ -7,14 +7,9 @@ import FundAccountButton from "./FundAccountButton"
 import NetworkPill from "./NetworkPill"
 import { WalletButton } from "./WalletButton"
 
-const ConnectAccount: React.FC = () => {
-	const {
-		actors,
-		activeActor,
-		selectActor,
-		usdcBalance,
-		createTestnetActor,
-	} = useWallet()
+const ConnectAccount: FC = () => {
+	const { actors, activeActor, selectActor, usdcBalance, createTestnetActor } =
+		useWallet()
 	const { addNotification } = useNotification()
 	const [open, setOpen] = useState(false)
 	const [creating, setCreating] = useState(false)
@@ -80,75 +75,39 @@ const ConnectAccount: React.FC = () => {
 
 	return (
 		<div
-			className="connect-account"
+			className="connect-account relative flex items-center gap-2"
 			ref={containerRef}
-			style={{ position: "relative", display: "flex", alignItems: "center", gap: "0.5rem" }}
 		>
 			<button
 				type="button"
 				onClick={() => setOpen((v) => !v)}
 				aria-haspopup="listbox"
 				aria-expanded={open}
-				style={{
-					display: "inline-flex",
-					alignItems: "center",
-					gap: "0.45rem",
-					padding: "0.45rem 0.9rem",
-					borderRadius: "999px",
-					border: "1px solid #c7d2fe",
-					background: "#eef2ff",
-					color: "#1e1b4b",
-					fontSize: "0.84rem",
-					fontWeight: 600,
-					cursor: "pointer",
-					whiteSpace: "nowrap",
-					boxShadow: "0 1px 2px rgba(79, 70, 229, 0.08)",
-				}}
+				className="inline-flex min-h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border border-solid border-navegacion bg-navegacion px-3.5 py-2 font-etiqueta text-xs font-medium text-texto-inverso hover:bg-panel"
 				title={`${currentActor.label} (${currentActor.publicKey}) — Haz clic para cambiar de usuario`}
 			>
-				<span aria-hidden="true">👤</span>
+				<span
+					className="inline-block size-2 rounded-full bg-accion"
+					aria-hidden="true"
+				/>
 				<span>{currentActor.label}</span>
-				<span style={{ opacity: 0.55, fontWeight: 500 }}>·</span>
-				<span style={{ color: "#4338ca", fontWeight: 700 }}>{formattedUsdc}</span>
-				<span style={{ fontSize: "0.75rem", opacity: 0.75 }}>
-					{open ? "▴" : "▾"}
-				</span>
+				<span className="opacity-50">·</span>
+				<span className="text-accion">{formattedUsdc}</span>
+				<span className="text-[10px] opacity-75">{open ? "▴" : "▾"}</span>
 			</button>
 
 			{open && (
 				<div
 					role="listbox"
 					aria-label="Selector de usuario Testnet"
-					style={{
-						position: "absolute",
-						top: "calc(100% + 6px)",
-						right: 0,
-						width: "340px",
-						maxHeight: "440px",
-						overflowY: "auto",
-						background: "#ffffff",
-						border: "1px solid #cbd5e1",
-						borderRadius: "12px",
-						boxShadow: "0 14px 36px rgba(15, 23, 42, 0.16)",
-						zIndex: 200,
-						padding: "0.5rem",
-						display: "flex",
-						flexDirection: "column",
-						gap: "0.25rem",
-					}}
+					className="absolute top-[calc(100%+6px)] right-0 z-[200] flex max-h-[440px] w-[340px] flex-col gap-1 overflow-y-auto rounded-panel border border-solid border-borde bg-superficie p-2 shadow-lg"
 				>
-					<div
-						style={{
-							padding: "0.35rem 0.55rem 0.45rem",
-							borderBottom: "1px solid #e2e8f0",
-							marginBottom: "0.25rem",
-						}}
-					>
-						<div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#0f172a" }}>
+					<div className="mb-1 border-0 border-b border-solid border-borde px-2 pb-2 pt-1">
+						<div className="font-marca text-xs font-semibold text-texto">
 							Cambiar de usuario (Stellar Testnet)
 						</div>
-						<div style={{ fontSize: "0.73rem", color: "#64748b" }}>
-							Sin wallet externa: firma en 1 clic con cualquiera de los {actors.length} perfiles
+						<div className="text-[11px] text-texto-secundario">
+							Firma en 1 clic con cualquiera de los {actors.length} perfiles
 						</div>
 					</div>
 
@@ -161,60 +120,26 @@ const ConnectAccount: React.FC = () => {
 								role="option"
 								aria-selected={isActive}
 								onClick={() => handleSelect(actor.id, actor.label)}
-								style={{
-									display: "flex",
-									alignItems: "center",
-									justifyContent: "space-between",
-									gap: "0.5rem",
-									width: "100%",
-									textAlign: "left",
-									padding: "0.48rem 0.6rem",
-									borderRadius: "8px",
-									border: isActive
-										? "1px solid #818cf8"
-										: "1px solid transparent",
-									background: isActive ? "#eef2ff" : "transparent",
-									color: "#0f172a",
-									cursor: "pointer",
-								}}
+								className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-solid px-2.5 py-2 text-left text-texto ${
+									isActive
+										? "border-violeta bg-violeta-fondo"
+										: "border-transparent bg-transparent hover:bg-fondo"
+								}`}
 							>
-								<div style={{ minWidth: 0 }}>
-									<div
-										style={{
-											fontSize: "0.82rem",
-											fontWeight: isActive ? 700 : 600,
-											overflow: "hidden",
-											textOverflow: "ellipsis",
-											whiteSpace: "nowrap",
-										}}
-									>
+								<div className="min-w-0">
+									<div className="truncate text-xs font-semibold">
 										{actor.label}
 									</div>
-									<div
-										style={{
-											fontSize: "0.72rem",
-											color: "#64748b",
-											display: "flex",
-											gap: "0.35rem",
-											alignItems: "center",
-										}}
-									>
+									<div className="flex items-center gap-1.5 text-[11px] text-texto-secundario">
 										<span>{actor.roleHint || actor.id}</span>
 										<span>·</span>
-										<span style={{ fontFamily: "monospace" }}>
+										<span className="font-etiqueta">
 											{shortAddr(actor.publicKey)}
 										</span>
 									</div>
 								</div>
 								{isActive && (
-									<span
-										style={{
-											fontSize: "0.72rem",
-											fontWeight: 700,
-											color: "#4338ca",
-											flexShrink: 0,
-										}}
-									>
+									<span className="shrink-0 font-etiqueta text-[11px] font-medium text-violeta-texto">
 										✓ Activo
 									</span>
 								)}
@@ -222,28 +147,12 @@ const ConnectAccount: React.FC = () => {
 						)
 					})}
 
-					<div
-						style={{
-							borderTop: "1px solid #e2e8f0",
-							marginTop: "0.3rem",
-							paddingTop: "0.4rem",
-						}}
-					>
+					<div className="mt-1 border-0 border-t border-solid border-borde pt-1.5">
 						<button
 							type="button"
 							onClick={() => void handleCreateAccount()}
 							disabled={creating}
-							style={{
-								width: "100%",
-								padding: "0.48rem 0.65rem",
-								borderRadius: "8px",
-								border: "1px dashed #94a3b8",
-								background: "#f8fafc",
-								color: "#334155",
-								fontSize: "0.78rem",
-								fontWeight: 600,
-								cursor: creating ? "wait" : "pointer",
-							}}
+							className="min-h-9 w-full cursor-pointer rounded-control border border-dashed border-borde bg-fondo px-2.5 py-1.5 text-xs font-medium text-texto hover:bg-superficie disabled:cursor-wait"
 						>
 							{creating
 								? "Fondeando nueva cuenta en Friendbot…"

@@ -7,7 +7,7 @@ export default function Debug() {
 		<div className="grid gap-6 text-texto">
 			<header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
 				<div>
-					<h1 className="m-0 font-marca text-[clamp(2rem,4vw,2.625rem)] leading-tight font-extrabold">
+					<h1 className="m-0 font-marca text-[clamp(2rem,4vw,2.625rem)] leading-tight font-medium">
 						Explorador de contratos
 					</h1>
 					<p className="mt-2 mb-0 text-[0.9375rem] text-texto-secundario">
@@ -16,7 +16,7 @@ export default function Debug() {
 					</p>
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center gap-2">
-					<Link to="/" className={botonSecundario}>
+					<Link to="/proyectos" className={botonSecundario}>
 						Volver a proyectos
 					</Link>
 				</div>
