@@ -1,8 +1,7 @@
-import React, { useState } from "react"
+import { type FC, useState } from "react"
 import { useNotification } from "../hooks/useNotification"
 import { useWallet } from "../hooks/useWallet"
 import { shortAddr } from "../lib/adenda-format"
-import styles from "./adenda.module.css"
 
 interface DemoActor {
 	key: string
@@ -53,7 +52,7 @@ function loadDemoActors(): DemoActor[] {
 	]
 }
 
-export const ActorSwitcher: React.FC = () => {
+export const ActorSwitcher: FC = () => {
 	const [expanded, setExpanded] = useState(false)
 	const { address } = useWallet()
 	const { addNotification } = useNotification()
@@ -85,23 +84,13 @@ export const ActorSwitcher: React.FC = () => {
 	}
 
 	return (
-		<div className={styles.actorBar}>
-			<div className={styles.actorBarHeader}>
-				<div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-					<span
-						style={{
-							fontWeight: 700,
-							letterSpacing: "0.04em",
-							fontSize: "0.72rem",
-							background: "rgba(99, 102, 241, 0.3)",
-							padding: "0.15rem 0.45rem",
-							borderRadius: "4px",
-							color: "#c7d2fe",
-						}}
-					>
+		<div className="mb-3 rounded-panel bg-navegacion px-4 py-3 text-xs text-texto-inverso">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex flex-wrap items-center gap-2.5">
+					<span className="rounded-control bg-panel px-2 py-0.5 font-etiqueta text-[11px] font-bold tracking-[0.04em] text-accion">
 						DEV · ACTORES DEMO
 					</span>
-					<span style={{ color: "#94a3b8" }}>
+					<span className="text-texto-inverso-suave">
 						{activeActor
 							? `Activo en Freighter: ${activeActor.label} (${activeActor.role})`
 							: address
@@ -111,14 +100,9 @@ export const ActorSwitcher: React.FC = () => {
 				</div>
 				<button
 					type="button"
+					aria-expanded={expanded}
 					onClick={() => setExpanded((prev) => !prev)}
-					style={{
-						background: "rgba(255,255,255,0.08)",
-						border: "1px solid rgba(255,255,255,0.18)",
-						color: "#f8fafc",
-						fontSize: "0.76rem",
-						padding: "0.25rem 0.6rem",
-					}}
+					className="min-h-9 cursor-pointer rounded-control border border-solid border-texto-inverso/20 bg-panel px-3 py-1.5 text-xs font-semibold text-texto-inverso hover:border-accion/60 hover:bg-panel/80"
 				>
 					{expanded ? "Ocultar actores ▲" : "Mostrar 6 actores ▼"}
 				</button>
@@ -126,47 +110,51 @@ export const ActorSwitcher: React.FC = () => {
 
 			{expanded && (
 				<>
-					<div className={styles.actorGrid}>
+					<div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
 						{actors.map((actor) => {
-							const isActive = Boolean(actor.address && address === actor.address)
+							const isActive = Boolean(
+								actor.address && address === actor.address,
+							)
 							return (
 								<button
 									key={actor.key}
 									type="button"
 									onClick={() => void handleCopy(actor)}
-									className={`${styles.actorChip} ${isActive ? styles.actorChipActive : ""}`}
+									className={`flex cursor-pointer items-center justify-between gap-2 rounded-control border border-solid px-3 py-2 text-left transition-colors ${
+										isActive
+											? "border-accion bg-panel text-texto-inverso"
+											: "border-texto-inverso/15 bg-panel/70 text-texto-inverso hover:border-texto-inverso/30 hover:bg-panel"
+									}`}
 									title={
 										actor.address
 											? `Clic para copiar ${actor.address}`
 											: "Variable no configurada"
 									}
 								>
-									<div>
-										<div style={{ fontWeight: 600, fontSize: "0.8rem" }}>
+									<div className="min-w-0">
+										<div className="text-[13px] font-semibold">
 											{actor.label}
 										</div>
-										<div style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
+										<div className="text-[11px] text-texto-inverso-suave">
 											{actor.role} ·{" "}
 											{actor.address ? shortAddr(actor.address) : "Sin .env"}
 										</div>
 									</div>
-									<span style={{ fontSize: "0.72rem", opacity: 0.85 }}>
+									<span
+										className={`shrink-0 font-etiqueta text-[11px] font-semibold ${
+											isActive ? "text-accion" : "text-texto-inverso-suave"
+										}`}
+									>
 										{isActive ? "Activo" : "Copiar"}
 									</span>
 								</button>
 							)
 						})}
 					</div>
-					<div
-						style={{
-							marginTop: "0.55rem",
-							fontSize: "0.74rem",
-							color: "#94a3b8",
-						}}
-					>
+					<p className="m-0 mt-2.5 text-[11px] text-texto-inverso-suave">
 						Solo referencia y copia rápida: cambia la cuenta directamente en
 						Freighter para firmar con cada actor.
-					</div>
+					</p>
 				</>
 			)}
 		</div>
