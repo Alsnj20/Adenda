@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Address, Contract, Keypair, Networks, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk"
 import { bellReceiptId, decodeDeposit, indexBellOnce } from "./bell-indexer"
-import { createPgPool, runMigrations } from "./db"
+import { createPgPool, runMigrations } from "./db/index"
 
 const contractId = StrKey.encodeContract(Buffer.alloc(32, 77))
 const tokenId = StrKey.encodeContract(Buffer.alloc(32, 78))

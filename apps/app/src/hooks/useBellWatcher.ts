@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import {
-	type BellPushDeposit,
-	deriveMuxedContractAddress,
-	fetchBellPushDeposits,
-} from "../lib/adenda-bell"
+import type { BellPushDeposit } from "@adenda/contracts/mux"
+import { deriveMuxedContractAddress } from "@adenda/contracts/mux"
+import { fetchBellPushDeposits } from "../lib/adenda-bell"
 import { getAdendaConfig } from "../lib/adenda-client"
 
 export function bellWatcherQueryKey(

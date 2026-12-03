@@ -2,7 +2,7 @@ import type { SQL } from "bun"
 import { createHash, randomUUID } from "node:crypto"
 import { Keypair, StrKey } from "@stellar/stellar-sdk"
 import { appOrigin } from "./auth"
-import { jsonResponse, readJsonBody } from "./http"
+import { jsonResponse, readJsonBody } from "./legacy-http"
 
 export const uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 export const isUuid = (value: unknown): value is string =>

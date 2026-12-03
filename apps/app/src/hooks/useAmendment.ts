@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import { deriveMuxedContractAddress } from "../lib/adenda-bell"
+import { deriveMuxedContractAddress } from "@adenda/contracts/mux"
 import {
 	type Amendment,
 	type Project,

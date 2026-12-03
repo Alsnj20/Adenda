@@ -3,8 +3,9 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { sha256Hex } from "../api/src/hash.ts"
+import { sha256Hex } from "../api/src/lib/hash.ts"
 import { StrKey } from "../app-lib/sdk.ts"
+import { loadSeedSignerFromEnv, type SeedSigner } from "./lib/seed-auth.ts"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = resolve(__dirname, "..")
@@ -239,7 +240,7 @@ function parseBigIntOutput(output: string, label: string): bigint {
 	return BigInt(last)
 }
 
-async function createApiSync(apiUrl: string) {
+async function createApiSync(apiUrl: string, signer: SeedSigner | null) {
 	let online = false
 	try {
 		const res = await fetch(`${apiUrl}/api/health`)
@@ -253,30 +254,24 @@ async function createApiSync(apiUrl: string) {
 	} else {
 		console.log(`  Postgres API    : ${apiUrl} (offline — skipping DB sync)`)
 	}
+	if (online && !signer) {
+		console.log(`  Postgres API    : SEED_SECRET_KEY not set — skipping authenticated sync`)
+	}
 
-	const putJson = async (path: string, body: unknown) => {
-		if (!online) return
+	const authed = async (method: string, path: string, body: unknown) => {
+		if (!online || !signer) return
+		const bodyText = JSON.stringify(body)
 		const res = await fetch(`${apiUrl}${path}`, {
-			method: "PUT",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
+			method,
+			headers: { "Content-Type": "application/json", ...signer.headers(method, path, bodyText) },
+			body: bodyText,
 		})
 		if (!res.ok) {
-			console.warn(`  ⚠ API PUT ${path} failed: HTTP ${res.status}`)
+			console.warn(`  ⚠ API ${method} ${path} failed: HTTP ${res.status}`)
 		}
 	}
 
-	const postJson = async (path: string, body: unknown) => {
-		if (!online) return
-		const res = await fetch(`${apiUrl}${path}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-		})
-		if (!res.ok) {
-			console.warn(`  ⚠ API POST ${path} failed: HTTP ${res.status}`)
-		}
-	}
+	const putJson = (path: string, body: unknown) => authed("PUT", path, body)
 
 	return {
 		saveProject: (pid: bigint, data: { name: string; client: string; description: string }) =>
@@ -306,7 +301,7 @@ async function createApiSync(apiUrl: string) {
 			},
 		) => {
 			if (!data.txHash) return Promise.resolve()
-			return postJson(`/api/projects/${pid.toString()}/deposits`, {
+			return authed("POST", `/api/projects/${pid.toString()}/deposits`, {
 				txHash: data.txHash,
 				ledger: 0,
 				aid: Number(data.aid),
@@ -440,7 +435,7 @@ async function main() {
 	console.log(`  Platform Admin  : pm (${accounts.pm})`)
 	console.log(`  Arbiter         : arbiter (${accounts.arbiter})`)
 
-	const api = await createApiSync(apiUrl)
+	const api = await createApiSync(apiUrl, loadSeedSignerFromEnv())
 
 	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	console.log('  PROYECTO #1 — AndesTech: "Portal Minero" (End-to-End Pagado)')

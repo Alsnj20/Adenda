@@ -2,7 +2,7 @@ packages:
   - "api"
   - "app"
   - "app-lib"
-  - "app-lib/clients/*"
+  - "packages/*"
   - "e2e"
 allowBuilds:
   '@reown/appkit': false

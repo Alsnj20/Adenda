@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth"
 import { emailOTP } from "better-auth/plugins"
 import { Pool } from "pg"
 import nodemailer from "nodemailer"
-import { DEFAULT_DATABASE_URL } from "./db"
+import { DEFAULT_DATABASE_URL } from "./db/index"
 
 export const appOrigin = new URL(process.env.APP_BASE_URL || "http://localhost:5173").origin
 const production = process.env.NODE_ENV === "production"

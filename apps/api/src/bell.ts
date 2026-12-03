@@ -1,6 +1,6 @@
 import type { SQL } from "bun"
 import { bellConfig, bellRead, bellServer, type BellConfig } from "./bell-indexer"
-import { jsonResponse, readJsonBody } from "./http"
+import { jsonResponse, readJsonBody } from "./legacy-http"
 
 export interface BellRoom {
 	project_id: string

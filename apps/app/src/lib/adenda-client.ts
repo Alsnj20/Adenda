@@ -9,7 +9,7 @@ import {
 	scValToNative,
 	xdr,
 } from "@stellar-scaffold/app-lib/sdk"
-import { parseAdendaError } from "./adenda-errors"
+import { parseAdendaError } from "@adenda/contracts/errors"
 import {
 	authorizeSorobanEntriesWithSecrets,
 	signXdrWithAdditionalSecrets,
