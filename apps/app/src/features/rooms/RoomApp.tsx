@@ -190,7 +190,6 @@ function AuthScreen({ session }: { session?: Session }) {
 function Workspace({ session }: { session: NonNullable<Session> }) {
 	const queryClient = useQueryClient()
 	const action = useRoomAction()
-	const navigate = useNavigate()
 	return (
 		<div className="min-h-screen bg-fondo text-texto">
 			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-borde bg-superficie px-6 py-3">
@@ -207,7 +206,7 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 								await roomApi("/api/auth/sign-out", {})
 								await disconnectWallet().catch(() => {})
 								queryClient.clear()
-								navigate("/auth", { replace: true })
+								window.location.replace("/auth")
 							})
 						}
 					>

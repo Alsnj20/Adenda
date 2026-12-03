@@ -51,7 +51,7 @@ export const auth = betterAuth({
 		allowedAttempts: 5,
 		storeOTP: "hashed",
 		async sendVerificationOTP({ email, otp }) {
-			await sendMail(email, "Your Adenda sign-in code", `Your Adenda sign-in code is ${otp}. It expires soon.`)
+			await sendMail(email, "Tu código para entrar a Adenda", `Tu código de acceso a Adenda es ${otp}. Caduca pronto.`)
 		},
 	})],
 })

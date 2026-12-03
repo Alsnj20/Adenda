@@ -195,24 +195,43 @@ export default function LandingPage({
 						<span className="font-etiqueta text-[11px] text-accion">
 							Producto
 						</span>
-						<Link
-							to="/overview"
-							className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-						>
-							Demo en vivo
-						</Link>
-						<Link
-							to="/proyectos"
-							className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-						>
-							Tablero
-						</Link>
-						<Link
-							to="/tesoreria"
-							className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-						>
-							Pagos
-						</Link>
+						{roomWorkflow ? (
+							<>
+								<Link
+									to="/proyectos"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Mis proyectos
+								</Link>
+								<Link
+									to="/auth"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Entrar
+								</Link>
+							</>
+						) : (
+							<>
+								<Link
+									to="/overview"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Demo en vivo
+								</Link>
+								<Link
+									to="/proyectos"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Tablero
+								</Link>
+								<Link
+									to="/tesoreria"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Pagos
+								</Link>
+							</>
+						)}
 					</div>
 
 					<div className="grid gap-1.5">
@@ -225,21 +244,40 @@ export default function LandingPage({
 
 					<div className="grid gap-1.5">
 						<span className="font-etiqueta text-[11px] text-accion">
-							Código
+							{roomWorkflow ? "Información" : "Código"}
 						</span>
-						<Link
-							to="/debug"
-							className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-						>
-							Contratos
-						</Link>
-						<Link
-							to="/auth"
-							className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-						>
-							Acceso
-						</Link>
-						<span className="text-texto-inverso-suave">Auditoría</span>
+						{roomWorkflow ? (
+							<>
+								<a
+									href="#como-funciona"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Cómo funciona
+								</a>
+								<a
+									href="#faq"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Preguntas frecuentes
+								</a>
+							</>
+						) : (
+							<>
+								<Link
+									to="/debug"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Contratos
+								</Link>
+								<Link
+									to="/auth"
+									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+								>
+									Acceso
+								</Link>
+								<span className="text-texto-inverso-suave">Auditoría</span>
+							</>
+						)}
 					</div>
 				</div>
 			</footer>

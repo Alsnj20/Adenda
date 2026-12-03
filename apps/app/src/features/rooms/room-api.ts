@@ -88,6 +88,24 @@ export interface BellState {
 	inSync: boolean
 }
 
+const errorMessages: Record<string, string> = {
+	"Business account approval required":
+		"Necesitas que aprueben tu cuenta de empresa antes de crear proyectos.",
+	"Active room membership required": "No tienes acceso a este proyecto.",
+	"Business membership required": "Esta acción es exclusiva de la empresa del proyecto.",
+	"Client membership required": "Esta acción es exclusiva del cliente del proyecto.",
+	"Platform admin required": "Necesitas una cuenta administradora de la plataforma.",
+	"Platform operator wallet required":
+		"Necesitas una wallet de operador de la plataforma para usar Bell.",
+	"Bell is not configured": "La conexión de Bell todavía no está configurada.",
+	"Project name is required": "Escribe un nombre para el proyecto.",
+	"Valid invited email and role are required":
+		"Revisa el correo y el rol de la persona invitada.",
+	"Email delivery failed. Try sending the invitation again.":
+		"No se pudo enviar el correo. Inténtalo de nuevo.",
+	"Invalid project scope": "Revisa los datos del alcance antes de guardarlo.",
+}
+
 export async function roomApi<T>(
 	path: string,
 	body?: unknown,
@@ -103,12 +121,17 @@ export async function roomApi<T>(
 	if (!response.ok) {
 		const payload = (await response.json().catch(() => null)) as {
 			message?: string
-			error?: string
+			error?: string | { message?: string }
 		} | null
-		throw new Error(
+		const message =
 			payload?.message ||
-				payload?.error ||
-				`Error de Adenda (HTTP ${response.status}).`,
+			(typeof payload?.error === "string"
+				? payload.error
+				: payload?.error?.message)
+		throw new Error(
+			errorMessages[message ?? ""] ??
+				message ??
+				`No se pudo completar la solicitud (HTTP ${response.status}).`,
 		)
 	}
 	if (response.status === 204) return undefined as T
