@@ -188,18 +188,15 @@ export default function AuthPage() {
 								</div>
 							) : (
 								<div className="grid gap-2">
-									{["Freighter", "WalletsKit"].map((proveedor) => (
-										<button
-											key={proveedor}
-											type="button"
-											disabled={conectando || isPending}
-											onClick={() => void manejarConectarWallet()}
-											className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-control border border-borde bg-fondo px-3.5 py-2 text-sm font-semibold text-texto hover:bg-superficie"
-										>
-											<span>{proveedor}</span>
-											<span aria-hidden="true">→</span>
-										</button>
-									))}
+									<button
+										type="button"
+										disabled={conectando || isPending}
+										onClick={() => void manejarConectarWallet()}
+										className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-control border border-borde bg-fondo px-3.5 py-2 text-sm font-semibold text-texto hover:bg-superficie"
+									>
+										<span>Conectar con Varial u otra wallet</span>
+										<span aria-hidden="true">→</span>
+									</button>
 								</div>
 							)}
 

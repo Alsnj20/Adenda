@@ -173,7 +173,10 @@ function RoomContent({
 						{address} {linked && "· Vinculada"}
 					</p>
 				) : (
-					<p>Conecta tu wallet cuando necesites firmar.</p>
+					<p>
+						Conecta Varial u otra wallet Stellar y selecciona Testnet. Solo se
+						pedirá tu firma cuando realices una acción.
+					</p>
 				)}
 				{wrongNetwork && (
 					<p role="status">Selecciona Testnet antes de firmar.</p>

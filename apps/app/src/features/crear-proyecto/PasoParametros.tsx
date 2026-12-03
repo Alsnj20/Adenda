@@ -69,7 +69,8 @@ export function PasoParametros({
 					className="rounded-panel border border-revision-texto/20 bg-revision-fondo px-4 py-3 text-sm font-medium text-revision-texto"
 					role="status"
 				>
-					Conecta Freighter o selecciona un actor Testnet para actuar como Admin
+					Conecta Varial u otra wallet, o selecciona un actor Testnet para actuar
+					como Admin
 					/ PM y habilitar la firma en Stellar.
 				</div>
 			)}
@@ -88,7 +89,7 @@ export function PasoParametros({
 						type="text"
 						className={entradaMono}
 						value={address || ""}
-						placeholder="Conecta Freighter arriba"
+						placeholder="Conecta tu wallet arriba"
 						readOnly
 						disabled
 					/>

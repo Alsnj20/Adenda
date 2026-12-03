@@ -92,7 +92,7 @@ export const ActorSwitcher: FC = () => {
 					</span>
 					<span className="text-texto-inverso-suave">
 						{activeActor
-							? `Activo en Freighter: ${activeActor.label} (${activeActor.role})`
+							? `Actor activo: ${activeActor.label} (${activeActor.role})`
 							: address
 								? `Wallet conectada: ${shortAddr(address)}`
 								: "Sin wallet conectada"}
@@ -152,8 +152,8 @@ export const ActorSwitcher: FC = () => {
 						})}
 					</div>
 					<p className="m-0 mt-2.5 text-[11px] text-texto-inverso-suave">
-						Solo referencia y copia rápida: cambia la cuenta directamente en
-						Freighter para firmar con cada actor.
+						Solo referencia y copia rápida: cambia la cuenta en tu wallet para
+						firmar con cada actor.
 					</p>
 				</>
 			)}

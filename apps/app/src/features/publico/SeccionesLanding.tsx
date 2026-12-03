@@ -348,7 +348,7 @@ export function SeccionesLanding({
 									<div className="border border-solid border-texto-inverso/15 bg-panel p-4">
 										<span className="text-texto-inverso-suave">01 WALLET</span>
 										<p className="m-0 mt-1 text-texto-inverso">
-											Freighter / Keyring
+										Varial / Wallet de Testnet
 										</p>
 									</div>
 									<div className="border border-solid border-texto-inverso/15 bg-panel p-4">

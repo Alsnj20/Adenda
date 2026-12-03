@@ -36,7 +36,7 @@ export type {
 
 /**
  * Build and prepare a Soroban SAC `transfer(from, to: W…, amount: i128)` transaction
- * via Stellar RPC, returning the prepared XDR string ready for Freighter signing.
+ * via Stellar RPC, returning the prepared XDR string ready for wallet signing.
  */
 export async function buildBellPushTransferXdr(
 	params: BuildBellPushTransferParams,

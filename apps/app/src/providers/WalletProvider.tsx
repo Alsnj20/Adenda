@@ -147,7 +147,7 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 		void updateBalances()
 	}, [updateBalances, networkPassphrase])
 
-	// Fall back to Freighter / StellarWalletsKit only when no Testnet keyring actors exist
+	// Use Varial and other Stellar Wallets Kit connectors when no Testnet keyring exists.
 	useEffect(() => {
 		if (isTestnetKeyring) {
 			setKitPending(false)

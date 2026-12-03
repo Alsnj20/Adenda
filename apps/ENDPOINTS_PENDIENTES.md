@@ -1,6 +1,6 @@
-# Endpoints pendientes y decisiones de arquitectura (Adenda Frontend)
+# Endpoints pendientes de la interfaz heredada de Adenda
 
-Registro de los endpoints de backend/off-chain (y alcances de contrato) necesarios para llevar las nuevas pantallas de `adenda-flujos.pen` de persistencia local/derivada a producción completa.
+Registro de pendientes para las pantallas heredadas de `adenda-flujos.pen`. El flujo activo usa Better Auth con código por correo y vincula wallets Stellar por SEP-53 dentro del proyecto.
 
 > **Estado actual del stack existente (ya integrado):**
 > - Soroban ABI (24 funciones en `apps/HANDOFF.md`), incluyendo `create_project`, `add_node`, `approve_node`, `submit_delivery`, `finalize_delivery`, `dispute_node`, `resolve_dispute`, `create_amendment`, `sign_amendment`, `cancel_amendment`, `release_batch` y **`cancel_project`** (única operación de cierre; **no** se implementó `pause_project`).
@@ -12,7 +12,7 @@ Registro de los endpoints de backend/off-chain (y alcances de contrato) necesari
 
 | Endpoint propuesto | Pantallas que lo consumen | Comportamiento actual en frontend | Decisión pendiente |
 |---|---|---|---|
-| `POST /api/auth/nonce` + `POST /api/auth/verify` (SIWS / SEP-10) | `/auth`, `/configuracion` | Conexión directa por wallet (Freighter / WalletsKit / Testnet Keyring) + lectura pública sin sesión de servidor. | **Decidir si habrá sesión autenticada por firma de wallet (SEP-10 / JWT)** o si el acceso seguirá siendo 100% wallet-first sin sesiones backend. Si se adopta SEP-10, definir duración del token y si restringe `PUT/POST` de metadatos en `apps/api`. |
+| `POST /api/auth/nonce` + `POST /api/auth/verify` (SIWS / SEP-10) | `/auth`, `/configuracion` | Conexión directa por wallet (Varial / otras wallets / Testnet Keyring) + lectura pública sin sesión de servidor. | **Pendiente solo para la interfaz heredada.** El acceso activo usa OTP por correo y la firma de wallet se vincula por SEP-53 a la membresía del proyecto. |
 | `GET /api/profile` · `PUT /api/profile` | `/auth` (pestaña Crear cuenta), `/configuracion`, `/overview`, `/cliente`, `/subcontratista` | Nombre, correo y rol predeterminado se guardan en `localStorage` (`adenda:perspectiva:perfil`). | **Definir clave primaria del perfil** (por dirección Stellar `G…` única vs cuenta multi-wallet con correo) y si el nombre visible del perfil debe sustituir las etiquetas por defecto en Squads y tableros. |
 
 ---
