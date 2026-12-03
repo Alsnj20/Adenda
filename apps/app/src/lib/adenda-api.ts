@@ -43,7 +43,7 @@ export interface ReportPdfPayload {
 
 export function getApiBaseUrl(): string {
 	const env = (import.meta.env ?? {}) as Record<string, string | undefined>
-	const raw = env.PUBLIC_API_URL || "http://localhost:3001"
+	const raw = env.PUBLIC_API_URL?.trim() || ""
 	return raw.replace(/\/+$/, "")
 }
 
@@ -75,6 +75,7 @@ export async function fetchProjectBundle(
 ): Promise<ApiProjectBundle | null> {
 	try {
 		const res = await fetch(`${getApiBaseUrl()}/api/projects/${pid}/bundle`, {
+			credentials: "include",
 			headers: { Accept: "application/json" },
 		})
 		if (!res.ok) return null
@@ -95,6 +96,7 @@ export async function fetchProjectBundle(
 export async function fetchAllProjectsMeta(): Promise<ProjectMeta[]> {
 	try {
 		const res = await fetch(`${getApiBaseUrl()}/api/projects`, {
+			credentials: "include",
 			headers: { Accept: "application/json" },
 		})
 		if (!res.ok) return []
@@ -122,6 +124,7 @@ export async function saveProjectMetaApi(
 	try {
 		const res = await fetch(`${getApiBaseUrl()}/api/projects/${pid}/meta`, {
 			method: "PUT",
+			credentials: "include",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				name: full.name,
@@ -161,6 +164,7 @@ export async function saveNodeMetaApi(
 			`${getApiBaseUrl()}/api/projects/${pid}/nodes/${nid}`,
 			{
 				method: "PUT",
+				credentials: "include",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					title: full.title,
@@ -200,6 +204,7 @@ export async function saveAmendmentMetaApi(
 			`${getApiBaseUrl()}/api/projects/${pid}/amendments/${aid}`,
 			{
 				method: "PUT",
+				credentials: "include",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					title: full.title,
@@ -235,6 +240,7 @@ export async function addDisputeLogApi(
 			`${getApiBaseUrl()}/api/projects/${pid}/nodes/${nid}/disputes`,
 			{
 				method: "POST",
+				credentials: "include",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					actor: entry.actor,
@@ -270,6 +276,7 @@ export async function fetchProjectDeposits(
 ): Promise<BellDepositRecord[]> {
 	try {
 		const res = await fetch(`${getApiBaseUrl()}/api/projects/${pid}/deposits`, {
+			credentials: "include",
 			headers: { Accept: "application/json" },
 		})
 		if (!res.ok) return []
@@ -294,13 +301,14 @@ export async function downloadProjectReportPdf(
 
 	const res = await fetch(`${getApiBaseUrl()}/api/projects/${pid}/report.pdf`, {
 		method: "POST",
+		credentials: "include",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),
 	})
 
 	if (!res.ok) {
 		throw new Error(
-			`No se pudo generar el reporte PDF (HTTP ${res.status}). Verifica que el backend API esté corriendo en ${getApiBaseUrl()}.`,
+			`No se pudo generar el reporte PDF (HTTP ${res.status}). Verifica que el backend API esté corriendo en ${getApiBaseUrl() || window.location.origin}.`,
 		)
 	}
 

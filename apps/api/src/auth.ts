@@ -9,6 +9,29 @@ const production = process.env.NODE_ENV === "production"
 const secret = process.env.BETTER_AUTH_SECRET
 if (production && (!secret || secret.length < 32)) throw new Error("Set BETTER_AUTH_SECRET for production")
 
+function parseOrigin(raw: string): string | null {
+	try {
+		return new URL(raw.trim()).origin
+	} catch {
+		return null
+	}
+}
+
+export function getTrustedOrigins(): string[] {
+	const origins = new Set<string>([appOrigin])
+	const extra = [process.env.AUTH_BASE_URL, ...(process.env.CORS_ORIGIN || "").split(",")]
+	for (const raw of extra) {
+		if (!raw || raw.trim() === "*") continue
+		const parsed = parseOrigin(raw)
+		if (parsed) origins.add(parsed)
+	}
+	if (!production) {
+		if (origins.has("http://localhost:5173")) origins.add("http://127.0.0.1:5173")
+		if (origins.has("http://127.0.0.1:5173")) origins.add("http://localhost:5173")
+	}
+	return [...origins]
+}
+
 const pool = new Pool({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL })
 const mailer = nodemailer.createTransport(process.env.SMTP_URL || "smtp://localhost:1025")
 
@@ -18,7 +41,7 @@ export function sendMail(to: string, subject: string, text: string) {
 
 export const auth = betterAuth({
 	baseURL: process.env.AUTH_BASE_URL || appOrigin,
-	trustedOrigins: [appOrigin],
+	trustedOrigins: getTrustedOrigins,
 	secret: secret || "development-only-change-me-before-deploy",
 	advanced: { useSecureCookies: production },
 	rateLimit: { enabled: true },

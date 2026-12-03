@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono"
-import { appOrigin } from "../auth"
+import { getTrustedOrigins } from "../auth"
 import type { DisputeAction } from "../db/types"
 import { AdendaApiError } from "./errors"
 
@@ -53,8 +53,7 @@ export async function readJsonBody<T extends Record<string, unknown>>(
 
 export const corsAndOriginGuard: MiddlewareHandler = async (c, next) => {
 	const origin = c.req.header("origin")
-	const authOrigin = new URL(process.env.AUTH_BASE_URL || appOrigin).origin
-	const allowed = origin === appOrigin || origin === authOrigin
+	const allowed = Boolean(origin && getTrustedOrigins().includes(origin))
 	if (c.req.method === "OPTIONS") {
 		const headers: Record<string, string> = {
 			Vary: "Origin",

@@ -45,6 +45,25 @@ describe("auth & role matrix (integrated Hono + Better Auth + PGlite)", () => {
 			)
 			expect(badOrigin.status).toBe(403)
 			expect(await badOrigin.json()).toEqual({ error: "Untrusted origin" })
+
+			const loopback = await app.request(
+				req("/api/business-applications", { session: "business", origin: "http://127.0.0.1:5173", body: {} }),
+			)
+			expect(loopback.status).toBe(202)
+			expect(loopback.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:5173")
+
+			const prevCors = process.env.CORS_ORIGIN
+			process.env.CORS_ORIGIN = "http://192.168.1.50:5173"
+			try {
+				const customOrigin = await app.request(
+					req("/api/business-applications", { session: "business", origin: "http://192.168.1.50:5173", body: {} }),
+				)
+				expect(customOrigin.status).toBe(202)
+				expect(customOrigin.headers.get("access-control-allow-origin")).toBe("http://192.168.1.50:5173")
+			} finally {
+				if (prevCors === undefined) delete process.env.CORS_ORIGIN
+				else process.env.CORS_ORIGIN = prevCors
+			}
 		})
 	})
 
