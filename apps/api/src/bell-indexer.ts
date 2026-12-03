@@ -19,11 +19,11 @@ const pageSize = 200
 
 export function bellConfig(): BellConfig | null {
 	const startRaw = process.env.BELL_START_LEDGER?.trim()
-	if (!startRaw) return null
 	const contractId = process.env.BELL_CONTRACT_ID?.trim() || process.env.PUBLIC_ADENDA_CONTRACT_ID?.trim()
 	const tokenId = process.env.USDC_SAC?.trim() || process.env.PUBLIC_USDC_CONTRACT_ID?.trim()
-	const startLedger = Number(startRaw)
-	if (!contractId || !tokenId || !Number.isSafeInteger(startLedger) || startLedger <= 0) {
+	if (!contractId || !tokenId) return null
+	const startLedger = startRaw ? Number(startRaw) : 0
+	if (!Number.isSafeInteger(startLedger) || startLedger < 0 || (startRaw && startLedger === 0)) {
 		throw new Error("Bell requires a contract, token and positive deployment ledger")
 	}
 	const rpcUrl = process.env.SOROBAN_RPC_URL?.trim()
@@ -91,7 +91,7 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 	if (chain.passphrase !== Networks.TESTNET) throw new Error("Bell RPC must be Stellar Testnet")
 	const [current] = await sql`SELECT latest_ledger FROM relayer_cursors WHERE network = ${network} AND contract_id = ${config.contractId}`
 	const checkpoint = Number(current?.latest_ledger ?? 0)
-	const start = checkpoint ? checkpoint + 1 : config.startLedger
+	const start = checkpoint ? checkpoint + 1 : config.startLedger || health.latestLedger
 	if (start < health.oldestLedger) throw new Error(`Bell event history gap at ledger ${start}`)
 	if (start > health.latestLedger) return
 	const window = config.batchLimit ?? 100

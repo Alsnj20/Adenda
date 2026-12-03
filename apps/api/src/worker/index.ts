@@ -20,14 +20,13 @@ async function main(): Promise<void> {
 
 	const config = bellConfig()
 	if (!config) {
-		// Idle until stopped so Docker Compose (restart: unless-stopped) does not restart-loop.
-		console.log("[bell-worker] BELL_START_LEDGER is unset; idling until stopped")
+		console.log("[bell-worker] Bell contract or token is not configured; idling until stopped")
 		await stop.promise
 		return
 	}
 
 	const sql = createPgPool()
-	console.log(`[bell-worker] indexing ${config.contractId} from ledger ${config.startLedger} (interval=${pollIntervalMs}ms, batch=${config.batchLimit ?? 100})`)
+	console.log(`[bell-worker] indexing ${config.contractId} from ${config.startLedger || "latest Testnet ledger"} (interval=${pollIntervalMs}ms, batch=${config.batchLimit ?? 100})`)
 	try {
 		while (!stopped) {
 			try {

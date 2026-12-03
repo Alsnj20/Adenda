@@ -20,7 +20,7 @@ pnpm --dir apps --filter @stellar-scaffold/ui-react dev
 - **pgAdmin** (optional): `docker compose -f apps/docker-compose.yml --profile tools up -d pgadmin` → `http://localhost:5050` (`admin@example.com` / `adenda`)
 - **API Base URL**: `http://localhost:3001` (frontend proxies `/api` automatically; both `http://localhost:5173` and `http://127.0.0.1:5173` are trusted in dev, plus extra origins in `CORS_ORIGIN`)
 - **Frontend**: `http://localhost:5173`
-- **Bell Indexer**: Set `BELL_START_LEDGER` in `apps/.env` to a recent Testnet ledger when testing Bell deposit indexing; otherwise `bell-relayer` idles cleanly.
+- **Bell Indexer**: Configure the Bell contract, token, and Testnet RPC. If `BELL_START_LEDGER` is blank, the worker starts at the current Testnet ledger and indexes new demo activity; set it only when replaying recent history.
 - **Local fixtures / demo scripts**: `apps/scripts/seed-production-demo.ts` and `apps/scripts/new-flow.ts` are local Testnet fixture scripts; room-scoped API writes require an authenticated Better Auth session, active room membership/role, and a SEP-53 linked wallet.
 
 ---

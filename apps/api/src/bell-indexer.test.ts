@@ -40,7 +40,7 @@ test("Bell receipts preserve exact amounts and distinguish transfers in the same
 	expect(decodeDeposit({ ...transfer("first", 2n), contractId: issuer, inSuccessfulContractCall: false }, config)).toBeNull()
 })
 
-test("bellConfig supports env fallbacks, batchLimit, and returns null when start ledger is unset", () => {
+test("bellConfig supports env fallbacks and starts at the latest ledger when no replay cursor is set", () => {
 	const keys = [
 		"BELL_START_LEDGER", "BELL_CONTRACT_ID", "PUBLIC_ADENDA_CONTRACT_ID",
 		"USDC_SAC", "PUBLIC_USDC_CONTRACT_ID", "SOROBAN_RPC_URL",
@@ -51,12 +51,13 @@ test("bellConfig supports env fallbacks, batchLimit, and returns null when start
 	try {
 		clear()
 		expect(bellConfig()).toBeNull()
-		process.env.BELL_START_LEDGER = "   "
-		expect(bellConfig()).toBeNull()
-
-		process.env.BELL_START_LEDGER = "4200"
 		process.env.PUBLIC_ADENDA_CONTRACT_ID = contractId
 		process.env.PUBLIC_USDC_CONTRACT_ID = tokenId
+		expect(bellConfig()?.startLedger).toBe(0)
+		process.env.BELL_START_LEDGER = "   "
+		expect(bellConfig()?.startLedger).toBe(0)
+
+		process.env.BELL_START_LEDGER = "4200"
 		expect(bellConfig()).toEqual({
 			contractId, tokenId, startLedger: 4200,
 			rpcUrl: "https://soroban-testnet.stellar.org", batchLimit: 100,

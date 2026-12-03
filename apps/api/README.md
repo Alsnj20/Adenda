@@ -21,7 +21,7 @@ DATABASE_URL=postgres://adenda:adenda@localhost:5439/adenda bun src/entries/migr
 # 3. Dev API (:3001)
 pnpm --filter @adenda/api dev
 
-# 4. Worker (separate shell; needs USDC_SAC + BELL_CONTRACT_ID, see .env.example)
+# 4. Worker (separate shell; needs contract + token IDs, see .env.example; blank BELL_START_LEDGER starts at the latest Testnet ledger)
 pnpm --filter @adenda/api worker
 
 # 5. Tests (hermetic: in-process PGlite + FakeRpcPort — no docker, no network)
