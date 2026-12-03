@@ -1,0 +1,39 @@
+@layer scaffold, theme, utilities;
+@import "@stellar-scaffold/app-lib/styles.css" layer(scaffold);
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme static {
+	--breakpoint-lateral: 60rem;
+	--color-fondo: #f6f7f9;
+	--color-superficie: #fff;
+	--color-texto: #171625;
+	--color-texto-secundario: #53596a;
+	--color-borde: #dee1e8;
+	--color-navegacion: #171526;
+	--color-panel: #24213a;
+	--color-texto-inverso: #fff;
+	--color-texto-inverso-suave: #c9c5dd;
+	--color-accion: #99f17b;
+	--color-accion-texto: #142916;
+	--color-exito-fondo: #dcfce7;
+	--color-exito-texto: #166534;
+	--color-revision-fondo: #fef3c7;
+	--color-revision-texto: #78350f;
+	--color-progreso-fondo: #e7ebe8;
+	--color-progreso: #35a85b;
+	--color-riesgo-fondo: #fee2e2;
+	--color-riesgo-texto: #991b1b;
+	--color-foco: #6746bd;
+	--font-marca: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+	--font-app: Inter, system-ui, sans-serif;
+	--font-etiqueta: "Azeret Mono", ui-monospace, monospace;
+	--radius-control: 6px;
+	--radius-panel: 10px;
+	--spacing-adenda-1: 4px;
+	--spacing-adenda-2: 8px;
+	--spacing-adenda-3: 12px;
+	--spacing-adenda-4: 16px;
+	--spacing-adenda-6: 24px;
+	--spacing-adenda-8: 32px;
+}

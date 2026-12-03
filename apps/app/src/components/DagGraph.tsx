@@ -1,5 +1,5 @@
-import React, { useMemo } from "react"
-import type { NodeView } from "../lib/adenda-client"
+import { type FC, useMemo } from "react"
+import { type NodeView } from "../lib/adenda-client"
 import { formatUsdc } from "../lib/adenda-format"
 import {
 	type SemaphoreColor,
@@ -7,7 +7,7 @@ import {
 	layoutAdendaGraph,
 } from "../lib/adenda-graph"
 import { getNodeMeta } from "../lib/adenda-meta"
-import styles from "./adenda.module.css"
+import { panel } from "../styles/controles"
 
 export interface DagGraphProps {
 	projectId: bigint
@@ -20,17 +20,17 @@ const SEMAPHORE_HEX: Record<
 	SemaphoreColor,
 	{ dot: string; border: string; bg: string }
 > = {
-	green: { dot: "#16a34a", border: "#86efac", bg: "#f0fdf4" },
-	yellow: { dot: "#eab308", border: "#fde047", bg: "#fefce8" },
-	red: { dot: "#dc2626", border: "#fca5a5", bg: "#fef2f2" },
-	gray: { dot: "#64748b", border: "#cbd5e1", bg: "#f8fafc" },
+	green: { dot: "#35a85b", border: "#86efac", bg: "#dcfce7" },
+	yellow: { dot: "#b45309", border: "#fcd34d", bg: "#fef3c7" },
+	red: { dot: "#991b1b", border: "#fca5a5", bg: "#fee2e2" },
+	gray: { dot: "#53596a", border: "#dee1e8", bg: "#f6f7f9" },
 }
 
 const STATUS_ES: Record<string, string> = {
 	Draft: "Borrador",
 	Funded: "Fondeado",
 	Delivered: "Entregado (7d)",
-	Disputed: "En Disputa",
+	Disputed: "En disputa",
 	Approved: "Aprobado",
 	Released: "Pagado",
 	Cancelled: "Cancelado",
@@ -41,7 +41,7 @@ function truncate(text: string, maxLen: number): string {
 	return `${text.slice(0, maxLen - 1)}…`
 }
 
-export const DagGraph: React.FC<DagGraphProps> = ({
+export const DagGraph: FC<DagGraphProps> = ({
 	projectId,
 	nodes,
 	selectedNodeId,
@@ -73,24 +73,27 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 
 	if (nodes.length === 0) {
 		return (
-			<section className={styles.sectionCard}>
-				<div className={styles.sectionHeader}>
-					<h2 className={styles.sectionTitle}>Grafo de entregables (DAG)</h2>
-				</div>
-				<div className={styles.emptyState}>
+			<section className={`${panel} grid gap-3 md:p-6`}>
+				<h2 className="m-0 font-marca text-lg font-bold text-texto">
+					Mapa de entregables (DAG)
+				</h2>
+				<p className="m-0 rounded-control bg-fondo p-4 text-sm text-texto-secundario">
 					Este proyecto aún no tiene nodos registrados.
-				</div>
+				</p>
 			</section>
 		)
 	}
 
 	if (layoutResult.error || !layoutResult.layout) {
 		return (
-			<section className={styles.sectionCard}>
-				<div className={styles.sectionHeader}>
-					<h2 className={styles.sectionTitle}>Grafo de entregables (DAG)</h2>
-				</div>
-				<div className={`${styles.alertBox} ${styles.alertError}`}>
+			<section className={`${panel} grid gap-3 md:p-6`}>
+				<h2 className="m-0 font-marca text-lg font-bold text-texto">
+					Mapa de entregables (DAG)
+				</h2>
+				<div
+					className="rounded-control border border-riesgo-texto/20 bg-riesgo-fondo p-3 text-sm text-riesgo-texto"
+					role="alert"
+				>
 					{layoutResult.error}
 				</div>
 			</section>
@@ -101,41 +104,45 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 	const allNodes = layers.flat()
 
 	return (
-		<section className={styles.sectionCard}>
-			<div className={styles.sectionHeader}>
+		<section className={`${panel} grid min-w-0 gap-4 md:p-6`}>
+			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div>
-					<h2 className={styles.sectionTitle}>Grafo de entregables (DAG)</h2>
-					<p className={styles.sectionSubtitle}>
-						Haz clic en cualquier nodo para inspeccionar o editar sus metadatos
-						off-chain.
+					<h2 className="m-0 font-marca text-lg font-bold text-texto">
+						Mapa de entregables (DAG)
+					</h2>
+					<p className="mt-1 mb-0 text-sm text-texto-secundario">
+						Haz clic en cualquier nodo para ver historial o editar sus metadatos
+						locales.
 					</p>
 				</div>
-				<div className={styles.dagLegend}>
-					<span className={styles.dagLegendItem}>
-						<span className={`${styles.dot} ${styles.dotGreen}`} /> Aprobado /
+				<div className="flex flex-wrap gap-3 text-xs text-texto-secundario">
+					<span className="inline-flex items-center gap-1.5">
+						<span className="size-2.5 rounded-full bg-progreso" /> Aprobado /
 						Pagado
 					</span>
-					<span className={styles.dagLegendItem}>
-						<span className={`${styles.dot} ${styles.dotYellow}`} /> Fondeado /
-						Bloqueado
+					<span className="inline-flex items-center gap-1.5">
+						<span className="size-2.5 rounded-full bg-revision-texto" />{" "}
+						Fondeado / Bloqueado
 					</span>
-					<span className={styles.dagLegendItem}>
-						<span className={`${styles.dot} ${styles.dotRed}`} /> Sin fondeo
+					<span className="inline-flex items-center gap-1.5">
+						<span className="size-2.5 rounded-full bg-riesgo-texto" /> Sin
+						fondeo
 					</span>
-					<span className={styles.dagLegendItem}>
-						<span className={`${styles.dot} ${styles.dotGray}`} /> Cancelado
+					<span className="inline-flex items-center gap-1.5">
+						<span className="size-2.5 rounded-full bg-texto-secundario" />{" "}
+						Cancelado
 					</span>
 				</div>
 			</div>
 
-			<div className={styles.dagViewport}>
+			<div className="overflow-x-auto rounded-control border border-borde bg-fondo p-2">
 				<svg
 					width={width}
 					height={height}
 					viewBox={`0 0 ${width} ${height}`}
 					role="img"
 					aria-label="Grafo acíclico dirigido de entregables del proyecto"
-					style={{ display: "block" }}
+					className="block"
 				>
 					<defs>
 						<marker
@@ -147,11 +154,10 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 							markerHeight="7"
 							orient="auto-start-reverse"
 						>
-							<path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+							<path d="M 0 1 L 10 5 L 0 9 z" fill="#53596a" />
 						</marker>
 					</defs>
 
-					{/* Directional Edges */}
 					{edges.map((edge) => {
 						const midX = (edge.fromX + edge.toX) / 2
 						const d = `M ${edge.fromX} ${edge.fromY} C ${midX} ${edge.fromY}, ${midX} ${edge.toY}, ${edge.toX - 3} ${edge.toY}`
@@ -160,14 +166,14 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 								key={`${edge.from}-${edge.to}`}
 								d={d}
 								fill="none"
-								stroke="#94a3b8"
+								stroke="#53596a"
+								strokeOpacity={0.6}
 								strokeWidth={2}
 								markerEnd="url(#adenda-dag-arrow)"
 							/>
 						)
 					})}
 
-					{/* Node Cards */}
 					{allNodes.map((gNode) => {
 						const node = gNode.data
 						const sem = getNodeSemaphore(node)
@@ -182,7 +188,7 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 							<g
 								key={gNode.id}
 								transform={`translate(${gNode.x}, ${gNode.y})`}
-								className={styles.dagNodeGroup}
+								className="cursor-pointer"
 								onClick={() => onSelectNode(node.id)}
 								role="button"
 								tabIndex={0}
@@ -200,19 +206,18 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 									rx={10}
 									ry={10}
 									fill={palette.bg}
-									stroke={isSelected ? "#4f46e5" : palette.border}
+									stroke={isSelected ? "#6746bd" : palette.border}
 									strokeWidth={isSelected ? 2.5 : 1.5}
 								/>
 
-								{/* Status dot + ID + Status pill */}
 								<circle cx={16} cy={20} r={5.5} fill={palette.dot} />
 								<text
 									x={28}
 									y={24}
 									fontSize="12"
 									fontWeight="700"
-									fill="#475569"
-									fontFamily="Inconsolata, monospace"
+									fill="#53596a"
+									fontFamily="Azeret Mono, ui-monospace, monospace"
 								>
 									#{gNode.id}
 								</text>
@@ -221,33 +226,31 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 									y={24}
 									fontSize="11"
 									fontWeight="600"
-									fill="#475569"
+									fill="#53596a"
 									textAnchor="end"
 									fontFamily="Inter, system-ui, sans-serif"
 								>
 									{statusLabel}
 								</text>
 
-								{/* Title */}
 								<text
 									x={14}
 									y={49}
 									fontSize="14"
 									fontWeight="700"
-									fill="#0f172a"
-									fontFamily="Inter, system-ui, sans-serif"
+									fill="#171625"
+									fontFamily="Plus Jakarta Sans, Inter, sans-serif"
 								>
 									{truncate(title, 20)}
 								</text>
 
-								{/* Amount + Blocked/Funded hint */}
 								<text
 									x={14}
 									y={73}
 									fontSize="13"
 									fontWeight="600"
-									fill="#1e293b"
-									fontFamily="Inconsolata, monospace"
+									fill="#171625"
+									fontFamily="Azeret Mono, ui-monospace, monospace"
 								>
 									{formatUsdc(node.amount, { compact: true })}
 								</text>
@@ -255,7 +258,7 @@ export const DagGraph: React.FC<DagGraphProps> = ({
 									x={gNode.width - 12}
 									y={73}
 									fontSize="11"
-									fill={node.blocked ? "#b45309" : "#64748b"}
+									fill={node.blocked ? "#78350f" : "#53596a"}
 									textAnchor="end"
 									fontFamily="Inter, system-ui, sans-serif"
 								>

@@ -25,6 +25,7 @@
     "react-router-dom": "^7.18.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
     "@types/lodash": "^4.17.24",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
@@ -37,6 +38,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "prettier": "^3.8.3",
+    "tailwindcss": "4.3.5",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vite-plugin-wasm": "^3.6.0",

@@ -275,10 +275,14 @@ function normalizeProject(raw: Record<string, unknown>): Project {
 		version: toBigInt(raw.version),
 		node_count: toBigInt(raw.node_count),
 		amendment_count: toBigInt(raw.amendment_count),
-		pending_amendment_id:
-			raw.pending_amendment_id != null
-				? toBigInt(raw.pending_amendment_id)
-				: null,
+		...(Object.hasOwn(raw, "pending_amendment_id")
+			? {
+					pending_amendment_id:
+						raw.pending_amendment_id != null
+							? toBigInt(raw.pending_amendment_id)
+							: null,
+				}
+			: {}),
 		meta_hash: bytesToHex(raw.meta_hash),
 		cancelled: Boolean(raw.cancelled),
 		...(raw.usdc ? { usdc: String(raw.usdc) } : {}),
@@ -315,14 +319,14 @@ function normalizeAmendment(raw: Record<string, unknown>): Amendment {
 			? { base_version: toBigInt(raw.base_version) }
 			: {}),
 		changes: Array.isArray(raw.changes)
-			? raw.changes.map((c) => normalizeNodeChange(c as Record<string, unknown>))
+			? raw.changes.map((c) =>
+					normalizeNodeChange(c as Record<string, unknown>),
+				)
 			: [],
 		required_signers: Array.isArray(raw.required_signers)
 			? raw.required_signers.map(String)
 			: [],
-		signatures: Array.isArray(raw.signatures)
-			? raw.signatures.map(String)
-			: [],
+		signatures: Array.isArray(raw.signatures) ? raw.signatures.map(String) : [],
 		required_funding: toBigInt(raw.required_funding),
 		funded_so_far: toBigInt(raw.funded_so_far),
 		meta_hash: bytesToHex(raw.meta_hash),
@@ -394,13 +398,11 @@ function encodeNodeChange(change: NodeChange): xdr.ScVal {
 	const entries: xdr.ScMapEntry[] = [
 		new xdr.ScMapEntry({
 			key: nativeToScVal("amount", { type: "symbol" }),
-			val:
-				change.amount != null ? encodeI128(change.amount) : encodeVoid(),
+			val: change.amount != null ? encodeI128(change.amount) : encodeVoid(),
 		}),
 		new xdr.ScMapEntry({
 			key: nativeToScVal("deadline", { type: "symbol" }),
-			val:
-				change.deadline != null ? encodeU64(change.deadline) : encodeVoid(),
+			val: change.deadline != null ? encodeU64(change.deadline) : encodeVoid(),
 		}),
 		new xdr.ScMapEntry({
 			key: nativeToScVal("dependencies", { type: "symbol" }),
@@ -415,13 +417,11 @@ function encodeNodeChange(change: NodeChange): xdr.ScVal {
 		}),
 		new xdr.ScMapEntry({
 			key: nativeToScVal("payee", { type: "symbol" }),
-			val:
-				change.payee != null ? encodeAddress(change.payee) : encodeVoid(),
+			val: change.payee != null ? encodeAddress(change.payee) : encodeVoid(),
 		}),
 		new xdr.ScMapEntry({
 			key: nativeToScVal("target", { type: "symbol" }),
-			val:
-				change.target != null ? encodeU64(change.target) : encodeVoid(),
+			val: change.target != null ? encodeU64(change.target) : encodeVoid(),
 		}),
 	]
 	return xdr.ScVal.scvMap(entries)

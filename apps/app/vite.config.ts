@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import wasm from "vite-plugin-wasm"
@@ -8,7 +9,7 @@ import wasm from "vite-plugin-wasm"
 // generated clients ship their own copy). The plugin's bare-specifier
 // rewrite breaks resolution from nested client trees under Vite 8.
 export default defineConfig({
-	plugins: [react(), wasm()],
+	plugins: [react(), wasm(), tailwindcss()],
 	build: {
 		target: "esnext",
 	},

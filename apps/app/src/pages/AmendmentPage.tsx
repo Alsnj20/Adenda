@@ -1,13 +1,12 @@
-import React, { useMemo, useState } from "react"
+import { type FC, useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { SignFundPanel } from "../components/SignFundPanel"
-import styles from "../components/amendment.module.css"
+import { TarjetaCambiosAdenda } from "../features/adendas/TarjetaCambiosAdenda"
 import { useAmendment } from "../hooks/useAmendment"
 import { useNotification } from "../hooks/useNotification"
 import { useProjectMeta } from "../hooks/useProjectMeta"
 import { parseAdendaError } from "../lib/adenda-errors"
-import { formatDeadline, formatUsdc, shortAddr } from "../lib/adenda-format"
-import { getNodeMeta } from "../lib/adenda-meta"
+import { botonSecundario, enlaceAccion, panel } from "../styles/controles"
 
 function parseBigIntParam(val: string | undefined): bigint | undefined {
 	if (!val || !/^\d+$/.test(val)) return undefined
@@ -19,7 +18,7 @@ function parseBigIntParam(val: string | undefined): bigint | undefined {
 	}
 }
 
-export const AmendmentPage: React.FC = () => {
+export const AmendmentPage: FC = () => {
 	const { pid, aid } = useParams<{ pid: string; aid: string }>()
 	const { addNotification } = useNotification()
 	const [copiedLink, setCopiedLink] = useState(false)
@@ -42,7 +41,8 @@ export const AmendmentPage: React.FC = () => {
 		useProjectMeta(projectId)
 
 	const amendmentMeta = useMemo(
-		() => (amendmentId != null ? getAmendmentMetaFromBundle(amendmentId) : null),
+		() =>
+			amendmentId != null ? getAmendmentMetaFromBundle(amendmentId) : null,
 		[amendmentId, getAmendmentMetaFromBundle],
 	)
 
@@ -59,16 +59,15 @@ export const AmendmentPage: React.FC = () => {
 
 	if (projectId == null || amendmentId == null) {
 		return (
-			<div className={styles.pageContainer}>
-				<div className={styles.topBar}>
-					<Link to="/" className={styles.backLink}>
-						← Volver al inicio
-					</Link>
-				</div>
-				<div className={styles.errorBox} role="alert">
-					<span>
-						Identificador de proyecto o adenda inválido en la URL.
-					</span>
+			<div className={`${panel} grid gap-4`}>
+				<Link to="/" className={`${enlaceAccion} w-fit text-texto-secundario`}>
+					<span aria-hidden="true">←</span> Volver a proyectos
+				</Link>
+				<div
+					className="rounded-control border border-riesgo-texto/20 bg-riesgo-fondo p-4 text-sm font-medium text-riesgo-texto"
+					role="alert"
+				>
+					Identificador de proyecto o adenda inválido en la URL.
 				</div>
 			</div>
 		)
@@ -76,16 +75,17 @@ export const AmendmentPage: React.FC = () => {
 
 	if (isLoading) {
 		return (
-			<div className={styles.pageContainer}>
-				<div className={styles.topBar}>
-					<Link to={`/p/${projectId.toString()}`} className={styles.backLink}>
-						← Volver al proyecto
-					</Link>
-				</div>
-				<div className={styles.loadingBox}>
+			<div className={`${panel} grid gap-3 p-6`}>
+				<Link
+					to={`/p/${projectId.toString()}`}
+					className={`${enlaceAccion} w-fit text-texto-secundario`}
+				>
+					<span aria-hidden="true">←</span> Volver al proyecto
+				</Link>
+				<p className="m-0 text-sm text-texto-secundario" role="status">
 					Cargando Adenda #{amendmentId.toString()} del Proyecto #
-					{projectId.toString()} desde Stellar Testnet…
-				</div>
+					{projectId.toString()} desde Stellar…
+				</p>
 			</div>
 		)
 	}
@@ -95,19 +95,23 @@ export const AmendmentPage: React.FC = () => {
 			? parseAdendaError(error).message
 			: "No se pudo cargar la adenda solicitada."
 		return (
-			<div className={styles.pageContainer}>
-				<div className={styles.topBar}>
-					<Link to={`/p/${projectId.toString()}`} className={styles.backLink}>
-						← Volver al proyecto
-					</Link>
-				</div>
-				<div className={styles.errorBox} role="alert">
-					<span>{errMsg}</span>
+			<div className={`${panel} grid gap-4`}>
+				<Link
+					to={`/p/${projectId.toString()}`}
+					className={`${enlaceAccion} w-fit text-texto-secundario`}
+				>
+					<span aria-hidden="true">←</span> Volver al proyecto
+				</Link>
+				<div
+					className="rounded-control border border-riesgo-texto/20 bg-riesgo-fondo p-4 text-sm font-medium text-riesgo-texto"
+					role="alert"
+				>
+					{errMsg}
 				</div>
 				<div>
 					<button
 						type="button"
-						className={styles.btnSecondary}
+						className={`${botonSecundario} cursor-pointer`}
 						onClick={() => void refetch()}
 					>
 						Reintentar
@@ -124,33 +128,31 @@ export const AmendmentPage: React.FC = () => {
 		amendmentMeta?.rationale ||
 		"Propuesta de modificación contractual registrada on-chain en Adenda."
 
-	const getNodeName = (nid: bigint): string => {
-		const meta = getNodeMeta(projectId, nid)
-		return meta?.title
-			? `#${nid.toString()} · ${meta.title}`
-			: `Nodo #${nid.toString()}`
-	}
-
 	return (
-		<div className={styles.pageContainer}>
-			{/* Top Navigation & Actions */}
-			<div className={styles.topBar}>
-				<Link to={`/p/${projectId.toString()}`} className={styles.backLink}>
-					← Volver al proyecto
+		<div className="grid gap-6 text-texto">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<Link
+					to={`/p/${projectId.toString()}`}
+					className={`${enlaceAccion} text-texto-secundario`}
+				>
+					<span aria-hidden="true">←</span> Volver al proyecto
 				</Link>
 
-				<div className={styles.btnRow}>
+				<div className="flex flex-wrap items-center gap-2">
 					<span
-						className={`${styles.statusBadge} ${amendment.executed ? styles.statusExecuted : styles.statusPending}`}
+						className={`rounded-control px-3 py-1 text-xs font-semibold ${
+							amendment.executed
+								? "bg-exito-fondo text-exito-texto"
+								: "bg-revision-fondo text-revision-texto"
+						}`}
 					>
 						{amendment.executed
-							? `✅ Ejecutada v${project.version.toString()}`
-							: "⏳ Pendiente"}
+							? `Ejecutada · v${project.version.toString()}`
+							: "Pendiente"}
 					</span>
-
 					<button
 						type="button"
-						className={styles.btnSecondary}
+						className={`${botonSecundario} cursor-pointer`}
 						onClick={() => void handleCopyLink()}
 					>
 						{copiedLink ? "Enlace copiado ✓" : "Copiar enlace"}
@@ -158,98 +160,25 @@ export const AmendmentPage: React.FC = () => {
 				</div>
 			</div>
 
-			{/* Header Card */}
-			<header className={styles.headerCard}>
-				<div className={styles.headerTop}>
-					<div>
-						<div className={styles.projectTag}>
-							{projectMeta?.name || `Proyecto #${projectId.toString()}`} · v
-							{project.version.toString()}
-						</div>
-						<h1 className={styles.pageTitle}>{title}</h1>
-					</div>
-				</div>
-				<p className={styles.rationale}>{rationale}</p>
+			<header className={`${panel} grid gap-2 md:p-6`}>
+				<p className="m-0 font-etiqueta text-xs text-texto-secundario uppercase">
+					{projectMeta?.name || `Proyecto #${projectId.toString()}`} · v
+					{project.version.toString()}
+				</p>
+				<h1 className="m-0 font-marca text-[clamp(1.625rem,3vw,2.25rem)] leading-tight font-extrabold text-texto">
+					{title}
+				</h1>
+				<p className="m-0 text-sm leading-relaxed text-texto-secundario">
+					{rationale}
+				</p>
 			</header>
 
-			{/* Summary of amendment.changes */}
-			<section className={styles.panelCard}>
-				<div className={styles.cardHeader}>
-					<h2 className={styles.cardTitle}>
-						Cambios propuestos ({amendment.changes.length})
-					</h2>
-					<span className={styles.sectionHint}>
-						Fondeo adicional requerido:{" "}
-						<strong>{formatUsdc(amendment.required_funding)}</strong>
-					</span>
-				</div>
+			<TarjetaCambiosAdenda
+				projectId={projectId}
+				dashboard={dashboard}
+				amendment={amendment}
+			/>
 
-				<div className={styles.changesList}>
-					{amendment.changes.map((change, idx) => {
-						const isModify = change.target != null
-						const existingNode = isModify
-							? dashboard.nodes.find((n) => n.id === change.target)
-							: undefined
-
-						return (
-							<div key={idx} className={styles.changeItem}>
-								<div className={styles.changeHeader}>
-									<span>
-										{isModify
-											? getNodeName(change.target!)
-											: `Nuevo entregable #${idx + 1}`}
-									</span>
-									<span
-										className={
-											isModify ? styles.changeBadgeMod : styles.changeBadgeNew
-										}
-									>
-										{isModify ? "Modificación" : "Nuevo nodo"}
-									</span>
-								</div>
-
-								{change.amount != null && (
-									<p className={styles.changeDetail}>
-										Monto:{" "}
-										<strong>
-											{existingNode && !amendment.executed
-												? `${formatUsdc(existingNode.amount, { compact: true })} → `
-												: ""}
-											{formatUsdc(change.amount)}
-										</strong>
-									</p>
-								)}
-
-								{change.deadline != null && (
-									<p className={styles.changeDetail}>
-										Fecha límite:{" "}
-										<strong>{formatDeadline(change.deadline)}</strong>
-									</p>
-								)}
-
-								{change.payee != null && (
-									<p className={styles.changeDetail}>
-										Proveedor: <code>{shortAddr(change.payee)}</code>
-									</p>
-								)}
-
-								{change.dependencies != null && (
-									<p className={styles.changeDetail}>
-										Dependencias:{" "}
-										{change.dependencies.length === 0
-											? "Ninguna"
-											: change.dependencies
-													.map((d) => `#${d.toString()}`)
-													.join(", ")}
-									</p>
-								)}
-							</div>
-						)
-					})}
-				</div>
-			</section>
-
-			{/* Sign & Bell CAP-84 Push+Claim Panel */}
 			<SignFundPanel
 				projectId={projectId}
 				amendmentId={amendmentId}
