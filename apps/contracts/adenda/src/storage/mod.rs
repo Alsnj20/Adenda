@@ -1,6 +1,6 @@
-//! Typed access to persistent storage. No business rules here.
-
 pub mod amendment;
+pub mod config;
 pub mod keys;
 pub mod node;
 pub mod project;
+pub mod vault;

@@ -1,4 +1,4 @@
-use soroban_sdk::{Address, Env, contractevent};
+use soroban_sdk::{Address, BytesN, Env, Vec, contractevent};
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,7 +17,9 @@ pub struct FundsLocked {
 pub struct BatchReleased {
     #[topic]
     pub project_id: u64,
-    pub count: u32,
+    pub node_ids: Vec<u64>,
+    pub total_amount: i128,
+    pub fee_amount: i128,
 }
 
 #[contractevent]
@@ -26,6 +28,33 @@ pub struct ProjectCancelled {
     #[topic]
     pub project_id: u64,
     pub refundable: i128,
+}
+
+#[contractevent]
+pub struct ProjectCompleted {
+    #[topic]
+    pub project_id: u64,
+    pub completed_at: u64,
+}
+
+#[contractevent]
+pub struct DepositClaimed {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub receipt: BytesN<32>,
+    pub amendment_id: u64,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct DepositRefunded {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub receipt: BytesN<32>,
+    pub sender: Address,
+    pub amount: i128,
 }
 
 pub fn funds_locked(
@@ -46,8 +75,20 @@ pub fn funds_locked(
     .publish(env);
 }
 
-pub fn batch_released(env: &Env, project_id: u64, count: u32) {
-    BatchReleased { project_id, count }.publish(env);
+pub fn batch_released(
+    env: &Env,
+    project_id: u64,
+    node_ids: Vec<u64>,
+    total_amount: i128,
+    fee_amount: i128,
+) {
+    BatchReleased {
+        project_id,
+        node_ids,
+        total_amount,
+        fee_amount,
+    }
+    .publish(env);
 }
 
 pub fn project_cancelled(env: &Env, project_id: u64, refundable: i128) {
