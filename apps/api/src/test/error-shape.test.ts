@@ -1,78 +1,94 @@
 import { describe, expect, test } from "bun:test"
-import { Keypair } from "@stellar/stellar-sdk"
-import {
-	WALLET_HEADER_ACCOUNT,
-	WALLET_HEADER_SIGNATURE,
-	WALLET_HEADER_TIMESTAMP,
-	buildSignPayload,
-} from "../auth/wallet"
-import { makeTestApp, withTestDb } from "./harness"
+import { appOrigin } from "../auth"
+import { makeFakeAuth, makeTestApp, withTestDb, type FakeSession } from "./harness"
 
-function sign(
-	keypair: Keypair,
-	method: string,
-	path: string,
-	body: string,
-	timestamp: number,
-): Record<string, string> {
-	const account = keypair.publicKey()
-	const payload = buildSignPayload({ account, body, method, path, timestamp })
-	return {
-		[WALLET_HEADER_ACCOUNT]: account,
-		[WALLET_HEADER_SIGNATURE]: Buffer.from(
-			keypair.sign(new TextEncoder().encode(payload)),
-		).toString("base64"),
-		[WALLET_HEADER_TIMESTAMP]: String(timestamp),
-	}
-}
+const sessions = new Map<string, FakeSession>([
+	["user", { id: "u-err", email: "user@adenda.test", name: "User", emailVerified: true, sessionId: "s-err" }],
+])
 
-describe("error-shape contract (real app + real PGlite)", () => {
-	test("unknown route → 404 JSON { error: { message } }, no leak", async () => {
-		await withTestDb(async (testDb) => {
-			const app = makeTestApp(testDb.sql)
-			const res = await app.request("/api/does-not-exist")
-			expect(res.status).toBe(404)
-			const body = (await res.json()) as { error?: { message?: unknown } }
-			expect(body.error?.message).toBe("No encontrado.")
-		})
-	})
+describe("error-shape contract ({ error: string } across 404/400/401/500)", () => {
+	test("unknown route returns 404 { error: string }", async () => {
+		await withTestDb(async ({ sql }) => {
+			const app = makeTestApp(sql, makeFakeAuth(sessions, sql))
 
-	test("zod failure → 400 JSON with Spanish message", async () => {
-		await withTestDb(async (testDb) => {
-			const app = makeTestApp(testDb.sql)
-			const keypair = Keypair.random()
-			const now = Math.floor(Date.now() / 1000)
-			const path = "/api/projects/1/meta"
-			const body = JSON.stringify({ name: "", client: "" })
-			const res = await app.request(
-				new Request(`http://localhost:3001${path}`, {
-					method: "PUT",
-					headers: {
-						"Content-Type": "application/json",
-						...sign(keypair, "PUT", path, body, now),
-					},
-					body,
+			const pub = await app.request("/does-not-exist")
+			expect(pub.status).toBe(404)
+			const pubBody = (await pub.json()) as { error?: unknown }
+			expect(typeof pubBody.error).toBe("string")
+			expect(String(pubBody.error).length).toBeGreaterThan(0)
+
+			const authed = await app.request(
+				new Request(new URL("/api/does-not-exist", appOrigin), {
+					headers: { "x-test-session": "user" },
 				}),
 			)
-			expect(res.status).toBe(400)
-			const payload = (await res.json()) as { error?: { message?: unknown } }
-			expect(typeof payload.error?.message).toBe("string")
-			expect(String(payload.error?.message).length >= 1).toBe(true)
+			expect(authed.status).toBe(404)
+			const authedBody = (await authed.json()) as { error?: unknown }
+			expect(typeof authedBody.error).toBe("string")
 		})
 	})
 
-	test("unknown throw → 500 generic ES message, internals never leak", async () => {
-		await withTestDb(async (testDb) => {
-			const app = makeTestApp(testDb.sql)
+	test("missing session returns 401 { error: string }", async () => {
+		await withTestDb(async ({ sql }) => {
+			const app = makeTestApp(sql, makeFakeAuth(sessions, sql))
+			const res = await app.request("/api/projects")
+			expect(res.status).toBe(401)
+			const body = (await res.json()) as { error?: unknown }
+			expect(typeof body.error).toBe("string")
+			expect(String(body.error).length).toBeGreaterThan(0)
+		})
+	})
+
+	test("malformed JSON and invalid params return 400 { error: string }", async () => {
+		await withTestDb(async ({ sql }) => {
+			const app = makeTestApp(sql, makeFakeAuth(sessions, sql))
+
+			const malformed = await app.request(
+				new Request(new URL("/api/rooms", appOrigin), {
+					method: "POST",
+					headers: {
+						Origin: appOrigin,
+						"Content-Type": "application/json",
+						"x-test-session": "user",
+					},
+					body: "{not-valid-json",
+				}),
+			)
+			expect(malformed.status).toBe(400)
+			const malformedBody = (await malformed.json()) as { error?: unknown }
+			expect(typeof malformedBody.error).toBe("string")
+
+			const invalid = await app.request(
+				new Request(new URL("/api/rooms", appOrigin), {
+					method: "POST",
+					headers: {
+						Origin: appOrigin,
+						"Content-Type": "application/json",
+						"x-test-session": "user",
+					},
+					body: JSON.stringify({ name: "" }),
+				}),
+			)
+			expect(invalid.status).toBe(400)
+			const invalidBody = (await invalid.json()) as { error?: unknown }
+			expect(typeof invalidBody.error).toBe("string")
+		})
+	})
+
+	test("unhandled throw returns 500 { error: string } without leaking internals or stack", async () => {
+		await withTestDb(async ({ sql }) => {
+			const app = makeTestApp(sql, makeFakeAuth(sessions, sql))
 			app.get("/__boom", () => {
 				throw new Error("secret-db-password-must-not-leak")
 			})
 			const res = await app.request("/__boom")
 			expect(res.status).toBe(500)
 			const text = await res.text()
-			expect(text.includes("secret-db-password-must-not-leak")).toBe(false)
-			const body = JSON.parse(text) as { error?: { message?: unknown } }
-			expect(body.error?.message).toBe("Error interno del servidor.")
+			expect(text).not.toContain("secret-db-password-must-not-leak")
+			expect(text).not.toContain("error-shape.test.ts")
+			const body = JSON.parse(text) as { error?: unknown }
+			expect(typeof body.error).toBe("string")
+			expect(String(body.error).length).toBeGreaterThan(0)
 		})
 	})
 })

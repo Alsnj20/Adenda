@@ -6,7 +6,7 @@ import { createPgPool, runMigrations } from "../db/index"
 import { canonicalJson, sha256Hex } from "../lib/hash"
 import { generateProjectReportPdf } from "../services/pdf-report"
 import { encodePdfText } from "../services/pdf-writer"
-import { createApp } from "../workflow"
+import { createApp } from "../bootstrap/app"
 import type { ProjectBundle } from "../db/types"
 
 describe("hash utilities", () => {
@@ -191,8 +191,8 @@ test.skipIf(!databaseUrl || !mailpit)("email sign-in and invitations grant only 
 		const { projectId } = await created.json() as { projectId: string }
 		const [namespace] = await sql<{ metadata_pid: string }[]>`
 			SELECT metadata_pid::text FROM projects WHERE project_id = ${projectId}`
-		expect(Number(namespace.metadata_pid)).toBeLessThan(0)
-		expect(await sql`SELECT pid FROM projects_meta WHERE pid = ${namespace.metadata_pid}`).toHaveLength(0)
+		expect(Number(namespace?.metadata_pid)).toBeLessThan(0)
+		expect(await sql`SELECT pid FROM projects_meta WHERE pid = ${namespace!.metadata_pid}`).toHaveLength(0)
 
 		const invited = await request(`/api/rooms/${projectId}/invitations`, { email: client, role: "client" }, businessCookie)
 		expect(invited.status).toBe(201)
@@ -211,7 +211,7 @@ test.skipIf(!databaseUrl || !mailpit)("email sign-in and invitations grant only 
 		expect(membership.map((row) => row.role)).toEqual(["client"])
 		await sql`UPDATE projects SET status = 'active' WHERE project_id = ${projectId}`
 		const [clientAccount] = await sql`SELECT user_id FROM app_users WHERE email = ${client}`
-		const revoke = await app.fetch(new Request(new URL(`/api/rooms/${projectId}/members/${clientAccount.user_id}`, appOrigin), {
+		const revoke = await app.fetch(new Request(new URL(`/api/rooms/${projectId}/members/${clientAccount!.user_id}`, appOrigin), {
 			method: "DELETE", headers: { Origin: appOrigin, Cookie: businessCookie },
 		}))
 		expect(revoke.status).toBe(409)
