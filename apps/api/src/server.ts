@@ -1,18 +1,7 @@
-import { createPgPool, runMigrations } from "./db"
-import { countProjects } from "./repo-projects"
-import { createApp } from "./routes"
+import { boot } from "./entries/server"
 
-export { createApp } from "./routes"
+export { createApp } from "./http/routes"
 
 if (import.meta.main) {
-	const sql = createPgPool()
-	await runMigrations(sql)
-	const app = createApp(sql)
-	const port = Number(process.env.PORT || 3001)
-	const server = Bun.serve({
-		port,
-		fetch: app.fetch,
-	})
-	const projects = await countProjects(sql)
-	console.log(`[adenda-api] listening on http://localhost:${server.port} (postgres projects: ${projects})`)
+	await boot()
 }

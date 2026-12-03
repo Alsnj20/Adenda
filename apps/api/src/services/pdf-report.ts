@@ -1,5 +1,5 @@
 import { CONTENT_WIDTH, MARGIN_X, MIN_CONTENT_Y, PAGE_HEIGHT, PAGE_WIDTH, PdfWriter, wrapText } from "./pdf-writer"
-import type { DisputeLog, NodeMeta, OnChainNodeSnapshot, PdfReportInput } from "./types"
+import type { DisputeLog, NodeMeta, OnChainNodeSnapshot, PdfReportInput } from "../db/types"
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined)
 const usdc = (v: number | undefined): string => (v === undefined || !Number.isFinite(v) ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`)

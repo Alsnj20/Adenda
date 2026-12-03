@@ -2,21 +2,20 @@ import {
 	Account,
 	BASE_FEE,
 	Contract,
-	Networks,
 	TransactionBuilder,
 	nativeToScVal,
 	scValToNative,
 	xdr,
-} from "../../app-lib/sdk"
+} from "@stellar/stellar-sdk"
+import { loadEnv } from "../lib/env"
 import type {
 	OnChainDashboardSnapshot,
 	OnChainNodeSnapshot,
 	OnChainProjectSnapshot,
 	OnChainSnapshot,
-} from "./types"
+} from "../db/types"
 
 const SIM_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
-const DEFAULT_RPC_URL = "https://soroban-testnet.stellar.org"
 
 function bytesToHex(val: unknown): string | undefined {
 	if (typeof val === "string" && val.length > 0) return val.toLowerCase()
@@ -46,7 +45,7 @@ async function simulateCall(
 	pid: number,
 ): Promise<unknown | null> {
 	const contract = new Contract(contractId)
-	const passphrase = process.env.PUBLIC_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET
+	const passphrase = loadEnv().NETWORK_PASSPHRASE
 	const tx = new TransactionBuilder(new Account(SIM_ACCOUNT, "0"), {
 		fee: BASE_FEE,
 		networkPassphrase: passphrase,
@@ -120,9 +119,9 @@ export async function fetchOnChainSnapshot(
 	pid: number,
 	contractIdOverride?: string,
 ): Promise<OnChainSnapshot | null> {
-	const contractId = contractIdOverride || process.env.PUBLIC_ADENDA_CONTRACT_ID || ""
+	const contractId = contractIdOverride || loadEnv().ADENDA_CONTRACT_ID || ""
 	if (!contractId) return null
-	const rpcUrl = process.env.PUBLIC_STELLAR_RPC_URL || DEFAULT_RPC_URL
+	const rpcUrl = loadEnv().STELLAR_RPC_URL
 	try {
 		const [projRaw, dashRaw] = await Promise.all([
 			simulateCall(rpcUrl, contractId, "get_project", pid),

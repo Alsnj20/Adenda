@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { createPgPool, runMigrations } from "./db"
-import { canonicalJson, sha256Hex } from "./hash"
-import { generateProjectReportPdf } from "./pdf-report"
-import { encodePdfText } from "./pdf-writer"
-import { createApp } from "./routes"
-import type { ProjectBundle } from "./types"
+import { createPgPool, runMigrations } from "../db"
+import { canonicalJson, sha256Hex } from "../lib/hash"
+import { generateProjectReportPdf } from "../services/pdf-report"
+import { encodePdfText } from "../services/pdf-writer"
+import { createApp } from "../http/routes"
+import type { ProjectBundle } from "../db/types"
 
 describe("hash utilities", () => {
 	test("canonicalJson produces deterministic sorted keys", () => {

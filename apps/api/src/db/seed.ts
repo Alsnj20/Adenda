@@ -1,4 +1,4 @@
-import { createPgPool, runMigrations } from "./db"
+import { createPgPool, runMigrations } from "./index"
 import { upsertAmendment, upsertNode } from "./repo-nodes"
 import { upsertProject } from "./repo-projects"
 
