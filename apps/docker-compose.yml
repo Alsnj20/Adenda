@@ -1,3 +1,42 @@
+# ==============================================================================
+# Adenda local stack — dev defaults are live; everything below this block is
+# COMMENTED reference (no behavior change). Prod notes:
+#  - Bake `adenda-api` once (api/Dockerfile, context apps/) and pin by digest;
+#    never build on prod hosts. Serve N replicas of `api` behind TLS.
+#  - Secrets via environment / vault (never commit): POSTGRES_PASSWORD,
+#    CORS_ORIGIN, STELLAR_RPC_URL/SOROBAN_RPC_URL, ADENDA_CONTRACT_ID,
+#    USDC_SAC, BELL_CONTRACT_ID. See apps/api/.env.example for the full matrix.
+#  - Postgres: managed DB in prod (this `postgres` service is dev-only);
+#    keep daily pg_dump + WAL archiving and test restores.
+#  - Migrate/rollback: `migrate` re-runs 001_init.sql (IF NOT EXISTS, safe to
+#    re-run); rollback = restore from backup (no down-migrations by design).
+#  - Backup sidecar example (uncomment + schedule via cron/systemd):
+#      # backup:
+#      #   image: postgres:17-alpine
+#      #   depends_on: [postgres]
+#      #   environment:
+#      #     PGPASSWORD: ${POSTGRES_PASSWORD:-adenda}
+#      #   volumes:
+#      #     - ./backups:/backups
+#      #   entrypoint: ["sh", "-c", "pg_dump -h postgres -U adenda adenda | gzip > /backups/adenda-$$(date +%F).sql.gz"]
+#      #   restart: "no"
+#  - Env matrix (dev default → ci → prod):
+#      DATABASE_URL:        dev postgres://adenda:adenda@localhost:5439/adenda (compose service `postgres`)
+#                           ci  unused — hermetic bun tests run on in-process PGlite, no live DB
+#                           prod managed Postgres URL injected as secret
+#      PORT:                dev 3001 · prod 3001 (or platform-assigned)
+#      CORS_ORIGIN:         dev http://localhost:5173 · prod https://<app-domain>
+#      STELLAR_RPC_URL:     dev/ci soroban-testnet default · prod mainnet RPC (api reads)
+#      SOROBAN_RPC_URL:     worker (bell-relayer) read endpoint, defaults to soroban-testnet
+#      NETWORK_PASSPHRASE:  dev "Test SDF Network ; September 2015" · prod "Public Global Stellar Network ; September 2015"
+#      ADENDA_CONTRACT_ID:  dev "" (unset) · prod deployed contract id (secret/env)
+#      USDC_SAC:            dev placeholder SAC · prod real USDC SAC issuer (worker, secret/env)
+#      BELL_CONTRACT_ID:    dev placeholder · prod deployed Bell contract (worker, secret/env)
+#      BELL_BATCH_LIMIT:    dev/ci 100 · prod tune 100-500 (worker poll page size)
+#      BELL_POLL_INTERVAL_MS: dev 15000 · prod 15000 (worker cadence; reconcile every 4th poll)
+#      BELL_PARTIES:        dev "" (all) · prod optional "pid:aid,pid:aid" filter
+# ==============================================================================
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -17,6 +56,8 @@ services:
       timeout: 5s
       retries: 10
 
+  # Optional dev tooling: pgAdmin latest is flaky in some environments.
+  # The DB is always reachable directly at localhost:5439 (adenda/adenda).
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: adenda-pgadmin
@@ -34,6 +75,70 @@ services:
     volumes:
       - adenda_pgadmin_data:/var/lib/pgadmin
       - ./pgadmin-servers.json:/pgadmin4/servers.json:ro
+
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:latest
+    container_name: adenda-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://adenda:adenda@postgres:5432/adenda
+    command: ["bun", "src/entries/migrate.ts"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:latest
+    container_name: adenda-api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://adenda:adenda@postgres:5432/adenda
+      PORT: 3001
+      CORS_ORIGIN: http://localhost:5173
+      STELLAR_RPC_URL: https://soroban-testnet.stellar.org
+    ports:
+      - "3001:3001"
+    command: ["bun", "src/server.ts"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e "fetch(''http://localhost:3001/api/health'').then((r) => { if
+          (!r.ok) process.exit(1) })"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  bell-relayer:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:latest
+    container_name: adenda-relayer
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://adenda:adenda@postgres:5432/adenda
+      STELLAR_RPC_URL: ${STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
+      USDC_SAC: ${USDC_SAC:-CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ}
+      BELL_CONTRACT_ID: ${BELL_CONTRACT_ID:-CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL}
+      BELL_BATCH_LIMIT: ${BELL_BATCH_LIMIT:-100}
+      BELL_POLL_INTERVAL_MS: ${BELL_POLL_INTERVAL_MS:-15000}
+      BELL_PARTIES: ${BELL_PARTIES:-}
+    command: ["bun", "src/worker/index.ts"]
+    restart: unless-stopped
 
 volumes:
   adenda_pg_data:
