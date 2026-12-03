@@ -1,11 +1,131 @@
-use soroban_sdk::{Env, Vec};
+use soroban_sdk::{Address, BytesN, Env, Vec, token};
 
 use crate::core::types::{Node, NodeStatus, PayoutMode};
 use crate::core::utils::contains_u64;
 use crate::error::AdendaError;
 use crate::events;
-use crate::modules::vault_adapter;
+use crate::modules::{amendment as amendment_actions, project as project_actions, vault_adapter};
+use crate::storage::keys::{DataKey, bump_persistent};
 use crate::storage::{amendment, config, node, project};
+
+fn reserve_receipt(env: &Env, receipt: &BytesN<32>) -> Result<(), AdendaError> {
+    let key = DataKey::DepositReceipt(receipt.clone());
+    if env.storage().persistent().has(&key) {
+        return Err(AdendaError::AlreadyExecuted);
+    }
+    env.storage().persistent().set(&key, &true);
+    bump_persistent(env, &key);
+    Ok(())
+}
+
+pub fn claim_node_deposit_receipt(
+    env: &Env,
+    project_id: u64,
+    receipt: BytesN<32>,
+    amount: i128,
+    allocations: Vec<(u64, i128)>,
+) -> Result<(), AdendaError> {
+    config::get_platform_admin(env).require_auth();
+    if amount <= 0 || allocations.is_empty() || allocations.len() > 20 {
+        return Err(AdendaError::InvalidAmount);
+    }
+    let mut total = 0i128;
+    let mut seen = Vec::new(env);
+    for (id, value) in allocations.iter() {
+        if value <= 0 || contains_u64(&seen, id) {
+            return Err(AdendaError::InvalidAmount);
+        }
+        total = total.checked_add(value).ok_or(AdendaError::InvalidAmount)?;
+        seen.push_back(id);
+    }
+    if total != amount {
+        return Err(AdendaError::InvalidAmount);
+    }
+    reserve_receipt(env, &receipt)?;
+    for (id, value) in allocations {
+        project_actions::claim_node_deposit(env, project_id, id, value)?;
+    }
+    events::settlement::DepositClaimed {
+        project_id,
+        receipt,
+        amendment_id: 0,
+        amount,
+    }
+    .publish(env);
+    Ok(())
+}
+
+pub fn claim_amendment_deposit_receipt(
+    env: &Env,
+    project_id: u64,
+    amendment_id: u64,
+    receipt: BytesN<32>,
+    amount: i128,
+) -> Result<bool, AdendaError> {
+    config::get_platform_admin(env).require_auth();
+    reserve_receipt(env, &receipt)?;
+    let executed = amendment_actions::claim_push_deposit(env, project_id, amendment_id, amount)?;
+    events::settlement::DepositClaimed {
+        project_id,
+        receipt,
+        amendment_id,
+        amount,
+    }
+    .publish(env);
+    Ok(executed)
+}
+
+pub fn refund_deposit_receipt(
+    env: &Env,
+    project_id: u64,
+    receipt: BytesN<32>,
+    sender: Address,
+    amount: i128,
+) -> Result<(), AdendaError> {
+    let cfg = config::get_config(env);
+    cfg.platform_admin.require_auth();
+    if amount <= 0 || sender == env.current_contract_address() {
+        return Err(AdendaError::InvalidAmount);
+    }
+    if vault_adapter::unallocated(env, &cfg.usdc) < amount {
+        return Err(AdendaError::VaultUnderfunded);
+    }
+    reserve_receipt(env, &receipt)?;
+    token::Client::new(env, &cfg.usdc).transfer(&env.current_contract_address(), &sender, &amount);
+    events::settlement::DepositRefunded {
+        project_id,
+        receipt,
+        sender,
+        amount,
+    }
+    .publish(env);
+    Ok(())
+}
+
+pub fn complete_project(env: &Env, project_id: u64) -> Result<(), AdendaError> {
+    config::get_platform_admin(env).require_auth();
+    let mut project = project::get_active(env, project_id)?;
+    if project.cancelled
+        || project.node_count == 0
+        || project.pending_amendment_id.is_some()
+        || project::get_project_allocated(env, project_id) != 0
+    {
+        return Err(AdendaError::InvalidChange);
+    }
+    for id in 1..=project.node_count {
+        if node::get(env, project_id, id)?.status != NodeStatus::Released {
+            return Err(AdendaError::AllDeliverablesRequired);
+        }
+    }
+    project.completed = true;
+    project::set(env, &project);
+    events::settlement::ProjectCompleted {
+        project_id,
+        completed_at: env.ledger().timestamp(),
+    }
+    .publish(env);
+    Ok(())
+}
 
 fn split_fee(amount: i128, fee_bps: u32) -> Result<(i128, i128), AdendaError> {
     let fee = amount
@@ -17,7 +137,7 @@ fn split_fee(amount: i128, fee_bps: u32) -> Result<(i128, i128), AdendaError> {
 }
 
 pub fn release_batch(env: &Env, project_id: u64, node_ids: Vec<u64>) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled || node_ids.is_empty() {
         return Err(AdendaError::InvalidChange);
     }
@@ -73,7 +193,7 @@ pub fn release_batch(env: &Env, project_id: u64, node_ids: Vec<u64>) -> Result<(
 }
 
 pub fn cancel_project(env: &Env, project_id: u64, by_arbiter: bool) -> Result<i128, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
+    let mut proj = project::get_active(env, project_id)?;
     if by_arbiter {
         match &proj.arbiter {
             Some(arb) => arb.require_auth(),

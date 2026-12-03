@@ -1,4 +1,4 @@
-use soroban_sdk::{Address, Env, Vec, contractevent};
+use soroban_sdk::{Address, BytesN, Env, Vec, contractevent};
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -28,6 +28,33 @@ pub struct ProjectCancelled {
     #[topic]
     pub project_id: u64,
     pub refundable: i128,
+}
+
+#[contractevent]
+pub struct ProjectCompleted {
+    #[topic]
+    pub project_id: u64,
+    pub completed_at: u64,
+}
+
+#[contractevent]
+pub struct DepositClaimed {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub receipt: BytesN<32>,
+    pub amendment_id: u64,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct DepositRefunded {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub receipt: BytesN<32>,
+    pub sender: Address,
+    pub amount: i128,
 }
 
 pub fn funds_locked(

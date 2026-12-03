@@ -1,4 +1,4 @@
-use soroban_sdk::{Address, Env, contracttype};
+use soroban_sdk::{Address, BytesN, Env, contracttype};
 
 pub const INSTANCE_LIFETIME_THRESHOLD: u32 = 17_280;
 pub const INSTANCE_BUMP_AMOUNT: u32 = 518_400;
@@ -19,6 +19,7 @@ pub enum DataKey {
     Version(u64, u64),
     AllocatedTotal(Address),
     ProjectAllocated(u64),
+    DepositReceipt(BytesN<32>),
 }
 
 pub fn bump_instance(env: &Env) {

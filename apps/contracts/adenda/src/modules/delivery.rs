@@ -12,7 +12,7 @@ pub fn submit_delivery(
     node_id: u64,
     evidence_hash: Option<BytesN<32>>,
 ) -> Result<u64, AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -44,7 +44,7 @@ pub fn submit_delivery(
 }
 
 pub fn finalize_delivery(env: &Env, project_id: u64, node_id: u64) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -69,7 +69,7 @@ pub fn dispute_node(
     node_id: u64,
     evidence_hash: Option<BytesN<32>>,
 ) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -94,7 +94,7 @@ pub fn resolve_dispute(
     node_id: u64,
     approve: bool,
 ) -> Result<NodeStatus, AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }

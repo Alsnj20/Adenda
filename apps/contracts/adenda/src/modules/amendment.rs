@@ -9,7 +9,7 @@ use crate::events;
 use crate::modules::amendment_apply::try_execute;
 use crate::modules::amendment_validate::validate_changes;
 use crate::modules::vault_adapter;
-use crate::storage::{amendment, config, node, project};
+use crate::storage::{amendment, node, project};
 
 pub fn create_amendment(
     env: &Env,
@@ -17,7 +17,7 @@ pub fn create_amendment(
     changes: Vec<NodeChange>,
     meta_hash: Option<BytesN<32>>,
 ) -> Result<u64, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
+    let mut proj = project::get_active(env, project_id)?;
     proj.admin.require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
@@ -71,7 +71,7 @@ pub fn sign_amendment(
     amendment_id: u64,
     signer: Address,
 ) -> Result<bool, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
+    let mut proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -105,8 +105,7 @@ pub fn claim_push_deposit(
     amendment_id: u64,
     amount: i128,
 ) -> Result<bool, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
-    config::get_platform_admin(env).require_auth();
+    let mut proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -147,7 +146,7 @@ pub fn cancel_amendment(
     amendment_id: u64,
     caller: Address,
 ) -> Result<i128, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
+    let mut proj = project::get_active(env, project_id)?;
     caller.require_auth();
     if caller != proj.admin && caller != proj.funder {
         return Err(AdendaError::Unauthorized);

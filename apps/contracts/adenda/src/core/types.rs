@@ -34,6 +34,7 @@ pub struct Project {
     pub pending_amendment_id: Option<u64>,
     pub meta_hash: Option<BytesN<32>>,
     pub cancelled: bool,
+    pub completed: bool,
 }
 
 #[contracttype]

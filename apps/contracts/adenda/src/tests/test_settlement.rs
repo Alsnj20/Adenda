@@ -7,6 +7,112 @@ use crate::error::AdendaError;
 use crate::tests::setup::{self, INITIAL_FUNDER_BALANCE, balance, ids, push_usdc};
 
 #[test]
+fn verified_genesis_receipt_is_atomic_and_closeout_freezes_a_settled_project() {
+    let env = Env::default();
+    let ctx = setup::init(&env);
+    let pid = ctx.client.create_project(
+        &ctx.admin,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    let payee = Address::generate(&env);
+    let receipt = setup::hash32(&env, 7);
+    let invalid = Vec::from_array(&env, [(1u64, 2_000i128), (2, 500)]);
+    let allocations = Vec::from_array(&env, [(1u64, 2_000i128), (2, 1_000)]);
+    assert_eq!(
+        ctx.client.try_complete_project(&pid),
+        Err(Ok(AdendaError::InvalidChange))
+    );
+    ctx.client
+        .add_node(&pid, &payee, &2_000, &10, &ids(&env, &[]), &None);
+    ctx.client
+        .add_node(&pid, &payee, &1_000, &20, &ids(&env, &[1]), &None);
+    push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 3_000);
+    assert_eq!(
+        ctx.client
+            .try_claim_node_deposit_receipt(&pid, &receipt, &3_000, &invalid),
+        Err(Ok(AdendaError::InvalidAmount)),
+    );
+    let overfunded = Vec::from_array(&env, [(1u64, 1_500i128), (2, 1_500)]);
+    assert_eq!(
+        ctx.client
+            .try_claim_node_deposit_receipt(&pid, &receipt, &3_000, &overfunded),
+        Err(Ok(AdendaError::Overfunding)),
+    );
+    assert_eq!(ctx.client.get_project_allocated(&pid), 0);
+
+    ctx.client
+        .claim_node_deposit_receipt(&pid, &receipt, &3_000, &allocations);
+    assert!(
+        env.auths()
+            .iter()
+            .all(|(address, _)| address == &ctx.platform_admin)
+    );
+    assert_eq!(
+        ctx.client
+            .try_claim_node_deposit_receipt(&pid, &receipt, &3_000, &allocations),
+        Err(Ok(AdendaError::AlreadyExecuted)),
+    );
+    assert_eq!(
+        ctx.client.try_complete_project(&pid),
+        Err(Ok(AdendaError::InvalidChange))
+    );
+    ctx.client.approve_node(&pid, &1, &ctx.funder);
+    ctx.client.approve_node(&pid, &2, &ctx.funder);
+    ctx.client.release_batch(&pid, &ids(&env, &[1, 2]));
+    ctx.client.complete_project(&pid);
+    assert_eq!(env.auths()[0].0, ctx.platform_admin);
+    assert!(ctx.client.get_project(&pid).completed);
+    assert_eq!(
+        ctx.client.try_cancel_project(&pid, &false),
+        Err(Ok(AdendaError::InvalidChange))
+    );
+    assert_eq!(
+        ctx.client
+            .try_add_node(&pid, &payee, &1_000, &30, &ids(&env, &[]), &None),
+        Err(Ok(AdendaError::InvalidChange)),
+    );
+}
+
+#[test]
+fn late_receipt_refund_uses_only_unallocated_tokens_and_cannot_repeat() {
+    let env = Env::default();
+    let ctx = setup::init(&env);
+    let pid = ctx.client.create_project(
+        &ctx.admin,
+        &ctx.funder,
+        &None,
+        &crate::core::types::PayoutMode::ByDeliverable,
+        &None,
+    );
+    let receipt = setup::hash32(&env, 8);
+    ctx.client
+        .add_node(&pid, &ctx.admin, &1_000, &10, &ids(&env, &[]), &None);
+    push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 1_000);
+    ctx.client.claim_node_deposit(&pid, &1, &1_000);
+    assert_eq!(
+        ctx.client
+            .try_refund_deposit_receipt(&pid, &receipt, &ctx.funder, &1_000),
+        Err(Ok(AdendaError::VaultUnderfunded)),
+    );
+    ctx.client.approve_node(&pid, &1, &ctx.funder);
+    ctx.client.release_batch(&pid, &ids(&env, &[1]));
+    ctx.client.complete_project(&pid);
+    push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 2_000);
+    ctx.client
+        .refund_deposit_receipt(&pid, &receipt, &ctx.funder, &1_000);
+    assert_eq!(
+        ctx.client
+            .try_refund_deposit_receipt(&pid, &receipt, &ctx.funder, &1_000),
+        Err(Ok(AdendaError::AlreadyExecuted)),
+    );
+    assert!(ctx.client.get_project(&pid).completed);
+    assert_eq!(balance(&env, &ctx.token, &ctx.contract_id), 1_000);
+}
+
+#[test]
 fn release_requires_approval_and_funding_and_transfers_sac() {
     let env = Env::default();
     let ctx = setup::init(&env);

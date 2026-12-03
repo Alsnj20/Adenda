@@ -42,6 +42,7 @@ pub fn create_project(
             pending_amendment_id: None,
             meta_hash: meta_hash.clone(),
             cancelled: false,
+            completed: false,
         },
     );
     project::save_version(
@@ -67,7 +68,7 @@ pub fn add_node(
     dependencies: Vec<u64>,
     meta_hash: Option<BytesN<32>>,
 ) -> Result<u64, AdendaError> {
-    let mut proj = project::get(env, project_id)?;
+    let mut proj = project::get_active(env, project_id)?;
     proj.admin.require_auth();
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
@@ -126,8 +127,7 @@ pub fn claim_node_deposit(
     node_id: u64,
     amount: i128,
 ) -> Result<NodeStatus, AdendaError> {
-    let proj = project::get(env, project_id)?;
-    config::get_platform_admin(env).require_auth();
+    let proj = project::get_active(env, project_id)?;
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
@@ -179,7 +179,7 @@ pub fn approve_node(
     node_id: u64,
     approver: Address,
 ) -> Result<(), AdendaError> {
-    let proj = project::get(env, project_id)?;
+    let proj = project::get_active(env, project_id)?;
     approver.require_auth();
     if approver != proj.funder && proj.arbiter.as_ref() != Some(&approver) {
         return Err(AdendaError::Unauthorized);

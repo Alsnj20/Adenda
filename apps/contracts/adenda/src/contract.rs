@@ -53,13 +53,25 @@ impl AdendaContract {
         )
     }
 
+    #[cfg(test)]
     pub fn claim_node_deposit(
         env: &Env,
         project_id: u64,
         node_id: u64,
         amount: i128,
     ) -> Result<NodeStatus, AdendaError> {
+        crate::storage::config::get_platform_admin(env).require_auth();
         project::claim_node_deposit(env, project_id, node_id, amount)
+    }
+
+    pub fn claim_node_deposit_receipt(
+        env: &Env,
+        project_id: u64,
+        receipt: BytesN<32>,
+        amount: i128,
+        allocations: Vec<(u64, i128)>,
+    ) -> Result<(), AdendaError> {
+        settlement::claim_node_deposit_receipt(env, project_id, receipt, amount, allocations)
     }
 
     pub fn approve_node(
@@ -120,13 +132,39 @@ impl AdendaContract {
         amendment::sign_amendment(env, project_id, amendment_id, signer)
     }
 
+    #[cfg(test)]
     pub fn claim_push_deposit(
         env: &Env,
         project_id: u64,
         amendment_id: u64,
         amount: i128,
     ) -> Result<bool, AdendaError> {
+        crate::storage::config::get_platform_admin(env).require_auth();
         amendment::claim_push_deposit(env, project_id, amendment_id, amount)
+    }
+
+    pub fn claim_amendment_deposit_receipt(
+        env: &Env,
+        project_id: u64,
+        amendment_id: u64,
+        receipt: BytesN<32>,
+        amount: i128,
+    ) -> Result<bool, AdendaError> {
+        settlement::claim_amendment_deposit_receipt(env, project_id, amendment_id, receipt, amount)
+    }
+
+    pub fn refund_deposit_receipt(
+        env: &Env,
+        project_id: u64,
+        receipt: BytesN<32>,
+        sender: Address,
+        amount: i128,
+    ) -> Result<(), AdendaError> {
+        settlement::refund_deposit_receipt(env, project_id, receipt, sender, amount)
+    }
+
+    pub fn complete_project(env: &Env, project_id: u64) -> Result<(), AdendaError> {
+        settlement::complete_project(env, project_id)
     }
 
     pub fn cancel_amendment(

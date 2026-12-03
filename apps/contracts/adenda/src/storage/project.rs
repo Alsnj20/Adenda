@@ -37,6 +37,14 @@ pub fn get(env: &Env, project_id: u64) -> Result<Project, AdendaError> {
     Ok(proj)
 }
 
+pub fn get_active(env: &Env, project_id: u64) -> Result<Project, AdendaError> {
+    let project = get(env, project_id)?;
+    if project.completed {
+        return Err(AdendaError::InvalidChange);
+    }
+    Ok(project)
+}
+
 pub fn set(env: &Env, project: &Project) {
     let key = DataKey::Project(project.id);
     env.storage().persistent().set(&key, project);
