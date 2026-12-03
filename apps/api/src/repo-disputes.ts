@@ -47,8 +47,7 @@ function mapDispute(row: DisputeRow): DisputeLog {
 }
 
 function mapDeposit(row: BellDepositRow): BellDeposit {
-	const status: BellDepositStatus =
-		row.status === "claimed" || row.status === "failed" ? row.status : "detected"
+	const status = mapBellDepositStatus(row.status)
 	return {
 		txHash: row.tx_hash,
 		ledger: Number(row.ledger),
@@ -61,6 +60,12 @@ function mapDeposit(row: BellDepositRow): BellDeposit {
 		detectedAt: toIso(row.detected_at),
 		claimedAt: row.claimed_at ? toIso(row.claimed_at) : null,
 	}
+}
+
+export function mapBellDepositStatus(status: string): BellDepositStatus {
+	return status === "claimed" || status === "failed" || status === "review" || status === "refunded"
+		? status
+		: "detected"
 }
 
 export async function listDisputes(sql: SQL, pid: number): Promise<DisputeLog[]> {
@@ -82,6 +87,7 @@ export async function insertDispute(
 		action: DisputeAction
 		note: string
 		evidenceUri?: string
+		stellarTxHash?: string
 	},
 ): Promise<DisputeLog> {
 	const evidenceUri = input.evidenceUri ?? ""
@@ -94,60 +100,24 @@ export async function insertDispute(
 		evidenceUri,
 	})
 	const rows = (await sql`
-		INSERT INTO dispute_logs (pid, nid, actor, action, note, evidence_uri, evidence_hash)
-		VALUES (${input.pid}, ${input.nid}, ${input.actor}, ${input.action}, ${input.note}, ${evidenceUri}, ${evidenceHash})
+		INSERT INTO dispute_logs (pid, nid, actor, action, note, evidence_uri, evidence_hash, stellar_tx_hash)
+		VALUES (${input.pid}, ${input.nid}, ${input.actor}, ${input.action}, ${input.note}, ${evidenceUri}, ${evidenceHash}, ${input.stellarTxHash ?? null})
+		ON CONFLICT (pid, nid, action, stellar_tx_hash) WHERE stellar_tx_hash IS NOT NULL DO NOTHING
 		RETURNING id, pid, nid, actor, action, note, evidence_uri, evidence_hash, created_at
 	`) as DisputeRow[]
-	if (!rows[0]) throw new Error("Failed to insert dispute log")
-	return mapDispute(rows[0])
+	const [saved] = rows.length ? rows : await sql<DisputeRow[]>`
+		SELECT id, pid, nid, actor, action, note, evidence_uri, evidence_hash, created_at FROM dispute_logs
+		WHERE pid = ${input.pid} AND nid = ${input.nid} AND action = ${input.action} AND stellar_tx_hash = ${input.stellarTxHash}`
+	if (!saved) throw new Error("Failed to insert dispute log")
+	return mapDispute(saved)
 }
 
-export async function listBellDeposits(sql: SQL, pid: number): Promise<BellDeposit[]> {
+export async function listBellDeposits(sql: SQL, pid: number, contract = "legacy"): Promise<BellDeposit[]> {
 	const rows = (await sql`
 		SELECT tx_hash, ledger, pid, aid, mux_id, sender, amount_stroops, status, detected_at, claimed_at
 		FROM bell_deposits
-		WHERE pid = ${pid}
+		WHERE pid = ${pid} AND contract_id = ${contract} AND network = 'testnet'
 		ORDER BY ledger DESC, detected_at DESC
 	`) as BellDepositRow[]
 	return rows.map(mapDeposit)
-}
-
-export async function upsertBellDeposit(
-	sql: SQL,
-	input: {
-		txHash: string
-		ledger: number
-		pid: number
-		aid: number
-		muxId: string
-		sender: string
-		amountStroops: string
-		status?: BellDepositStatus
-	},
-): Promise<BellDeposit> {
-	const status = input.status ?? "detected"
-	const rows = (await sql`
-		INSERT INTO bell_deposits (tx_hash, ledger, pid, aid, mux_id, sender, amount_stroops, status)
-		VALUES (${input.txHash}, ${input.ledger}, ${input.pid}, ${input.aid}, ${input.muxId}, ${input.sender}, ${input.amountStroops}::numeric, ${status})
-		ON CONFLICT (tx_hash) DO UPDATE SET
-			ledger = EXCLUDED.ledger,
-			status = EXCLUDED.status,
-			claimed_at = CASE WHEN EXCLUDED.status = 'claimed' THEN COALESCE(bell_deposits.claimed_at, now()) ELSE bell_deposits.claimed_at END
-		RETURNING tx_hash, ledger, pid, aid, mux_id, sender, amount_stroops, status, detected_at, claimed_at
-	`) as BellDepositRow[]
-	if (!rows[0]) throw new Error(`Failed to persist bell deposit ${input.txHash}`)
-	return mapDeposit(rows[0])
-}
-
-export async function markDepositClaimed(
-	sql: SQL,
-	txHash: string,
-): Promise<BellDeposit | null> {
-	const rows = (await sql`
-		UPDATE bell_deposits
-		SET status = 'claimed', claimed_at = COALESCE(claimed_at, now())
-		WHERE tx_hash = ${txHash}
-		RETURNING tx_hash, ledger, pid, aid, mux_id, sender, amount_stroops, status, detected_at, claimed_at
-	`) as BellDepositRow[]
-	return rows[0] ? mapDeposit(rows[0]) : null
 }

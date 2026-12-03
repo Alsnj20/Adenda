@@ -1,10 +1,14 @@
 import type { BellDepositStatus, DisputeAction } from "./types"
+import { appOrigin } from "./auth"
 
 export function corsHeaders(req: Request): Record<string, string> {
 	const origin = req.headers.get("origin")
-	const allowOrigin = origin === "http://localhost:5173" ? origin : "*"
 	return {
-		"Access-Control-Allow-Origin": allowOrigin,
+		...(origin === appOrigin ? {
+			"Access-Control-Allow-Origin": origin,
+			"Access-Control-Allow-Credentials": "true",
+		} : {}),
+		Vary: "Origin",
 		"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 		"Access-Control-Allow-Headers": "Content-Type, Authorization",
 	}
@@ -68,5 +72,5 @@ export function isDisputeAction(val: unknown): val is DisputeAction {
 }
 
 export function isDepositStatus(val: unknown): val is BellDepositStatus {
-	return val === "detected" || val === "claimed" || val === "failed"
+	return val === "detected" || val === "claimed" || val === "failed" || val === "review" || val === "refunded"
 }

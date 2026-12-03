@@ -52,10 +52,10 @@ export async function getProject(sql: SQL, pid: number): Promise<ProjectMeta | n
 
 export async function upsertProject(
 	sql: SQL,
-	input: { pid: number; name: string; client: string; description?: string },
+	input: { pid: number; name: string; client: string; description?: string; metaHash?: string },
 ): Promise<ProjectMeta> {
 	const description = input.description ?? ""
-	const metaHash = sha256Hex({
+	const metaHash = input.metaHash ?? sha256Hex({
 		pid: input.pid,
 		name: input.name,
 		client: input.client,
@@ -76,12 +76,18 @@ export async function upsertProject(
 	return mapProject(rows[0])
 }
 
-export async function getBundle(sql: SQL, pid: number): Promise<ProjectBundle> {
+export async function getBundle(sql: SQL, pid: number, publicPid = pid): Promise<ProjectBundle> {
 	const [project, nodes, amendments, disputes] = await Promise.all([
 		getProject(sql, pid),
 		listNodes(sql, pid),
 		listAmendments(sql, pid),
 		listDisputes(sql, pid),
 	])
-	return { version: 1, project, nodes, amendments, disputes }
+	return {
+		version: 1,
+		project: project && { ...project, pid: publicPid },
+		nodes: nodes.map((node) => ({ ...node, pid: publicPid })),
+		amendments: amendments.map((amendment) => ({ ...amendment, pid: publicPid })),
+		disputes: disputes.map((dispute) => ({ ...dispute, pid: publicPid })),
+	}
 }

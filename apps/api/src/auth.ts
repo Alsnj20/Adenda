@@ -2,8 +2,14 @@ import { betterAuth } from "better-auth"
 import { emailOTP } from "better-auth/plugins"
 import { Pool } from "pg"
 import nodemailer from "nodemailer"
+import { DEFAULT_DATABASE_URL } from "./db"
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL || "postgres://adenda:adenda@localhost:5439/adenda" })
+export const appOrigin = new URL(process.env.APP_BASE_URL || "http://localhost:5173").origin
+const production = process.env.NODE_ENV === "production"
+const secret = process.env.BETTER_AUTH_SECRET
+if (production && (!secret || secret.length < 32)) throw new Error("Set BETTER_AUTH_SECRET for production")
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL })
 const mailer = nodemailer.createTransport(process.env.SMTP_URL || "smtp://localhost:1025")
 
 export function sendMail(to: string, subject: string, text: string) {
@@ -11,9 +17,11 @@ export function sendMail(to: string, subject: string, text: string) {
 }
 
 export const auth = betterAuth({
-	baseURL: process.env.AUTH_BASE_URL || "http://localhost:3001",
-	secret: process.env.BETTER_AUTH_SECRET || "development-only-change-me-before-deploy",
-	advanced: { useSecureCookies: process.env.NODE_ENV === "production" },
+	baseURL: process.env.AUTH_BASE_URL || appOrigin,
+	trustedOrigins: [appOrigin],
+	secret: secret || "development-only-change-me-before-deploy",
+	advanced: { useSecureCookies: production },
+	rateLimit: { enabled: true },
 	database: pool,
 	emailAndPassword: { enabled: false },
 	plugins: [emailOTP({

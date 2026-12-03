@@ -1,5 +1,5 @@
 export type DisputeAction = "deliver" | "dispute" | "resolve"
-export type BellDepositStatus = "detected" | "claimed" | "failed"
+export type BellDepositStatus = "detected" | "claimed" | "failed" | "review" | "refunded"
 
 export interface ProjectMeta {
 	pid: number
@@ -68,6 +68,9 @@ export interface OnChainNodeSnapshot {
 	amount?: number | string
 	funded_amount?: number | string
 	deadline?: number | string
+	dependencies?: string[]
+	delivered_at?: string
+	review_deadline?: string
 	status?: string
 	blocked?: boolean
 }
@@ -80,6 +83,7 @@ export interface OnChainDashboardSnapshot {
 	coverage_bps?: number
 	at_risk?: number
 	vault_balance?: number | string
+	project_allocated?: string
 	unallocated_vault?: number | string
 	nodes?: OnChainNodeSnapshot[]
 }
@@ -92,8 +96,11 @@ export interface OnChainProjectSnapshot {
 	version?: number | string
 	node_count?: number | string
 	amendment_count?: number | string
+	pending_amendment_id?: string
 	cancelled?: boolean
 	meta_hash?: string
+	payout_mode?: string
+	completed?: boolean
 }
 
 export interface OnChainAmendmentSnapshot {

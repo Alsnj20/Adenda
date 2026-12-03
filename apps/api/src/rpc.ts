@@ -3,13 +3,15 @@ import {
 	BASE_FEE,
 	Contract,
 	Networks,
+	StrKey,
 	TransactionBuilder,
 	nativeToScVal,
 	scValToNative,
 	xdr,
-} from "../../app-lib/sdk"
+} from "@stellar/stellar-sdk"
 import type {
 	OnChainDashboardSnapshot,
+	OnChainAmendmentSnapshot,
 	OnChainNodeSnapshot,
 	OnChainProjectSnapshot,
 	OnChainSnapshot,
@@ -17,6 +19,7 @@ import type {
 
 const SIM_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 const DEFAULT_RPC_URL = "https://soroban-testnet.stellar.org"
+const rpcUrl = () => process.env.PUBLIC_STELLAR_RPC_URL || DEFAULT_RPC_URL
 
 function bytesToHex(val: unknown): string | undefined {
 	if (typeof val === "string" && val.length > 0) return val.toLowerCase()
@@ -43,15 +46,14 @@ async function simulateCall(
 	rpcUrl: string,
 	contractId: string,
 	method: string,
-	pid: number,
+	...ids: (number | string)[]
 ): Promise<unknown | null> {
 	const contract = new Contract(contractId)
-	const passphrase = process.env.PUBLIC_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET
 	const tx = new TransactionBuilder(new Account(SIM_ACCOUNT, "0"), {
 		fee: BASE_FEE,
-		networkPassphrase: passphrase,
+		networkPassphrase: Networks.TESTNET,
 	})
-		.addOperation(contract.call(method, nativeToScVal(BigInt(pid), { type: "u64" })))
+		.addOperation(contract.call(method, ...ids.map((id) => nativeToScVal(BigInt(id), { type: "u64" }))))
 		.setTimeout(30)
 		.build()
 
@@ -84,7 +86,10 @@ function mapProject(raw: Record<string, unknown>): OnChainProjectSnapshot {
 		version: toStr(raw.version),
 		node_count: toStr(raw.node_count),
 		amendment_count: toStr(raw.amendment_count),
+		pending_amendment_id: toStr(raw.pending_amendment_id),
 		cancelled: Boolean(raw.cancelled),
+		completed: Boolean(raw.completed),
+		payout_mode: decodeEnum(raw.payout_mode),
 		meta_hash: bytesToHex(raw.meta_hash),
 	}
 }
@@ -99,6 +104,9 @@ function mapDashboard(raw: Record<string, unknown>): OnChainDashboardSnapshot {
 			amount: toStr(item.amount),
 			funded_amount: toStr(item.funded_amount),
 			deadline: toStr(item.deadline),
+			dependencies: Array.isArray(item.dependencies) ? item.dependencies.map(String) : [],
+			delivered_at: toStr(item.delivered_at),
+			review_deadline: toStr(item.review_deadline),
 			status: decodeEnum(item.status),
 			blocked: Boolean(item.blocked),
 		}
@@ -111,32 +119,76 @@ function mapDashboard(raw: Record<string, unknown>): OnChainDashboardSnapshot {
 		coverage_bps: typeof raw.coverage_bps === "number" ? raw.coverage_bps : Number(raw.coverage_bps ?? 0),
 		at_risk: typeof raw.at_risk === "number" ? raw.at_risk : Number(raw.at_risk ?? 0),
 		vault_balance: toStr(raw.vault_balance),
+		project_allocated: toStr(raw.project_allocated),
 		unallocated_vault: toStr(raw.unallocated_vault),
 		nodes,
 	}
 }
 
 export async function fetchOnChainSnapshot(
-	pid: number,
+	pid: number | string,
 	contractIdOverride?: string,
 ): Promise<OnChainSnapshot | null> {
 	const contractId = contractIdOverride || process.env.PUBLIC_ADENDA_CONTRACT_ID || ""
 	if (!contractId) return null
-	const rpcUrl = process.env.PUBLIC_STELLAR_RPC_URL || DEFAULT_RPC_URL
+	const url = rpcUrl()
 	try {
 		const [projRaw, dashRaw] = await Promise.all([
-			simulateCall(rpcUrl, contractId, "get_project", pid),
-			simulateCall(rpcUrl, contractId, "get_dashboard", pid),
+			simulateCall(url, contractId, "get_project", pid),
+			simulateCall(url, contractId, "get_dashboard", pid),
 		])
 		if (!projRaw && !dashRaw) return null
 		return {
 			verified: true,
 			contractId,
-			rpcUrl,
+			rpcUrl: url,
 			project: projRaw && typeof projRaw === "object" ? mapProject(projRaw as Record<string, unknown>) : undefined,
 			dashboard: dashRaw && typeof dashRaw === "object" ? mapDashboard(dashRaw as Record<string, unknown>) : undefined,
 		}
 	} catch {
 		return null
 	}
+}
+
+export async function fetchAmendment(pid: string, aid: string, contractId: string): Promise<OnChainAmendmentSnapshot | null> {
+	try {
+		const raw = await simulateCall(rpcUrl(), contractId, "get_amendment", pid, aid) as Record<string, unknown> | null
+		if (!raw || String(raw.id) !== aid) return null
+		return {
+			id: aid,
+			required_funding: toStr(raw.required_funding),
+			funded_so_far: toStr(raw.funded_so_far),
+			executed: Boolean(raw.executed),
+			signatures: Array.isArray(raw.signatures) ? raw.signatures.map(String) : [],
+			required_signers: Array.isArray(raw.required_signers) ? raw.required_signers.map(String) : [],
+		}
+	} catch { return null }
+}
+
+export async function confirmedNodeEvent(
+	hash: string, contractId: string, pid: string, nid: string, eventName: string,
+): Promise<Record<string, unknown> | null> {
+	const response = await fetch(rpcUrl(), {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		signal: AbortSignal.timeout(4000),
+		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash } }),
+	})
+	if (!response.ok) throw new Error("Stellar RPC is unavailable")
+	const { result, error } = await response.json() as {
+		result?: { status: string; events?: { contractEventsXdr?: string[][] } }; error?: unknown
+	}
+	if (error || !result) throw new Error("Stellar RPC returned an error")
+	if (result.status !== "SUCCESS") return null
+	for (const value of result.events?.contractEventsXdr?.flat() ?? []) {
+		const event = xdr.ContractEvent.fromXDR(value, "base64")
+		const id = event.contractId
+		if (!id || StrKey.encodeContract(id.toBytes()) !== contractId) continue
+		const body = event.body.v0
+		const [name, projectId, nodeId] = body.topics.map((topic) => scValToNative(topic))
+		if (name === eventName && String(projectId) === pid && String(nodeId) === nid) {
+			return scValToNative(body.data) as Record<string, unknown>
+		}
+	}
+	return null
 }

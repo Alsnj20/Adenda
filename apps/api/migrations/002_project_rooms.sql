@@ -185,6 +185,7 @@ UPDATE bell_deposits SET event_id = tx_hash WHERE event_id IS NULL;
 ALTER TABLE bell_deposits ALTER COLUMN event_id SET NOT NULL;
 ALTER TABLE bell_deposits DROP CONSTRAINT bell_deposits_pkey;
 ALTER TABLE bell_deposits ADD PRIMARY KEY (network, contract_id, event_id);
+ALTER TABLE bell_deposits DROP CONSTRAINT bell_deposits_status_check;
 ALTER TABLE bell_deposits ADD CONSTRAINT bell_deposits_status_check CHECK (status IN ('detected', 'claimed', 'failed', 'review'));
 
 CREATE TABLE relayer_cursors (

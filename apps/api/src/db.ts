@@ -10,19 +10,20 @@ export function createPgPool(databaseUrl?: string): SQL {
 }
 
 export async function runMigrations(sql: SQL): Promise<void> {
-	await sql`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`
 	const directory = resolve(import.meta.dir, "../migrations")
 	const migrations = (await readdir(directory)).filter((name) => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort()
-	for (const name of migrations) {
-		const [version] = name.split("_")
-		const applied = await sql`SELECT 1 FROM schema_migrations WHERE version = ${version}`
-		if (applied.length) continue
-		const source = await Bun.file(resolve(directory, name)).text()
-		await sql.begin(async (tx) => {
-			await tx.unsafe(source)
+	await sql.begin(async (tx) => {
+		await tx`SELECT pg_advisory_xact_lock(577640028)`
+		await tx`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`
+		for (const name of migrations) {
+			const [version] = name.split("_")
+			const applied = await tx`SELECT 1 FROM schema_migrations WHERE version = ${version}`
+			if (applied.length) continue
+			const source = await Bun.file(resolve(directory, name)).text()
+			await tx.unsafe(source).simple()
 			await tx`INSERT INTO schema_migrations (version) VALUES (${version})`
-		})
-	}
+		}
+	})
 }
 
 export function toIso(value: unknown): string {

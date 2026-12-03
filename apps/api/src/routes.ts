@@ -1,281 +1,270 @@
 import type { SQL } from "bun"
-import { createHash, randomBytes } from "node:crypto"
-import { auth as defaultAuth, sendMail } from "./auth"
-import {
-	corsHeaders,
-	isDisputeAction,
-	jsonResponse,
-	parseIntParam,
-	readJsonBody,
-} from "./http"
+import { appOrigin, auth as defaultAuth } from "./auth"
+import { createBellHandler } from "./bell"
+import { sha256Hex } from "./hash"
+import { corsHeaders, isDisputeAction, jsonResponse, readJsonBody } from "./http"
 import { insertDispute, listBellDeposits } from "./repo-disputes"
 import { upsertAmendment, upsertNode } from "./repo-nodes"
-import { countProjects, getBundle, upsertProject } from "./repo-projects"
+import { getBundle, upsertProject } from "./repo-projects"
+import { bellConfig, bellRead } from "./bell-indexer"
+import { contractId, getRoom, handleRoom, integerId, type Role, type Room } from "./room-routes"
 import { handleReportPdf } from "./route-report"
+import { confirmedNodeEvent, fetchOnChainSnapshot } from "./rpc"
+import { handleWallet, isUuid, type Identity, uuidPattern } from "./wallet-routes"
 
-const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+const str = (value: unknown) => typeof value === "string" ? value.trim() : ""
+const roomRoute = new RegExp(`^/api/rooms/(${uuidPattern})(?:/(.*))?$`, "i")
+const approvalRoute = new RegExp(`^/api/admin/business-accounts(?:/(${uuidPattern}))?$`, "i")
 
-type AuthService = typeof defaultAuth
+async function acceptInvitation(sql: SQL, req: Request, user: Identity, token: string) {
+	const result = await sql.begin(async (tx) => {
+		const [draft] = await tx`SELECT project_id FROM project_invitations WHERE token_hash = ${sha256Hex(token)} AND email = ${user.email}`
+		if (!draft) return null
+		const [project] = await tx`SELECT status FROM projects WHERE project_id = ${draft.project_id} FOR UPDATE`
+		const [invitation] = await tx`
+			SELECT invitation_id, project_id, role, accepted_at FROM project_invitations
+			WHERE token_hash = ${sha256Hex(token)} AND email = ${user.email}
+				AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`
+		if (!invitation) return null
+		const { project_id: projectId, role } = invitation
+		const [existing] = await tx`SELECT role, status FROM project_memberships WHERE project_id = ${projectId} AND user_id = ${user.userId}`
+		if (invitation.accepted_at) return existing?.status === "active" && existing.role === role ? projectId : null
+		if (project?.status !== "draft" || (existing && (existing.role !== role || existing.status !== "active"))) return false
+		if (role !== "provider") {
+			const [occupant] = await tx`SELECT user_id FROM project_memberships
+				WHERE project_id = ${projectId} AND role = ${role} AND status = 'active' AND user_id <> ${user.userId}`
+			if (occupant) return false
+		}
+		await tx`INSERT INTO project_memberships (project_id, user_id, role)
+			VALUES (${projectId}, ${user.userId}, ${role}) ON CONFLICT (project_id, user_id) DO NOTHING`
+		if (role === "arbiter") await tx`UPDATE projects SET arbiter_user_id = ${user.userId} WHERE project_id = ${projectId}`
+		await tx`UPDATE project_invitations SET accepted_at = now() WHERE invitation_id = ${invitation.invitation_id}`
+		await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type)
+			VALUES (${projectId}, ${user.userId}, 'invitation_accepted')`
+		return projectId
+	})
+	if (result === false) return jsonResponse(req, { error: "This role is unavailable" }, 409)
+	return result ? jsonResponse(req, { projectId: result }) : jsonResponse(req, { error: "Invitation expired or invalid" }, 410)
+}
 
-export function createApp(sql: SQL, auth: AuthService = defaultAuth) {
+async function roomActions(
+	sql: SQL, req: Request, room: Room, path: string, user: Identity, input: Record<string, unknown>,
+) {
+	const { chain_project_id: pid, contract_id: contract, role } = room
+	if (!pid || !contract) return
+	const full = role === "business" || role === "client"
+	const numericPid = Number(pid)
+	if (req.method === "GET" && path === "bundle") {
+		const bundle = await getBundle(sql, Number(room.metadata_pid), numericPid)
+		if (full) return jsonResponse(req, bundle)
+		if (role !== "provider") return jsonResponse(req, { error: "Room member access is restricted" }, 403)
+		const view = await handleRoom(sql, req, "", room, user, {})
+		const { deliverables } = await view!.json() as { deliverables: { id: string; description?: string }[] }
+		const own = new Set(deliverables.filter((node) => node.description !== undefined).map((node) => node.id))
+		return jsonResponse(req, { ...bundle, nodes: bundle.nodes.filter((node) => own.has(String(node.nid))),
+			amendments: [], disputes: bundle.disputes.filter((log) => own.has(String(log.nid))) })
+	}
+	if (path === "report.pdf" && (req.method === "GET" || req.method === "POST")) {
+		if (!full) return jsonResponse(req, { error: "Client or business role required" }, 403)
+		return handleReportPdf(sql, req, numericPid, contract, Number(room.metadata_pid))
+	}
+	if (path === "deposits") {
+		if (!full) return jsonResponse(req, { error: "Client or business role required" }, 403)
+		if (req.method !== "GET") return jsonResponse(req, { error: "Deposits are recorded by the Stellar indexer" }, 405)
+		return jsonResponse(req, { deposits: await listBellDeposits(sql, numericPid, contract) })
+	}
+
+	const dispute = path.match(/^nodes\/(\d+)\/disputes$/)
+	if (dispute && req.method === "POST") {
+		const [, nid] = dispute
+		const action = input.action
+		const note = str(input.note)
+		const evidenceUri = str(input.evidenceUri)
+		const txHash = str(input.txHash).toLowerCase()
+		if (!integerId(nid) || !isDisputeAction(action) || !note || note.length > 5000 || evidenceUri.length > 2048 || !/^[0-9a-f]{64}$/.test(txHash)) {
+			return jsonResponse(req, { error: "Action, note and confirmed transaction hash are required" }, 400)
+		}
+		const roles: Record<typeof action, Role[]> = { deliver: ["provider", "business"], dispute: ["client"], resolve: ["arbiter"] }
+		if (!role || !roles[action].includes(role)) return jsonResponse(req, { error: "Role cannot perform this action" }, 403)
+		const snapshot = await fetchOnChainSnapshot(pid, contract)
+		if (!snapshot?.project || !snapshot.dashboard?.nodes) return jsonResponse(req, { error: "Stellar state unavailable" }, 503)
+		const node = snapshot.dashboard.nodes.find((entry) => String(entry.id) === nid)
+		if (!node) return jsonResponse(req, { error: "Deliverable not found" }, 404)
+		const actor = action === "deliver" ? node.payee : action === "dispute" ? snapshot.project.funder : snapshot.project.arbiter
+		if (!actor || !user.wallets.includes(actor)) return jsonResponse(req, { error: "A linked wallet for this Stellar role is required" }, 403)
+		const eventType = { deliver: "delivery_submitted", dispute: "node_disputed", resolve: "dispute_resolved" }[action]
+		let event: Record<string, unknown> | null
+		try { event = await confirmedNodeEvent(txHash, contract, pid, nid, eventType) }
+		catch { return jsonResponse(req, { error: "Stellar transaction unavailable" }, 503) }
+		if (!event) return jsonResponse(req, { error: "No matching Stellar event in this transaction" }, 409)
+		const metadataPid = Number(room.metadata_pid)
+		const evidenceHash = sha256Hex({ pid: numericPid, nid: Number(nid), actor, action, note, evidenceUri })
+		if (action !== "resolve" && (!(event.evidence_hash instanceof Uint8Array) ||
+			Buffer.from(event.evidence_hash).toString("hex") !== evidenceHash)) {
+			return jsonResponse(req, { error: "Evidence does not match the confirmed Stellar event" }, 409)
+		}
+		await upsertNodeIfMissing(sql, metadataPid, Number(nid))
+		const logged = await insertDispute(sql, { pid: metadataPid, nid: Number(nid), actor, action, note, evidenceUri, stellarTxHash: txHash })
+		return jsonResponse(req, { ok: true, dispute: { ...logged, pid: numericPid } }, 201)
+	}
+
+	const meta = path.match(/^(meta|nodes\/(\d+)|amendments\/(\d+))$/)
+	if (meta && req.method === "PUT") {
+		if (role !== "business") return jsonResponse(req, { error: "Business role required" }, 403)
+		const snapshot = await fetchOnChainSnapshot(pid, contract)
+		if (!snapshot?.project || !snapshot.dashboard?.nodes) return jsonResponse(req, { error: "Stellar state unavailable" }, 503)
+		if (!snapshot.project.admin || !user.wallets.includes(snapshot.project.admin) || room.status !== "active") {
+			return jsonResponse(req, { error: "An active room and linked Stellar project admin are required" }, 403)
+		}
+		if (path === "meta") {
+			const { name } = room
+			const client = str(input.client)
+			if (!client) return jsonResponse(req, { error: "Client name is required" }, 400)
+			const project = await upsertProject(sql, { pid: Number(room.metadata_pid), name, client, description: str(input.description), metaHash: snapshot.project.meta_hash })
+			return jsonResponse(req, { ok: true, project: { ...project, pid: numericPid } })
+		}
+		const title = str(input.title)
+		const [, , nid, aid] = meta
+		if (!title) return jsonResponse(req, { error: "Title is required" }, 400)
+		if (integerId(nid) && snapshot.dashboard.nodes.some((node) => String(node.id) === nid)) {
+			const node = await upsertNode(sql, { pid: Number(room.metadata_pid), nid: Number(nid), title, description: str(input.description) })
+			return jsonResponse(req, { ok: true, node: { ...node, pid: numericPid } })
+		}
+		if (integerId(aid) && Number(aid) <= Number(snapshot.project.amendment_count ?? 0)) {
+			const amendment = await upsertAmendment(sql, { pid: Number(room.metadata_pid), aid: Number(aid), title, rationale: str(input.rationale) })
+			return jsonResponse(req, { ok: true, amendment: { ...amendment, pid: numericPid } })
+		}
+		return jsonResponse(req, { error: "Stellar record not found" }, 404)
+	}
+}
+
+async function isPlatformOperator(user: Identity, roomContract?: string | null) {
+	const config = bellConfig()
+	if (!config || (roomContract && roomContract !== config.contractId)) return false
+	try {
+		const { platform_admin: admin } = await bellRead(config, "get_config") as { platform_admin: string }
+		return user.wallets.includes(admin)
+	} catch {
+		return false
+	}
+}
+
+async function upsertNodeIfMissing(sql: SQL, pid: number, nid: number) {
+	await sql`INSERT INTO nodes_meta (pid, nid, title, meta_hash)
+		VALUES (${pid}, ${nid}, ${`Entregable #${nid}`}, ${sha256Hex({ pid, nid })}) ON CONFLICT (pid, nid) DO NOTHING`
+}
+
+export function createApp(sql: SQL, auth: typeof defaultAuth = defaultAuth) {
+	const bell = createBellHandler(sql)
 	return {
 		async fetch(req: Request): Promise<Response> {
-			if (req.method === "OPTIONS") {
-				return new Response(null, { status: 204, headers: corsHeaders(req) })
-			}
 			const url = new URL(req.url)
-			const pathname = url.pathname.replace(/\/+$/, "") || "/"
-			if (pathname.startsWith("/api/auth/")) return auth.handler(req)
-
-			if (req.method === "GET" && pathname === "/api/health") {
-				return jsonResponse(req, { ok: true, db: "postgres", projects: await countProjects(sql) })
+			const path = url.pathname.replace(/\/+$/, "") || "/"
+			const respond = (body: unknown, status = 200) => jsonResponse(req, body, status)
+			if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) })
+			const origin = req.headers.get("origin")
+			if (origin && origin !== appOrigin && origin !== new URL(process.env.AUTH_BASE_URL || appOrigin).origin && req.method !== "GET") {
+				return respond({ error: "Untrusted origin" }, 403)
 			}
-			if (req.method === "GET" && pathname === "/api/projects") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
+			if (path.startsWith("/api/auth/")) return auth.handler(req)
+			if (req.method === "GET" && path === "/api/health") {
+				await sql`SELECT 1`
+				return respond({ ok: true, db: "postgres" })
+			}
+			if (req.method === "GET" && path === "/api/invitations/preview") {
+				const token = url.searchParams.get("token") ?? ""
+				const [invite] = await sql`SELECT email FROM project_invitations WHERE token_hash = ${sha256Hex(token)}
+					AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`
+				return invite ? respond(invite) : respond({ error: "Invitation expired or invalid" }, 410)
+			}
+			const session = await auth.api.getSession({ headers: req.headers })
+			if (!session?.user.emailVerified) return respond({ error: "Verified session required" }, 401)
+			const email = session.user.email.toLowerCase()
+			const [account] = await sql`
+				INSERT INTO app_users (auth_user_id, email, display_name)
+				VALUES (${session.user.id}, ${email}, ${session.user.name || ""})
+				ON CONFLICT (auth_user_id) DO UPDATE SET email = EXCLUDED.email
+				RETURNING user_id`
+			const keys = await sql`SELECT public_key FROM wallet_links WHERE user_id = ${account.user_id} AND network = 'testnet' ORDER BY public_key`
+			const user: Identity = { userId: account.user_id, email, sessionId: session.session.id, wallets: keys.map((key) => key.public_key) }
+			if (path.startsWith("/api/wallets/")) {
+				return await handleWallet(sql, req, path, user) ?? respond({ error: "Not found" }, 404)
+			}
+			let input: Record<string, unknown> = {}
+			if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
+				const parsed = await readJsonBody(req.clone(), true)
+				if (!parsed.ok) return respond({ error: parsed.error }, 400)
+				input = parsed.data
+			}
+			if (path === "/api/projects" && req.method === "GET") {
 				const projects = await sql`
-					SELECT p.project_id, p.chain_project_id, p.status, p.created_at
+					SELECT p.project_id, p.name, p.chain_project_id::text, p.contract_id, p.status, p.created_at, m.role
 					FROM projects p JOIN project_memberships m USING (project_id)
-					JOIN app_users u USING (user_id)
-					WHERE u.auth_user_id = ${session.user.id} AND m.status = 'active'
-					ORDER BY p.created_at DESC`
-				return jsonResponse(req, { projects })
+					WHERE m.user_id = ${user.userId} AND m.status = 'active' ORDER BY p.created_at DESC`
+				return respond({ projects })
 			}
-
-			if (req.method === "POST" && pathname === "/api/rooms") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const name = str(parsed.data.name)
-				const email = str(session.user.email).toLowerCase()
-				if (!name || !email) return jsonResponse(req, { error: "A project name and verified email are required" }, 400)
-				const approved = await sql`SELECT 1 FROM app_users u JOIN business_accounts b USING (user_id) WHERE u.auth_user_id = ${session.user.id} AND b.status = 'approved'`
-				if (!approved[0]) return jsonResponse(req, { error: "Business account approval required" }, 403)
-				const created = await sql.begin(async (tx) => {
-					const users = await tx`INSERT INTO app_users (auth_user_id, email, display_name) VALUES (${session.user.id}, ${email}, ${session.user.name || ""}) ON CONFLICT (auth_user_id) DO UPDATE SET email = EXCLUDED.email RETURNING user_id`
-					const userId = users[0].user_id
-					const projects = await tx`INSERT INTO projects (name, business_user_id) VALUES (${name}, ${userId}) RETURNING project_id`
-					const projectId = projects[0].project_id
-					await tx`INSERT INTO project_memberships (project_id, user_id, role) VALUES (${projectId}, ${userId}, 'business')`
-					await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type) VALUES (${projectId}, ${userId}, 'room_created')`
-					return projectId
+			if (path === "/api/admin/bell/rooms" && req.method === "GET") {
+				const config = bellConfig()
+				if (!config) return respond({ error: "Bell is not configured" }, 503)
+				if (!await isPlatformOperator(user)) return respond({ error: "Platform operator wallet required" }, 403)
+				const projects = await sql`SELECT project_id, name, status, chain_project_id::text AS chain_project_id
+					FROM projects WHERE chain_network = 'testnet' AND contract_id = ${config.contractId} AND status = 'active'
+					ORDER BY created_at DESC`
+				return respond({ projects })
+			}
+			if (path === "/api/rooms" && req.method === "POST") {
+				const name = str(input.name)
+				if (!name || name.length > 200) return respond({ error: "Project name is required" }, 400)
+				const projectId = await sql.begin(async (tx) => {
+					const [business] = await tx`SELECT status FROM business_accounts WHERE user_id = ${user.userId} FOR UPDATE`
+					if (business?.status !== "approved") return null
+					const [project] = await tx`INSERT INTO projects (name, business_user_id) VALUES (${name}, ${user.userId}) RETURNING project_id`
+					const id = project.project_id
+					await tx`INSERT INTO project_memberships (project_id, user_id, role) VALUES (${id}, ${user.userId}, 'business')`
+					await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type) VALUES (${id}, ${user.userId}, 'room_created')`
+					return id
 				})
-				return jsonResponse(req, { projectId: created }, 201)
+				return projectId ? respond({ projectId }, 201) : respond({ error: "Business account approval required" }, 403)
 			}
-
-			if (req.method === "POST" && pathname === "/api/business-applications") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const email = str(session.user.email).toLowerCase()
-				const users = await sql`INSERT INTO app_users (auth_user_id, email, display_name) VALUES (${session.user.id}, ${email}, ${session.user.name || ""}) ON CONFLICT (auth_user_id) DO UPDATE SET email = EXCLUDED.email RETURNING user_id`
-				await sql`INSERT INTO business_accounts (user_id) VALUES (${users[0].user_id}) ON CONFLICT (user_id) DO NOTHING`
-				return jsonResponse(req, { status: "pending" }, 202)
+			if (path === "/api/business-applications" && req.method === "POST") {
+				await sql`INSERT INTO business_accounts (user_id) VALUES (${user.userId}) ON CONFLICT (user_id) DO NOTHING`
+				const [application] = await sql`SELECT status FROM business_accounts WHERE user_id = ${user.userId}`
+				return respond({ userId: user.userId, status: application.status }, 202)
 			}
-
-			const approvalMatch = pathname.match(/^\/api\/admin\/business-accounts\/([0-9a-f-]+)$/i)
-			if (approvalMatch && req.method === "PATCH") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				const admins = (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase())
-				if (!session || !admins.includes(String(session.user.email).toLowerCase())) return jsonResponse(req, { error: "Platform admin required" }, 403)
-				const parsed = await readJsonBody(req)
-				const status = parsed.ok ? parsed.data.status : ""
-				if (status !== "approved" && status !== "rejected") return jsonResponse(req, { error: "Status must be approved or rejected" }, 400)
-				const updated = await sql`UPDATE business_accounts SET status = ${status}, reviewed_by = ${session.user.id}, reviewed_at = now() WHERE user_id = ${approvalMatch[1]} RETURNING user_id`
-				return updated[0] ? jsonResponse(req, { status }) : jsonResponse(req, { error: "Application not found" }, 404)
-			}
-
-			const scopeMatch = pathname.match(/^\/api\/rooms\/([0-9a-f-]+)\/scope$/i)
-			if (scopeMatch && req.method === "POST") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const actor = await sql`SELECT u.user_id FROM app_users u JOIN project_memberships m USING (user_id) WHERE u.auth_user_id = ${session.user.id} AND m.project_id = ${scopeMatch[1]} AND m.role = 'business' AND m.status = 'active'`
-				if (!actor[0]) return jsonResponse(req, { error: "Business membership required" }, 403)
-				const scope = parsed.data.scope
-				if (!scope || typeof scope !== "object" || Array.isArray(scope)) return jsonResponse(req, { error: "Scope must be an object" }, 400)
-				const { sha256Hex } = await import("./hash")
-				const hash = sha256Hex(scope)
-				const revision = await sql.begin(async (tx) => {
-					await tx`SELECT project_id FROM projects WHERE project_id = ${scopeMatch[1]} FOR UPDATE`
-					const rows = await tx`SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM project_scope_revisions WHERE project_id = ${scopeMatch[1]}`
-					const next = Number(rows[0].revision)
-					await tx`INSERT INTO project_scope_revisions (project_id, revision, scope_hash, scope, created_by) VALUES (${scopeMatch[1]}, ${next}, ${hash}, ${JSON.stringify(scope)}::jsonb, ${actor[0].user_id})`
-					await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type, details) VALUES (${scopeMatch[1]}, ${actor[0].user_id}, 'scope_created', ${JSON.stringify({ revision: next, hash })}::jsonb)`
-					return next
-				})
-				return jsonResponse(req, { revision, hash }, 201)
-			}
-
-			const acceptScopeMatch = pathname.match(/^\/api\/rooms\/([0-9a-f-]+)\/scope\/accept$/i)
-			if (acceptScopeMatch && req.method === "POST") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok || !Number.isInteger(parsed.data.revision)) return jsonResponse(req, { error: "Valid revision required" }, 400)
-				const clients = await sql`SELECT u.user_id FROM app_users u JOIN project_memberships m USING (user_id) WHERE u.auth_user_id = ${session.user.id} AND m.project_id = ${acceptScopeMatch[1]} AND m.role = 'client' AND m.status = 'active'`
-				if (!clients[0]) return jsonResponse(req, { error: "Client membership required" }, 403)
-				const result = await sql`UPDATE project_scope_revisions r SET accepted_by = ${clients[0].user_id}, accepted_at = now() WHERE r.project_id = ${acceptScopeMatch[1]} AND r.revision = ${Number(parsed.data.revision)} AND r.accepted_at IS NULL AND r.revision = (SELECT MAX(current.revision) FROM project_scope_revisions current WHERE current.project_id = r.project_id) RETURNING r.scope_hash`
-				if (!result[0]) return jsonResponse(req, { error: "Scope revision unavailable" }, 409)
-				return jsonResponse(req, { accepted: true, hash: result[0].scope_hash })
-			}
-
-			const inviteMatch = pathname.match(/^\/api\/rooms\/([0-9a-f-]+)\/invitations$/i)
-			if (inviteMatch && req.method === "POST") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const email = str(parsed.data.email).toLowerCase()
-				const role = parsed.data.role
-				if (!email || !["client", "provider", "arbiter"].includes(String(role))) return jsonResponse(req, { error: "Valid email and role are required" }, 400)
-				const actor = await sql`SELECT u.user_id FROM app_users u JOIN project_memberships m USING (user_id) WHERE u.auth_user_id = ${session.user.id} AND m.project_id = ${inviteMatch[1]} AND m.role = 'business' AND m.status = 'active'`
-				if (!actor[0]) return jsonResponse(req, { error: "Business membership required" }, 403)
-				const token = randomBytes(32).toString("base64url")
-				const tokenHash = createHash("sha256").update(token).digest("hex")
-				const invite = await sql`INSERT INTO project_invitations (project_id, email, role, token_hash, expires_at) VALUES (${inviteMatch[1]}, ${email}, ${String(role)}, ${tokenHash}, now() + interval '7 days') ON CONFLICT (project_id, email, role) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, accepted_at = NULL, revoked_at = NULL RETURNING invitation_id`
-				const inviteUrl = `${process.env.APP_BASE_URL || "http://localhost:5173"}/invite?token=${encodeURIComponent(token)}`
-				await sendMail(email, "You have been invited to an Adenda project", `You were invited as ${String(role)}. Open this link to sign in and join the project: ${inviteUrl}`)
-				await sql`INSERT INTO project_audit_events (project_id, actor_user_id, event_type, details) VALUES (${inviteMatch[1]}, ${actor[0].user_id}, 'invitation_created', ${JSON.stringify({ email, role })}::jsonb)`
-				return jsonResponse(req, { invitationId: invite[0].invitation_id, expiresInDays: 7 }, 201)
-			}
-
-			if (req.method === "POST" && pathname === "/api/invitations/accept") {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const token = str(parsed.data.token)
-				const tokenHash = createHash("sha256").update(token).digest("hex")
-				const result = await sql.begin(async (tx) => {
-					const invitations = await tx`SELECT * FROM project_invitations WHERE token_hash = ${tokenHash} AND lower(email) = lower(${session.user.email}) AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`
-					const invitation = invitations[0]
-					if (!invitation) return null
-					const users = await tx`INSERT INTO app_users (auth_user_id, email, display_name) VALUES (${session.user.id}, ${String(session.user.email).toLowerCase()}, ${session.user.name || ""}) ON CONFLICT (auth_user_id) DO UPDATE SET email = EXCLUDED.email RETURNING user_id`
-					await tx`INSERT INTO project_memberships (project_id, user_id, role) VALUES (${invitation.project_id}, ${users[0].user_id}, ${invitation.role}) ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'`
-					if (invitation.role === "arbiter") await tx`UPDATE projects SET arbiter_user_id = ${users[0].user_id} WHERE project_id = ${invitation.project_id}`
-					await tx`UPDATE project_invitations SET accepted_at = now() WHERE invitation_id = ${invitation.invitation_id}`
-					await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type, details) VALUES (${invitation.project_id}, ${users[0].user_id}, 'invitation_accepted', ${JSON.stringify({ role: invitation.role })}::jsonb)`
-					return invitation.project_id
-				})
-				return result ? jsonResponse(req, { projectId: result }) : jsonResponse(req, { error: "Invitation expired or invalid" }, 410)
-			}
-
-			const projectMatch = pathname.match(/^\/api\/projects\/(\d+)\//)
-			let member: { role: string; user_id: string } | undefined
-			if (projectMatch) {
-				const session = await auth.api.getSession({ headers: req.headers })
-				if (!session) return jsonResponse(req, { error: "Authentication required" }, 401)
-				const rows = await sql`
-					SELECT m.role, u.user_id FROM project_memberships m
-					JOIN app_users u USING (user_id) JOIN projects p USING (project_id)
-					WHERE u.auth_user_id = ${session.user.id} AND p.chain_project_id = ${projectMatch[1]}
-					AND m.status = 'active'`
-				member = rows[0] as typeof member
-				if (!member) return jsonResponse(req, { error: "Active project membership required" }, 403)
-			}
-
-			const bundleMatch = pathname.match(/^\/api\/projects\/(\d+)\/bundle$/)
-			if (req.method === "GET" && bundleMatch) {
-				const pid = parseIntParam(bundleMatch[1])
-				if (pid === null) return jsonResponse(req, { error: "Invalid pid" }, 400)
-				const bundle = await getBundle(sql, pid)
-				if (member?.role !== "provider") return jsonResponse(req, bundle)
-				const assigned = await sql`SELECT d.chain_node_id FROM project_deliverables d JOIN projects p USING (project_id) WHERE p.chain_project_id = ${pid} AND d.provider_user_id = ${member.user_id}`
-				const ids = new Set(assigned.map((row) => String(row.chain_node_id)))
-				return jsonResponse(req, { ...bundle, nodes: bundle.nodes.filter((node) => ids.has(String(node.nid))), amendments: [], disputes: [] })
-			}
-
-			const metaMatch = pathname.match(/^\/api\/projects\/(\d+)\/meta$/)
-			if (req.method === "PUT" && metaMatch) {
-				if (member?.role !== "business") return jsonResponse(req, { error: "Business role required" }, 403)
-				const pid = parseIntParam(metaMatch[1])
-				if (pid === null) return jsonResponse(req, { error: "Invalid pid" }, 400)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const name = str(parsed.data.name)
-				const client = str(parsed.data.client)
-				if (!name || !client) return jsonResponse(req, { error: "Fields 'name' and 'client' are required" }, 400)
-				const description = typeof parsed.data.description === "string" ? parsed.data.description : ""
-				return jsonResponse(req, { ok: true, project: await upsertProject(sql, { pid, name, client, description }) })
-			}
-
-			const nodeMatch = pathname.match(/^\/api\/projects\/(\d+)\/nodes\/(\d+)$/)
-			if (req.method === "PUT" && nodeMatch) {
-				if (member?.role !== "business") return jsonResponse(req, { error: "Business role required" }, 403)
-				const pid = parseIntParam(nodeMatch[1])
-				const nid = parseIntParam(nodeMatch[2])
-				if (pid === null || nid === null) return jsonResponse(req, { error: "Invalid pid or nid" }, 400)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const title = str(parsed.data.title)
-				if (!title) return jsonResponse(req, { error: "Field 'title' is required" }, 400)
-				const evidenceURIs = Array.isArray(parsed.data.evidenceURIs)
-					? parsed.data.evidenceURIs.filter((u): u is string => typeof u === "string")
-					: []
-				const description = typeof parsed.data.description === "string" ? parsed.data.description : ""
-				return jsonResponse(req, { ok: true, node: await upsertNode(sql, { pid, nid, title, description, evidenceURIs }) })
-			}
-
-			const amendMatch = pathname.match(/^\/api\/projects\/(\d+)\/amendments\/(\d+)$/)
-			if (req.method === "PUT" && amendMatch) {
-				if (member?.role !== "business") return jsonResponse(req, { error: "Business role required" }, 403)
-				const pid = parseIntParam(amendMatch[1])
-				const aid = parseIntParam(amendMatch[2])
-				if (pid === null || aid === null) return jsonResponse(req, { error: "Invalid pid or aid" }, 400)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const title = str(parsed.data.title)
-				if (!title) return jsonResponse(req, { error: "Field 'title' is required" }, 400)
-				const rationale = typeof parsed.data.rationale === "string" ? parsed.data.rationale : ""
-				return jsonResponse(req, { ok: true, amendment: await upsertAmendment(sql, { pid, aid, title, rationale }) })
-			}
-
-			const disputeMatch = pathname.match(/^\/api\/projects\/(\d+)\/nodes\/(\d+)\/disputes$/)
-			if (req.method === "POST" && disputeMatch) {
-				const pid = parseIntParam(disputeMatch[1])
-				const nid = parseIntParam(disputeMatch[2])
-				if (pid === null || nid === null) return jsonResponse(req, { error: "Invalid pid or nid" }, 400)
-				const parsed = await readJsonBody(req)
-				if (!parsed.ok) return jsonResponse(req, { error: parsed.error }, 400)
-				const actor = member?.user_id ?? ""
-				const note = str(parsed.data.note)
-				if (!actor || !note) return jsonResponse(req, { error: "A note is required" }, 400)
-				if (!isDisputeAction(parsed.data.action)) {
-					return jsonResponse(req, { error: "Field 'action' must be one of: deliver, dispute, resolve" }, 400)
+			const approval = path.match(approvalRoute)
+			if (approval) {
+				const operator = (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((value) => value.trim().toLowerCase())
+				if (!operator.includes(email)) return respond({ error: "Platform admin required" }, 403)
+				if (req.method === "GET" && !approval[1]) {
+					const accounts = await sql`SELECT user_id AS "userId", u.email, u.display_name AS "displayName", b.status
+						FROM business_accounts b JOIN app_users u USING (user_id) ORDER BY b.created_at DESC`
+					return respond({ accounts })
 				}
-				const allowed = (parsed.data.action === "deliver" && member?.role === "provider") || (parsed.data.action === "dispute" && member?.role === "client") || (parsed.data.action === "resolve" && member?.role === "arbiter")
-				if (!allowed) return jsonResponse(req, { error: "Role cannot perform this action" }, 403)
-				const dispute = await insertDispute(sql, {
-					pid,
-					nid,
-					actor,
-					action: parsed.data.action,
-					note,
-					evidenceUri: str(parsed.data.evidenceUri),
-				})
-				return jsonResponse(req, { ok: true, dispute }, 201)
+				if (req.method === "PATCH" && isUuid(approval[1])) {
+					const { status } = input
+					if (status !== "approved" && status !== "rejected") return respond({ error: "Invalid status" }, 400)
+					const [updated] = await sql`UPDATE business_accounts SET status = ${status}, reviewed_by = ${session.user.id},
+						reviewed_at = now() WHERE user_id = ${approval[1]} RETURNING user_id`
+					return updated ? respond({ status }) : respond({ error: "Application not found" }, 404)
+				}
 			}
+			if (path === "/api/invitations/accept" && req.method === "POST") return acceptInvitation(sql, req, user, str(input.token))
 
-			const depositsMatch = pathname.match(/^\/api\/projects\/(\d+)\/deposits$/)
-			if (depositsMatch) {
-				if (member?.role === "provider") return jsonResponse(req, { error: "Financial details are private to the client and business" }, 403)
-				const pid = parseIntParam(depositsMatch[1])
-				if (pid === null) return jsonResponse(req, { error: "Invalid pid" }, 400)
-				if (req.method === "GET") return jsonResponse(req, { deposits: await listBellDeposits(sql, pid) })
-				return jsonResponse(req, { error: "Deposits are recorded by the Stellar indexer" }, 405)
+			const legacy = path.match(/^\/api\/projects\/(\d+)\/(.+)$/)
+			const match = path.match(roomRoute) ?? legacy
+			if (match) {
+				const [, id, part = ""] = match
+				if (legacy && !integerId(id)) return respond({ error: "Invalid Stellar project ID" }, 400)
+				const room = await getRoom(sql, user, id, Boolean(legacy))
+				if (!room || (room.contract_id && room.contract_id !== contractId())) return respond({ error: "Room not found" }, 404)
+				if (!room.role && room.status === "active" && await isPlatformOperator(user, room.contract_id)) room.role = "operator"
+				if (part === "bell" || part.startsWith("bell/")) return await bell(req, part, room, user) ?? respond({ error: "Not found" }, 404)
+				if (!room.role) return respond({ error: "Active room membership required" }, 403)
+				return await roomActions(sql, req, room, part, user, input)
+					?? await handleRoom(sql, req, part, room, user, input)
+					?? respond({ error: "Not found" }, 404)
 			}
-
-			const pdfMatch = pathname.match(/^\/api\/projects\/(\d+)\/report\.pdf$/)
-			if ((req.method === "GET" || req.method === "POST") && pdfMatch) {
-				if (member?.role === "provider") return jsonResponse(req, { error: "Reports are available to the client and business" }, 403)
-				const pid = parseIntParam(pdfMatch[1])
-				if (pid === null) return jsonResponse(req, { error: "Invalid pid" }, 400)
-				return handleReportPdf(sql, req, url, pid)
-			}
-
-			return jsonResponse(req, { error: "Not found" }, 404)
+			return respond({ error: "Not found" }, 404)
 		},
 	}
 }
