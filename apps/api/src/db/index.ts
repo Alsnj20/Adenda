@@ -1,16 +1,21 @@
 import { SQL } from "bun"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { loadEnv } from "../lib/env"
 
-export const DEFAULT_DATABASE_URL = "postgres://adenda:adenda@localhost:5439/adenda"
+export const DEFAULT_DATABASE_URL =
+	"postgres://adenda:adenda@localhost:5439/adenda"
 
 export function createPgPool(databaseUrl?: string): SQL {
-	const url = databaseUrl || process.env.DATABASE_URL || DEFAULT_DATABASE_URL
+	const url = databaseUrl ?? loadEnv().DATABASE_URL
 	return new SQL(url)
 }
 
 export async function runMigrations(sql: SQL): Promise<void> {
-	const migrationPath = resolve(import.meta.dir, "../migrations/001_init.sql")
+	const migrationPath = resolve(
+		import.meta.dir,
+		"../../migrations/001_init.sql",
+	)
 	const raw = readFileSync(migrationPath, "utf8")
 	const statements = raw
 		.split(";")

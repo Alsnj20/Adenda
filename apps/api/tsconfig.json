@@ -1,0 +1,7 @@
+{
+	"extends": "@theahaco/ts-config/typescript.app",
+	"compilerOptions": {
+		"lib": ["ES2024", "DOM", "DOM.Iterable"]
+	},
+	"include": ["."]
+}
