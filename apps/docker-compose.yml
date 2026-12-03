@@ -36,22 +36,50 @@ services:
       - adenda_pgadmin_data:/var/lib/pgadmin
       - ./pgadmin-servers.json:/pgadmin4/servers.json:ro
 
+  mailpit:
+    image: axllent/mailpit:v1.28.0
+    ports:
+      - "127.0.0.1:8035:8025"
+
   api:
     image: oven/bun:1.4-alpine
     container_name: adenda-api
     restart: unless-stopped
     working_dir: /workspace/api
-    command: ["bun", "--watch", "src/server.ts"]
+    command:
+      - sh
+      - -ec
+      - |
+        cp package.json /app-deps/package.json
+        cd /app-deps
+        bun install --no-progress
+        cd /workspace/api
+        exec bun --watch src/server.ts
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       PORT: "3001"
       DATABASE_URL: postgres://${POSTGRES_USER:-adenda}:${POSTGRES_PASSWORD:-adenda}@postgres:5432/${POSTGRES_DB:-adenda}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      AUTH_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-development-only-adenda-secret}
+      MAIL_FROM: ${MAIL_FROM:-Adenda <adenda@example.test>}
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      PUBLIC_STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
+      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-}
+      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-}
+      PUBLIC_PAYMENT_ASSET_SYMBOL: ${PUBLIC_PAYMENT_ASSET_SYMBOL:-USDC}
+      BELL_START_LEDGER: ${BELL_START_LEDGER:-}
     ports:
       - "3001:3001"
     volumes:
       - .:/workspace
+      - adenda_api_modules:/app-deps/node_modules
+      - adenda_api_modules:/workspace/api/node_modules
     healthcheck:
       test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3001/api/health'); if (!r.ok) process.exit(1)"]
       interval: 5s
@@ -78,12 +106,15 @@ services:
         condition: service_healthy
     environment:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3001}
+      ADENDA_API_PROXY: http://api:3001
+      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-}
+      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-}
     ports:
       - "5173:5173"
     volumes:
       - .:/workspace
 
 volumes:
+  adenda_api_modules:
   adenda_pg_data:
   adenda_pgadmin_data:
