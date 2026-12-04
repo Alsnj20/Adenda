@@ -4,10 +4,10 @@ import { Link, useParams } from "react-router-dom"
 import { useProyectos } from "../features/proyectos/useProyectos"
 import { useNotification } from "../hooks/useNotification"
 import { useAllProjectsMeta } from "../hooks/useProjectMeta"
-import { fetchProjectDeposits } from "../lib/adenda-api"
 import { deriveMuxedContractAddress } from "../lib/adenda-bell"
 import { getAdendaConfig } from "../lib/adenda-client"
 import { formatUsdc, shortAddr } from "../lib/adenda-format"
+import { fetchRoomDeposits } from "../lib/rooms-client"
 import { botonPrimario, botonSecundario, panel } from "../styles/controles"
 
 export default function DepositosClientePage() {
@@ -25,7 +25,7 @@ export default function DepositosClientePage() {
 	const depositosQuery = useQuery({
 		queryKey: ["adenda", "client-deposits", activo?.id.toString() ?? "none"],
 		enabled: Boolean(activo),
-		queryFn: () => fetchProjectDeposits(Number(activo!.id)),
+		queryFn: () => fetchRoomDeposits(Number(activo?.id)),
 	})
 
 	const depositos = depositosQuery.data ?? []

@@ -5,25 +5,25 @@ import { dashboardQueryKey } from "../../hooks/useDashboard"
 import { useNotification } from "../../hooks/useNotification"
 import { projectMetaQueryKey } from "../../hooks/useProjectMeta"
 import { useWallet } from "../../hooks/useWallet"
-import { saveAmendmentMetaApi } from "../../lib/adenda-api"
 import {
 	type AmendmentImpact,
+	createAmendment,
 	type NodeChange,
 	type Project,
 	type ProjectDashboard,
-	createAmendment,
 	previewImpact,
 } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
-import { USDC_SCALE, parseUsdc } from "../../lib/adenda-format"
+import { parseUsdc, USDC_SCALE } from "../../lib/adenda-format"
 import { sha256Hex } from "../../lib/adenda-hash"
 import { getNodeMeta } from "../../lib/adenda-meta"
+import { saveRoomAmendmentMeta } from "../../lib/rooms-client"
 import {
+	dateInputToUnix,
 	type ExistingNodeDraft,
+	makeDefaultDrafts,
 	type NewNodeDraft,
 	SECONDS_PER_DAY,
-	dateInputToUnix,
-	makeDefaultDrafts,
 	stroopsToInput,
 	unixToDateInput,
 } from "./modeloAsistente"
@@ -85,7 +85,7 @@ export function useAsistenteAdenda({
 		setImpact(null)
 		setSimulatedChanges(null)
 		setSimError(null)
-	}, [isOpen, projectId, dashboard.nodes])
+	}, [isOpen, dashboard.nodes])
 
 	useEffect(() => {
 		if (!isOpen) return
@@ -299,7 +299,7 @@ export function useAsistenteAdenda({
 				admin: address,
 				signTransaction,
 			})
-			await saveAmendmentMetaApi(Number(projectId), Number(amendmentId), {
+			await saveRoomAmendmentMeta(Number(projectId), Number(amendmentId), {
 				title:
 					title.trim() ||
 					`Adenda #${amendmentId.toString()} · v${project.version.toString()}→v${nextVersion.toString()}`,

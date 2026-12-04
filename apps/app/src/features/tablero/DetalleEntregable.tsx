@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect } from "react"
-import { type DisputeLog } from "../../lib/adenda-api"
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { formatDeadline, formatUsdc, shortAddr } from "../../lib/adenda-format"
+import type { DisputeLog } from "../../lib/rooms-client"
 import { botonPrimario, botonSecundario, campo } from "../../styles/controles"
 
 interface Props {

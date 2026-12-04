@@ -2,11 +2,15 @@ import { useMemo, useState } from "react"
 import { useNotification } from "../../hooks/useNotification"
 import { useAllProjectsMeta } from "../../hooks/useProjectMeta"
 import { useWallet } from "../../hooks/useWallet"
-import { addDisputeLogApi } from "../../lib/adenda-api"
-import { releaseBatch, submitDelivery } from "../../lib/adenda-client"
+import {
+	getLastTxHash,
+	releaseBatch,
+	submitDelivery,
+} from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
 import { shortAddr } from "../../lib/adenda-format"
 import { sha256Hex } from "../../lib/adenda-hash"
+import { addRoomDisputeLog } from "../../lib/rooms-client"
 import { filtrarEntregablesProveedor } from "../perspectiva/modelo"
 import { useProyectos } from "../proyectos/useProyectos"
 
@@ -79,11 +83,12 @@ export function useSubcontratista() {
 				evidenceHash,
 				signTransaction,
 			})
-			await addDisputeLogApi(Number(proyectoId), Number(nodoId), {
+			await addRoomDisputeLog(Number(proyectoId), Number(nodoId), {
 				actor: address,
 				action: "deliver",
 				note: nota.trim() || "Entrega enviada desde vista Subcontratista",
 				evidenceUri: evidenciaUri.trim(),
+				txHash: getLastTxHash() ?? undefined,
 			})
 			addNotification(
 				`Entrega #${nodoId.toString()} registrada on-chain. Inicia ventana de revisión de 7 días.`,

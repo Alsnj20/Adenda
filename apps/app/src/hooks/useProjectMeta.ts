@@ -1,22 +1,22 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import {
-	type ApiProjectBundle,
-	type DisputeLog,
-	fetchAllProjectsMeta,
-	fetchProjectBundle,
-} from "../lib/adenda-api"
-import {
 	type AmendmentMeta,
-	type NodeMeta,
-	type ProjectMeta,
 	getAmendmentMeta,
 	getNodeMeta,
 	getProjectMeta,
+	type NodeMeta,
+	type ProjectMeta,
 	setAmendmentMeta,
 	setNodeMeta,
 	setProjectMeta,
 } from "../lib/adenda-meta"
+import {
+	type ApiProjectBundle,
+	type DisputeLog,
+	fetchRoomBundle,
+	fetchRoomsProjectsMeta,
+} from "../lib/rooms-client"
 
 export function projectMetaQueryKey(pid: bigint | number) {
 	return ["adenda", "meta", "project", Number(pid)] as const
@@ -39,9 +39,10 @@ function syncBundleToLocalCache(bundle: ApiProjectBundle): void {
 }
 
 /**
- * Loads off-chain metadata & dispute logs for a project from the SQLite backend
- * (`GET /api/projects/:pid/bundle`), syncing into `adenda-meta.ts` local cache
- * and falling back seamlessly if the API is offline.
+ * Loads off-chain metadata & dispute logs for a project from its room
+ * (`GET /api/rooms/:id/bundle`), syncing into `adenda-meta.ts` local cache
+ * and falling back seamlessly if the API is offline. Role filtering is
+ * enforced server-side by the rooms endpoint.
  */
 export function useProjectMeta(pid?: bigint | number) {
 	const numericPid = pid != null ? Number(pid) : undefined
@@ -51,12 +52,13 @@ export function useProjectMeta(pid?: bigint | number) {
 			numericPid != null
 				? projectMetaQueryKey(numericPid)
 				: ["adenda", "meta", "project", "none"],
-		enabled: numericPid != null && Number.isFinite(numericPid) && numericPid > 0,
+		enabled:
+			numericPid != null && Number.isFinite(numericPid) && numericPid > 0,
 		staleTime: 10_000,
 		retry: false,
 		queryFn: async () => {
 			if (numericPid == null) return null
-			const bundle = await fetchProjectBundle(numericPid)
+			const bundle = await fetchRoomBundle(numericPid)
 			if (bundle) {
 				syncBundleToLocalCache(bundle)
 			}
@@ -87,10 +89,7 @@ export function useProjectMeta(pid?: bigint | number) {
 		return map
 	}, [bundle])
 
-	const disputes: DisputeLog[] = useMemo(
-		() => bundle?.disputes ?? [],
-		[bundle],
-	)
+	const disputes: DisputeLog[] = useMemo(() => bundle?.disputes ?? [], [bundle])
 
 	const getNode = (nid: bigint | number): NodeMeta | null => {
 		const num = Number(nid)
@@ -118,8 +117,9 @@ export function useProjectMeta(pid?: bigint | number) {
 }
 
 /**
- * Loads all project metadata rows from SQLite (`GET /api/projects`), syncing
- * into `adenda-meta.ts` local cache and falling back to local cache if offline.
+ * Loads project metadata for every room-backed project (`GET /api/projects`
+ * room list), syncing into `adenda-meta.ts` local cache and falling back to
+ * local cache if offline.
  */
 export function useAllProjectsMeta() {
 	const query = useQuery<ProjectMeta[]>({
@@ -127,7 +127,7 @@ export function useAllProjectsMeta() {
 		staleTime: 15_000,
 		retry: false,
 		queryFn: async () => {
-			const list = await fetchAllProjectsMeta()
+			const list = await fetchRoomsProjectsMeta()
 			for (const item of list) {
 				setProjectMeta(item)
 			}

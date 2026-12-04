@@ -3,26 +3,26 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useNotification } from "../../hooks/useNotification"
 import { contractConfigQueryKey } from "../../hooks/useRole"
 import { useWallet } from "../../hooks/useWallet"
-import { saveNodeMetaApi, saveProjectMetaApi } from "../../lib/adenda-api"
 import { deriveMuxedContractAddress } from "../../lib/adenda-bell"
 import {
-	type ContractConfig,
-	type PayoutMode,
 	addNode,
+	type ContractConfig,
 	createProject,
 	getAdendaConfig,
 	getConfig,
+	type PayoutMode,
 } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
 import { parseUsdc, shortAddr } from "../../lib/adenda-format"
 import { sha256Hex } from "../../lib/adenda-hash"
 import { ANDESTECH_PRESET } from "../../lib/adenda-meta"
+import { saveRoomNodeMeta, saveRoomProjectMeta } from "../../lib/rooms-client"
 import {
+	crearBorradoresAndesTech,
+	crearBorradorVacio,
+	dateIsoToUnixSeconds,
 	type NodeDraft,
 	type PasoCreacion,
-	crearBorradorVacio,
-	crearBorradoresAndesTech,
-	dateIsoToUnixSeconds,
 	parseDepsCsv,
 	validarBorradoresPendientes,
 } from "./modelo"
@@ -62,6 +62,7 @@ export function useCrearProyecto() {
 	const [progressMsg, setProgressMsg] = useState<string | null>(null)
 	const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `step` is an intentional re-run trigger so focus moves to the new step heading; the effect body only touches refs.
 	useEffect(() => {
 		if (primerRenderRef.current) {
 			primerRenderRef.current = false
@@ -122,7 +123,7 @@ export function useCrearProyecto() {
 			})
 			setCreatedProjectId(projectId)
 
-			await saveProjectMetaApi(Number(projectId), {
+			await saveRoomProjectMeta(Number(projectId), {
 				name: trimmedName || `Proyecto #${projectId.toString()}`,
 				client: trimmedClient || shortAddr(funder.trim()),
 				description: trimmedDesc || undefined,
@@ -152,7 +153,12 @@ export function useCrearProyecto() {
 	}
 
 	const addDraftRow = () => {
-		setNodeDrafts((prev) => [...prev, crearBorradorVacio(prev.length + 1)])
+		setNodeDrafts((prev) => [
+			...prev,
+			crearBorradorVacio(
+				prev.reduce((max, d) => Math.max(max, d.localId), 0) + 1,
+			),
+		])
 	}
 
 	const removeDraftRow = (index: number) => {
@@ -226,7 +232,7 @@ export function useCrearProyecto() {
 				})
 				lastHash = txHash
 
-				await saveNodeMetaApi(Number(createdProjectId), Number(nodeId), {
+				await saveRoomNodeMeta(Number(createdProjectId), Number(nodeId), {
 					title: draft.title.trim() || `Entregable #${nodeId.toString()}`,
 					description: nodeDesc || undefined,
 					evidenceURIs: [],

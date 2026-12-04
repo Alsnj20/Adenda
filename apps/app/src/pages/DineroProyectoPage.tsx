@@ -4,9 +4,9 @@ import { Link, useParams } from "react-router-dom"
 import { RoleBadge } from "../components/RoleBadge"
 import { SubnavProyecto } from "../features/tablero/SubnavProyecto"
 import { useTableroProyecto } from "../features/tablero/useTableroProyecto"
-import { fetchProjectDeposits } from "../lib/adenda-api"
 import { parseAdendaError } from "../lib/adenda-errors"
 import { formatUsdc, shortAddr } from "../lib/adenda-format"
+import { fetchRoomDeposits } from "../lib/rooms-client"
 import { botonPrimario, botonSecundario, panel } from "../styles/controles"
 
 export default function DineroProyectoPage() {
@@ -17,7 +17,7 @@ export default function DineroProyectoPage() {
 	const depositosQuery = useQuery({
 		queryKey: ["adenda", "deposits", t.pid?.toString() ?? "invalid"],
 		enabled: t.pid != null,
-		queryFn: () => fetchProjectDeposits(Number(t.pid)),
+		queryFn: () => fetchRoomDeposits(Number(t.pid)),
 	})
 
 	if (t.pid == null) {

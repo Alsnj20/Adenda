@@ -1,10 +1,6 @@
-import { TransactionBuilder, rpc } from "@stellar-scaffold/app-lib/sdk"
-import { addDisputeLogApi } from "../../lib/adenda-api"
+import { rpc, TransactionBuilder } from "@stellar-scaffold/app-lib/sdk"
 import { buildBellPushTransferXdr } from "../../lib/adenda-bell"
 import {
-	type NodeView,
-	type Project,
-	type TxSigner,
 	approveNode,
 	cancelProject,
 	claimNodeDeposit,
@@ -12,13 +8,17 @@ import {
 	finalizeDelivery,
 	getAdendaConfig,
 	getLastTxHash,
+	type NodeView,
+	type Project,
 	releaseBatch,
 	resolveDispute,
 	submitDelivery,
+	type TxSigner,
 } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
 import { formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { sha256Hex } from "../../lib/adenda-hash"
+import { addRoomDisputeLog } from "../../lib/rooms-client"
 import { findActorByPublicKey } from "../../lib/testnet-signer"
 
 export interface ContextoTxTablero {
@@ -163,10 +163,11 @@ export async function ejecutarEntregaNodo(
 		signTransaction: ctx.signTransaction,
 	})
 	const txHash = getLastTxHash() ?? undefined
-	await addDisputeLogApi(Number(ctx.pid), Number(node.id), {
+	await addRoomDisputeLog(Number(ctx.pid), Number(node.id), {
 		actor: actorLabel,
 		action: "deliver",
 		note,
+		txHash,
 	})
 	ctx.addNotification(
 		isRedelivery
@@ -218,10 +219,11 @@ export async function ejecutarDisputaNodo(
 		signTransaction: ctx.signTransaction,
 	})
 	const txHash = getLastTxHash() ?? undefined
-	await addDisputeLogApi(Number(ctx.pid), Number(node.id), {
+	await addRoomDisputeLog(Number(ctx.pid), Number(node.id), {
 		actor: actorLabel,
 		action: "dispute",
 		note: reason,
+		txHash,
 	})
 	ctx.addNotification(
 		`Entrega #${node.id.toString()} objetada. El entregable quedó congelado en disputa.`,
@@ -245,12 +247,13 @@ export async function ejecutarResolverDisputa(
 	const txHash = getLastTxHash() ?? undefined
 	const actorLabel =
 		findActorByPublicKey(ctx.address)?.label || shortAddr(ctx.address)
-	await addDisputeLogApi(Number(ctx.pid), Number(node.id), {
+	await addRoomDisputeLog(Number(ctx.pid), Number(node.id), {
 		actor: actorLabel,
 		action: "resolve",
 		note: approve
 			? "Árbitro resolvió la disputa aprobando el entregable."
 			: "Árbitro devolvió el entregable a estado Fondeado para corrección.",
+		txHash,
 	})
 	ctx.addNotification(
 		approve

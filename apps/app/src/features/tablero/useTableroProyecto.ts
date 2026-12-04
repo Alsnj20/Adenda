@@ -13,21 +13,21 @@ import { projectMetaQueryKey, useProjectMeta } from "../../hooks/useProjectMeta"
 import { contractConfigQueryKey, useRole } from "../../hooks/useRole"
 import { useWallet } from "../../hooks/useWallet"
 import {
-	downloadProjectReportPdf,
-	saveAmendmentMetaApi,
-	saveNodeMetaApi,
-	saveProjectMetaApi,
-} from "../../lib/adenda-api"
-import {
 	type ContractConfig,
-	type NodeView,
 	fetchUsdcBalance,
 	getAdendaConfig,
 	getConfig,
+	type NodeView,
 } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
-import { USDC_SCALE, parseUsdc } from "../../lib/adenda-format"
+import { parseUsdc, USDC_SCALE } from "../../lib/adenda-format"
 import { exportProjectBundle, importProjectBundle } from "../../lib/adenda-meta"
+import {
+	downloadRoomReportPdf,
+	saveRoomAmendmentMeta,
+	saveRoomNodeMeta,
+	saveRoomProjectMeta,
+} from "../../lib/rooms-client"
 import { findActorByPublicKey } from "../../lib/testnet-signer"
 import {
 	type ContextoTxTablero,
@@ -229,7 +229,7 @@ export function useTableroProyecto(pidParam: string | undefined) {
 			.split("\n")
 			.map((line) => line.trim())
 			.filter(Boolean)
-		await saveNodeMetaApi(Number(pid), Number(selectedNodeId), {
+		await saveRoomNodeMeta(Number(pid), Number(selectedNodeId), {
 			title: drawerTitle.trim() || `Entregable #${selectedNodeId.toString()}`,
 			description: drawerDesc.trim() || undefined,
 			evidenceURIs,
@@ -260,11 +260,11 @@ export function useTableroProyecto(pidParam: string | undefined) {
 		try {
 			const imported = importProjectBundle(await file.text())
 			if (imported.project) {
-				await saveProjectMetaApi(imported.project.pid, imported.project)
+				await saveRoomProjectMeta(imported.project.pid, imported.project)
 			}
-			for (const n of imported.nodes) await saveNodeMetaApi(n.pid, n.nid, n)
+			for (const n of imported.nodes) await saveRoomNodeMeta(n.pid, n.nid, n)
 			for (const am of imported.amendments) {
-				await saveAmendmentMetaApi(am.pid, am.aid, am)
+				await saveRoomAmendmentMeta(am.pid, am.aid, am)
 			}
 			if (pid != null) {
 				await queryClient.invalidateQueries({
@@ -287,13 +287,7 @@ export function useTableroProyecto(pidParam: string | undefined) {
 		if (pid == null || !dashboard || !project) return
 		setBusyAction("download-pdf")
 		try {
-			await downloadProjectReportPdf(Number(pid), {
-				dashboard,
-				project,
-				muxedW: bellWatcher.muxedAddress,
-				contractId: cfg.adendaContractId,
-				amendments,
-			})
+			await downloadRoomReportPdf(Number(pid))
 			addNotification(
 				`Reporte PDF del Proyecto #${pid.toString()} descargado.`,
 				"success",
@@ -322,7 +316,8 @@ export function useTableroProyecto(pidParam: string | undefined) {
 
 	const handlePushGenesisUsdc = async (e: FormEvent) => {
 		e.preventDefault()
-		if (!bellWatcher.muxedAddress || !address) {
+		const destino = bellWatcher.muxedAddress
+		if (!destino || !address) {
 			addNotification(
 				"Cambia al Cliente en el selector superior para enviar USDC.",
 				"warning",
@@ -343,7 +338,7 @@ export function useTableroProyecto(pidParam: string | undefined) {
 			return
 		}
 		await runTx("push-genesis", async (ctx) => {
-			await ejecutarPushGenesisBell(ctx, bellWatcher.muxedAddress!, amount)
+			await ejecutarPushGenesisBell(ctx, destino, amount)
 			setPushAmountInput("")
 		})
 	}
