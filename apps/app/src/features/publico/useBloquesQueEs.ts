@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { BLOQUES_QUE_ES } from "./datosQueEs"
 
 function prefiereMovimientoReducido() {
@@ -40,12 +40,12 @@ export function useBloquesQueEs() {
 			: [0],
 	)
 
-	function abrir(indice: number) {
+	const abrir = useCallback((indice: number) => {
 		setActivo(indice)
 		setAbiertos((previos) =>
 			previos.includes(indice) ? previos : [...previos, indice],
 		)
-	}
+	}, [])
 
 	function irABloque(indice: number) {
 		const articulo = articulos.current[indice]
@@ -105,7 +105,7 @@ export function useBloquesQueEs() {
 			window.removeEventListener("touchstart", liberarBloqueo)
 			if (frameId) cancelAnimationFrame(frameId)
 		}
-	}, [abiertos])
+	}, [abiertos, abrir])
 
 	return { activo, abiertos, articulos, contenidos, encabezados, irABloque }
 }
