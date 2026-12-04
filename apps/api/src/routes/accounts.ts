@@ -86,6 +86,13 @@ export function createAccountRoutes(sql: SQL): Hono<AppEnv> {
 		return projectId ? c.json({ projectId }, 201) : c.json({ error: "Business account approval required" }, 403)
 	})
 
+	app.get("/api/business-applications", async (c) => {
+		const user = c.get("user")
+		const [application] = await sql<{ status: string }[]>`
+			SELECT status FROM business_accounts WHERE user_id = ${user.userId}`
+		return c.json({ status: application?.status ?? null })
+	})
+
 	app.post("/api/business-applications", async (c) => {
 		const user = c.get("user")
 		await readJsonBody(c, true)

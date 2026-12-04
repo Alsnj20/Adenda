@@ -37,6 +37,7 @@ describe("auth & role matrix (integrated Hono + Better Auth + PGlite)", () => {
 			const app = makeTestApp(sql, makeFakeAuth(createSessions(), sql))
 
 			expect((await app.request(req("/api/projects"))).status).toBe(401)
+			expect((await app.request(req("/api/business-applications"))).status).toBe(401)
 			expect((await app.request(req("/api/rooms", { body: { name: "No Auth" } }))).status).toBe(401)
 			expect((await app.request(req("/api/projects", { session: "unverified" }))).status).toBe(401)
 
@@ -77,12 +78,17 @@ describe("auth & role matrix (integrated Hono + Better Auth + PGlite)", () => {
 
 				// Non-approved business cannot create a room
 				expect((await app.request(req("/api/rooms", { session: "business", body: { name: "Private Room" } }))).status).toBe(403)
+				const ownApplication = (session: string) =>
+					app.request(req("/api/business-applications", { session }))
+				expect(await (await ownApplication("business")).json()).toEqual({ status: null })
 
 				// Apply for business account (202)
 				const applied = await app.request(req("/api/business-applications", { session: "business", body: {} }))
 				expect(applied.status).toBe(202)
 				const { userId: bizUserId, status } = (await applied.json()) as { userId: string; status: string }
 				expect(status).toBe("pending")
+				expect(await (await ownApplication("business")).json()).toEqual({ status: "pending" })
+				expect(await (await ownApplication("outsider")).json()).toEqual({ status: null })
 
 				// Non-admin cannot approve
 				expect(
@@ -102,6 +108,7 @@ describe("auth & role matrix (integrated Hono + Better Auth + PGlite)", () => {
 					}),
 				)
 				expect(approved.status).toBe(200)
+				expect(await (await ownApplication("business")).json()).toEqual({ status: "approved" })
 
 				// Approved business creates room (201)
 				const created = await app.request(req("/api/rooms", { session: "business", body: { name: "Private Room" } }))
