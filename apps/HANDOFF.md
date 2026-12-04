@@ -15,7 +15,7 @@ pnpm --dir apps --filter @stellar-scaffold/ui-react dev
 ```
 
 - **PostgreSQL**: `postgres://adenda:adenda@localhost:5439/adenda`
-- **Mailpit UI**: `http://127.0.0.1:8035` (SMTP exposed at `127.0.0.1:1025` for host dev and `mailpit:1025` inside Compose)
+- **Mailpit UI**: `http://127.0.0.1:8025` (SMTP exposed at `127.0.0.1:1025` for host dev and `mailpit:1025` inside Compose)
 - **Local platform admin**: `admin@adenda.test` is preconfigured in `PLATFORM_ADMIN_EMAILS` so teammates can sign in via Mailpit OTP and approve business accounts from the UI (override in `apps/.env`; see `apps/.env.example`)
 - **pgAdmin** (optional): `docker compose -f apps/docker-compose.yml --profile tools up -d pgadmin` → `http://localhost:5050` (`admin@example.com` / `adenda`)
 - **API Base URL**: `http://localhost:3001` (frontend proxies `/api` automatically; both `http://localhost:5173` and `http://127.0.0.1:5173` are trusted in dev, plus extra origins in `CORS_ORIGIN`)

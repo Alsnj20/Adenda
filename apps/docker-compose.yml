@@ -47,7 +47,7 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8035:8025"
+      - "127.0.0.1:8025:8025"
 
   migrate:
     build:
@@ -86,8 +86,8 @@ services:
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-admin@adenda.test}
       STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
       PUBLIC_STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
-      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CDGJM3KZCN2FHLJBKXAOYCESV777JIN4YG6W74V3HOHAV5LSBUSL2GJD}
-      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC}
+      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL}
+      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ}
       PUBLIC_PAYMENT_ASSET_SYMBOL: ${PUBLIC_PAYMENT_ASSET_SYMBOL:-XLM}
       BELL_START_LEDGER: ${BELL_START_LEDGER:-}
     ports:
@@ -114,8 +114,8 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-adenda}:${POSTGRES_PASSWORD:-adenda}@postgres:5432/${POSTGRES_DB:-adenda}
       SOROBAN_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
       PUBLIC_STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
-      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CDGJM3KZCN2FHLJBKXAOYCESV777JIN4YG6W74V3HOHAV5LSBUSL2GJD}
-      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC}
+      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL}
+      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ}
       BELL_START_LEDGER: ${BELL_START_LEDGER:-}
       BELL_BATCH_LIMIT: ${BELL_BATCH_LIMIT:-100}
       BELL_POLL_INTERVAL_MS: ${BELL_POLL_INTERVAL_MS:-5000}
@@ -143,8 +143,8 @@ services:
     environment:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       ADENDA_API_PROXY: http://api:3001
-      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CDGJM3KZCN2FHLJBKXAOYCESV777JIN4YG6W74V3HOHAV5LSBUSL2GJD}
-      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC}
+      PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL}
+      PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ}
       PUBLIC_PAYMENT_ASSET_SYMBOL: ${PUBLIC_PAYMENT_ASSET_SYMBOL:-XLM}
     ports:
       - "5173:5173"
@@ -154,6 +154,24 @@ services:
       - adenda_web_app_modules:/workspace/app/node_modules
       - adenda_web_lib_modules:/workspace/app-lib/node_modules
       - adenda_web_contracts_modules:/workspace/packages/contracts/node_modules
+
+  # Single origin for local dev: :8080 -> api (/api*) + vite dev (/*). Direct ports untouched.
+  traefik:
+    image: traefik:v3.4
+    container_name: adenda-traefik
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./infra/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./infra/traefik/dynamic.yml:/etc/traefik/traefik-dynamic.yml:ro
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+    depends_on:
+      api:
+        condition: service_started
+      frontend:
+        condition: service_started
 
 volumes:
   adenda_pg_data:

@@ -13,7 +13,7 @@ docker compose ps
 Usa siempre `http://localhost:5173` durante la demo; los enlaces de invitación y las cookies usan ese host.
 
 - App: <http://localhost:5173>
-- Mailpit (códigos e invitaciones): <http://localhost:8035>
+- Mailpit (códigos e invitaciones): <http://localhost:8025>
 - Salud de la API: <http://localhost:3001/api/health>
 - PostgreSQL: puerto `5439` (base y usuario locales: `adenda`)
 

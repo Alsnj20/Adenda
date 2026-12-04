@@ -14,7 +14,7 @@ contract and Bell deposit flow.
 3. Run `cd apps && docker compose up`. PostgreSQL applies numbered migrations
    when the API starts.
 4. Open `http://localhost:5173`. Mailpit's inbox is at
-   `http://localhost:8035`; use it to read sign-in codes and invitations.
+   `http://localhost:8025`; use it to read sign-in codes and invitations.
 5. A new user signs in with an email code. A business account needs approval.
    The business creates a room, invites a client and providers, and publishes a
    scope. The client accepts the scope before the business activates it on
