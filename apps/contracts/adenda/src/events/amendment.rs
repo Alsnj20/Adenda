@@ -2,7 +2,7 @@ use soroban_sdk::{Address, Env, Vec, contractevent};
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AmendmentCreated {
+pub struct AmendmentProposed {
     #[topic]
     pub project_id: u64,
     #[topic]
@@ -13,14 +13,14 @@ pub struct AmendmentCreated {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SignAdded {
+pub struct AmendmentSigned {
     #[topic]
     pub project_id: u64,
     #[topic]
     pub amendment_id: u64,
     #[topic]
-    pub signer: Address,
-    pub sig_count: u32,
+    pub signer_address: Address,
+    pub signature_count: u32,
 }
 
 #[contractevent]
@@ -61,7 +61,7 @@ pub fn created(
     signers: &Vec<Address>,
     required_funding: i128,
 ) {
-    AmendmentCreated {
+    AmendmentProposed {
         project_id,
         amendment_id,
         required_funding,
@@ -70,12 +70,18 @@ pub fn created(
     .publish(env);
 }
 
-pub fn signed(env: &Env, project_id: u64, amendment_id: u64, signer: &Address, sig_count: u32) {
-    SignAdded {
+pub fn signed(
+    env: &Env,
+    project_id: u64,
+    amendment_id: u64,
+    signer_address: &Address,
+    signature_count: u32,
+) {
+    AmendmentSigned {
         project_id,
         amendment_id,
-        signer: signer.clone(),
-        sig_count,
+        signer_address: signer_address.clone(),
+        signature_count,
     }
     .publish(env);
 }

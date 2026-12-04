@@ -7,7 +7,9 @@ use soroban_sdk::{
 
 use crate::core::types::{NodeChange, NodeStatus};
 use crate::error::AdendaError;
-use crate::tests::setup::{self, INITIAL_FUNDER_BALANCE, balance, ids, push_usdc};
+use crate::tests::setup::{
+    self, INITIAL_FUNDER_BALANCE, alloc, balance, ids, no_alloc, push_usdc, receipt,
+};
 
 #[test]
 fn genesis_push_claim_approve_release() {
@@ -23,22 +25,37 @@ fn genesis_push_claim_approve_release() {
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
     ctx.client
-        .add_node(&pid, &b, &3000, &20, &ids(&env, &[1]), &None);
+        .add_project_deliverable(&pid, &b, &3000, &20, &ids(&env, &[1]), &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 7000);
+    assert!(!ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 1),
+        &4000,
+        &alloc(&env, 1, 4000),
+    ));
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &4000),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Funded
     );
+    assert!(!ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 2),
+        &3000,
+        &alloc(&env, 2, 3000),
+    ));
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &2, &3000),
+        ctx.client.get_deliverable_details(&pid, &2).status,
         NodeStatus::Funded
     );
-    ctx.client.approve_node(&pid, &1, &ctx.funder);
-    ctx.client.approve_node(&pid, &2, &ctx.funder);
-    ctx.client.release_batch(&pid, &ids(&env, &[1, 2]));
+    ctx.client.approve_deliverable_work(&pid, &1, &ctx.funder);
+    ctx.client.approve_deliverable_work(&pid, &2, &ctx.funder);
+    ctx.client
+        .release_approved_payments(&pid, &ids(&env, &[1, 2]));
 
     assert_eq!(balance(&env, &ctx.token, &a), 4000);
     assert_eq!(balance(&env, &ctx.token, &b), 3000);
@@ -48,7 +65,7 @@ fn genesis_push_claim_approve_release() {
         INITIAL_FUNDER_BALANCE - 7000
     );
 
-    let dash = ctx.client.get_dashboard(&pid);
+    let dash = ctx.client.get_project_dashboard(&pid);
     assert_eq!(dash.coverage_bps, 10_000);
     assert_eq!(dash.at_risk, 0);
     assert_eq!(dash.project_allocated, 0);
@@ -72,24 +89,38 @@ fn claim_node_partial_then_full() {
     );
     let a = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 4000);
+    ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 1),
+        &1500,
+        &alloc(&env, 1, 1500),
+    );
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &1500),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Draft
     );
-    let dash = ctx.client.get_dashboard(&pid);
+    let dash = ctx.client.get_project_dashboard(&pid);
     assert_eq!(dash.funded, 1500);
     assert_eq!(dash.project_allocated, 1500);
     assert_eq!(dash.vault_balance, 4000);
     assert_eq!(dash.unallocated_vault, 2500);
 
+    ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 2),
+        &2500,
+        &alloc(&env, 1, 2500),
+    );
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &2500),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Funded
     );
-    let dash = ctx.client.get_dashboard(&pid);
+    let dash = ctx.client.get_project_dashboard(&pid);
     assert_eq!(dash.funded, 4000);
     assert_eq!(dash.project_allocated, 4000);
     assert_eq!(dash.unallocated_vault, 0);
@@ -109,26 +140,51 @@ fn vault_underfunded_and_double_claim_prevented() {
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
     ctx.client
-        .add_node(&pid, &b, &4000, &20, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &b, &4000, &20, &ids(&env, &[]), &None);
 
-    let res = ctx.client.try_claim_node_deposit(&pid, &1, &1000);
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 1),
+        &1000,
+        &alloc(&env, 1, 1000),
+    );
     assert_eq!(res, Err(Ok(AdendaError::VaultUnderfunded)));
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 4000);
+    ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 2),
+        &4000,
+        &alloc(&env, 1, 4000),
+    );
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &4000),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Funded
     );
 
-    let res = ctx.client.try_claim_node_deposit(&pid, &2, &1);
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 3),
+        &1,
+        &alloc(&env, 2, 1),
+    );
     assert_eq!(res, Err(Ok(AdendaError::VaultUnderfunded)));
 
     let mut changes = Vec::new(&env);
     changes.push_back(setup::update(2, Some(5000), None, None));
-    let aid = ctx.client.create_amendment(&pid, &changes, &None);
-    let res = ctx.client.try_claim_push_deposit(&pid, &aid, &1000);
+    let aid = ctx.client.propose_scope_amendment(&pid, &changes, &None);
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &aid,
+        &receipt(&env, 4),
+        &1000,
+        &no_alloc(&env),
+    );
     assert_eq!(res, Err(Ok(AdendaError::VaultUnderfunded)));
 }
 
@@ -145,25 +201,57 @@ fn claim_node_rejects_overfunding_without_residue_and_released() {
     );
     let a = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 5000);
+    ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 1),
+        &2500,
+        &alloc(&env, 1, 2500),
+    );
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &2500),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Draft
     );
-    let res = ctx.client.try_claim_node_deposit(&pid, &1, &2000);
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 2),
+        &2000,
+        &alloc(&env, 1, 2000),
+    );
     assert_eq!(res, Err(Ok(AdendaError::Overfunding)));
+    ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 3),
+        &1500,
+        &alloc(&env, 1, 1500),
+    );
     assert_eq!(
-        ctx.client.claim_node_deposit(&pid, &1, &1500),
+        ctx.client.get_deliverable_details(&pid, &1).status,
         NodeStatus::Funded
     );
-    let res = ctx.client.try_claim_node_deposit(&pid, &1, &1);
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 4),
+        &1,
+        &alloc(&env, 1, 1),
+    );
     assert_eq!(res, Err(Ok(AdendaError::Overfunding)));
 
-    ctx.client.approve_node(&pid, &1, &ctx.funder);
-    ctx.client.release_batch(&pid, &ids(&env, &[1]));
-    let res = ctx.client.try_claim_node_deposit(&pid, &1, &1);
+    ctx.client.approve_deliverable_work(&pid, &1, &ctx.funder);
+    ctx.client.release_approved_payments(&pid, &ids(&env, &[1]));
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &0,
+        &receipt(&env, 5),
+        &1,
+        &alloc(&env, 1, 1),
+    );
     assert_eq!(res, Err(Ok(AdendaError::InvalidChange)));
 }
 
@@ -180,16 +268,34 @@ fn claim_push_deposit_rejects_overfunding_without_residue() {
     );
     let a = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
     let mut changes = Vec::new(&env);
     changes.push_back(setup::update(1, Some(5000), None, None));
-    let aid = ctx.client.create_amendment(&pid, &changes, &None);
+    let aid = ctx.client.propose_scope_amendment(&pid, &changes, &None);
 
     push_usdc(&env, &ctx.token, &ctx.funder, &ctx.contract_id, 1500);
-    assert!(!ctx.client.claim_push_deposit(&pid, &aid, &600));
-    let res = ctx.client.try_claim_push_deposit(&pid, &aid, &500);
+    assert!(!ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &aid,
+        &receipt(&env, 1),
+        &600,
+        &no_alloc(&env),
+    ));
+    let res = ctx.client.try_credit_bell_deposit_receipt(
+        &pid,
+        &aid,
+        &receipt(&env, 2),
+        &500,
+        &no_alloc(&env),
+    );
     assert_eq!(res, Err(Ok(AdendaError::Overfunding)));
-    assert!(!ctx.client.claim_push_deposit(&pid, &aid, &400));
+    assert!(!ctx.client.credit_bell_deposit_receipt(
+        &pid,
+        &aid,
+        &receipt(&env, 3),
+        &400,
+        &no_alloc(&env),
+    ));
 }
 
 #[test]
@@ -205,8 +311,10 @@ fn approve_rejects_draft() {
     );
     let a = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
-    let res = ctx.client.try_approve_node(&pid, &1, &ctx.funder);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+    let res = ctx
+        .client
+        .try_approve_deliverable_work(&pid, &1, &ctx.funder);
     assert_eq!(res, Err(Ok(AdendaError::NotApprovable)));
 }
 
@@ -226,14 +334,16 @@ fn rejects_past_deadline() {
 
     let res = ctx
         .client
-        .try_add_node(&pid, &a, &4000, &500, &ids(&env, &[]), &None);
+        .try_add_project_deliverable(&pid, &a, &4000, &500, &ids(&env, &[]), &None);
     assert_eq!(res, Err(Ok(AdendaError::InvalidDeadline)));
     ctx.client
-        .add_node(&pid, &a, &4000, &1500, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &1500, &ids(&env, &[]), &None);
 
     let mut changes = Vec::new(&env);
     changes.push_back(setup::update(1, None, Some(500), None));
-    let res = ctx.client.try_create_amendment(&pid, &changes, &None);
+    let res = ctx
+        .client
+        .try_propose_scope_amendment(&pid, &changes, &None);
     assert_eq!(res, Err(Ok(AdendaError::InvalidDeadline)));
 }
 
@@ -251,7 +361,7 @@ fn rejects_payee_reassignment() {
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     ctx.client
-        .add_node(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
+        .add_project_deliverable(&pid, &a, &4000, &10, &ids(&env, &[]), &None);
 
     let mut changes = Vec::new(&env);
     changes.push_back(NodeChange {
@@ -262,6 +372,8 @@ fn rejects_payee_reassignment() {
         dependencies: None,
         meta_hash: None,
     });
-    let res = ctx.client.try_create_amendment(&pid, &changes, &None);
+    let res = ctx
+        .client
+        .try_propose_scope_amendment(&pid, &changes, &None);
     assert_eq!(res, Err(Ok(AdendaError::InvalidChange)));
 }

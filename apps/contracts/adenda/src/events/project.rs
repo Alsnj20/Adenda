@@ -5,60 +5,60 @@ use soroban_sdk::{Address, BytesN, Env, contractevent};
 pub struct ProjectCreated {
     #[topic]
     pub project_id: u64,
-    pub admin: Address,
-    pub funder: Address,
-    pub arbiter: Option<Address>,
-    pub meta_hash: Option<BytesN<32>>,
+    pub project_manager: Address,
+    pub client_funder: Address,
+    pub dispute_arbiter: Option<Address>,
+    pub metadata_hash: Option<BytesN<32>>,
 }
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NodeAdded {
+pub struct DeliverableAdded {
     #[topic]
     pub project_id: u64,
     #[topic]
-    pub node_id: u64,
-    pub payee: Address,
-    pub amount: i128,
-    pub deadline: u64,
-    pub meta_hash: Option<BytesN<32>>,
+    pub deliverable_id: u64,
+    pub provider_payee: Address,
+    pub amount_usdc: i128,
+    pub deadline_ts: u64,
+    pub metadata_hash: Option<BytesN<32>>,
 }
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NodeFunded {
+pub struct DeliverableFunded {
     #[topic]
     pub project_id: u64,
     #[topic]
-    pub node_id: u64,
-    pub amount: i128,
-    pub total_so_far: i128,
+    pub deliverable_id: u64,
+    pub amount_usdc: i128,
+    pub total_funded_usdc: i128,
 }
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NodeApproved {
+pub struct DeliverableApproved {
     #[topic]
     pub project_id: u64,
     #[topic]
-    pub node_id: u64,
-    pub approver: Address,
+    pub deliverable_id: u64,
+    pub approver_address: Address,
 }
 
 pub fn created(
     env: &Env,
     project_id: u64,
-    admin: &Address,
-    funder: &Address,
-    arbiter: &Option<Address>,
-    meta_hash: &Option<BytesN<32>>,
+    project_manager: &Address,
+    client_funder: &Address,
+    dispute_arbiter: &Option<Address>,
+    metadata_hash: &Option<BytesN<32>>,
 ) {
     ProjectCreated {
         project_id,
-        admin: admin.clone(),
-        funder: funder.clone(),
-        arbiter: arbiter.clone(),
-        meta_hash: meta_hash.clone(),
+        project_manager: project_manager.clone(),
+        client_funder: client_funder.clone(),
+        dispute_arbiter: dispute_arbiter.clone(),
+        metadata_hash: metadata_hash.clone(),
     }
     .publish(env);
 }
@@ -66,38 +66,44 @@ pub fn created(
 pub fn node_added(
     env: &Env,
     project_id: u64,
-    node_id: u64,
-    payee: &Address,
-    amount: i128,
-    deadline: u64,
-    meta_hash: &Option<BytesN<32>>,
+    deliverable_id: u64,
+    provider_payee: &Address,
+    amount_usdc: i128,
+    deadline_ts: u64,
+    metadata_hash: &Option<BytesN<32>>,
 ) {
-    NodeAdded {
+    DeliverableAdded {
         project_id,
-        node_id,
-        payee: payee.clone(),
-        amount,
-        deadline,
-        meta_hash: meta_hash.clone(),
+        deliverable_id,
+        provider_payee: provider_payee.clone(),
+        amount_usdc,
+        deadline_ts,
+        metadata_hash: metadata_hash.clone(),
     }
     .publish(env);
 }
 
-pub fn node_funded(env: &Env, project_id: u64, node_id: u64, amount: i128, total_so_far: i128) {
-    NodeFunded {
+pub fn node_funded(
+    env: &Env,
+    project_id: u64,
+    deliverable_id: u64,
+    amount_usdc: i128,
+    total_funded_usdc: i128,
+) {
+    DeliverableFunded {
         project_id,
-        node_id,
-        amount,
-        total_so_far,
+        deliverable_id,
+        amount_usdc,
+        total_funded_usdc,
     }
     .publish(env);
 }
 
-pub fn node_approved(env: &Env, project_id: u64, node_id: u64, approver: &Address) {
-    NodeApproved {
+pub fn node_approved(env: &Env, project_id: u64, deliverable_id: u64, approver_address: &Address) {
+    DeliverableApproved {
         project_id,
-        node_id,
-        approver: approver.clone(),
+        deliverable_id,
+        approver_address: approver_address.clone(),
     }
     .publish(env);
 }

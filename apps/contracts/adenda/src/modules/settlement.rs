@@ -18,87 +18,92 @@ fn reserve_receipt(env: &Env, receipt: &BytesN<32>) -> Result<(), AdendaError> {
     Ok(())
 }
 
-pub fn claim_node_deposit_receipt(
-    env: &Env,
-    project_id: u64,
-    receipt: BytesN<32>,
-    amount: i128,
-    allocations: Vec<(u64, i128)>,
-) -> Result<(), AdendaError> {
-    config::get_platform_admin(env).require_auth();
-    if amount <= 0 || allocations.is_empty() || allocations.len() > 20 {
-        return Err(AdendaError::InvalidAmount);
-    }
-    let mut total = 0i128;
-    let mut seen = Vec::new(env);
-    for (id, value) in allocations.iter() {
-        if value <= 0 || contains_u64(&seen, id) {
-            return Err(AdendaError::InvalidAmount);
-        }
-        total = total.checked_add(value).ok_or(AdendaError::InvalidAmount)?;
-        seen.push_back(id);
-    }
-    if total != amount {
-        return Err(AdendaError::InvalidAmount);
-    }
-    reserve_receipt(env, &receipt)?;
-    for (id, value) in allocations {
-        project_actions::claim_node_deposit(env, project_id, id, value)?;
-    }
-    events::settlement::DepositClaimed {
-        project_id,
-        receipt,
-        amendment_id: 0,
-        amount,
-    }
-    .publish(env);
-    Ok(())
-}
-
-pub fn claim_amendment_deposit_receipt(
+pub fn credit_bell_deposit_receipt(
     env: &Env,
     project_id: u64,
     amendment_id: u64,
-    receipt: BytesN<32>,
-    amount: i128,
+    deposit_receipt_tx: BytesN<32>,
+    amount_usdc: i128,
+    deliverable_allocations: Vec<(u64, i128)>,
 ) -> Result<bool, AdendaError> {
     config::get_platform_admin(env).require_auth();
-    reserve_receipt(env, &receipt)?;
-    let executed = amendment_actions::claim_push_deposit(env, project_id, amendment_id, amount)?;
-    events::settlement::DepositClaimed {
-        project_id,
-        receipt,
-        amendment_id,
-        amount,
+    if amendment_id == 0 {
+        if amount_usdc <= 0
+            || deliverable_allocations.is_empty()
+            || deliverable_allocations.len() > 20
+        {
+            return Err(AdendaError::InvalidAmount);
+        }
+        let mut total = 0i128;
+        let mut seen = Vec::new(env);
+        for (id, value) in deliverable_allocations.iter() {
+            if value <= 0 || contains_u64(&seen, id) {
+                return Err(AdendaError::InvalidAmount);
+            }
+            total = total.checked_add(value).ok_or(AdendaError::InvalidAmount)?;
+            seen.push_back(id);
+        }
+        if total != amount_usdc {
+            return Err(AdendaError::InvalidAmount);
+        }
+        reserve_receipt(env, &deposit_receipt_tx)?;
+        for (id, value) in deliverable_allocations {
+            project_actions::claim_node_deposit(env, project_id, id, value)?;
+        }
+        events::settlement::bell_deposit_credited(
+            env,
+            project_id,
+            deposit_receipt_tx,
+            0,
+            amount_usdc,
+        );
+        Ok(false)
+    } else {
+        if !deliverable_allocations.is_empty() {
+            return Err(AdendaError::InvalidChange);
+        }
+        reserve_receipt(env, &deposit_receipt_tx)?;
+        let executed =
+            amendment_actions::claim_push_deposit(env, project_id, amendment_id, amount_usdc)?;
+        events::settlement::bell_deposit_credited(
+            env,
+            project_id,
+            deposit_receipt_tx,
+            amendment_id,
+            amount_usdc,
+        );
+        Ok(executed)
     }
-    .publish(env);
-    Ok(executed)
 }
 
-pub fn refund_deposit_receipt(
+pub fn refund_bell_deposit_receipt(
     env: &Env,
     project_id: u64,
-    receipt: BytesN<32>,
-    sender: Address,
-    amount: i128,
+    deposit_receipt_tx: BytesN<32>,
+    sender_address: Address,
+    amount_usdc: i128,
 ) -> Result<(), AdendaError> {
     let cfg = config::get_config(env);
     cfg.platform_admin.require_auth();
-    if amount <= 0 || sender == env.current_contract_address() {
+    if amount_usdc <= 0 || sender_address == env.current_contract_address() {
         return Err(AdendaError::InvalidAmount);
     }
-    if vault_adapter::unallocated(env, &cfg.usdc) < amount {
+    if vault_adapter::unallocated(env, &cfg.usdc) < amount_usdc {
         return Err(AdendaError::VaultUnderfunded);
     }
-    reserve_receipt(env, &receipt)?;
-    token::Client::new(env, &cfg.usdc).transfer(&env.current_contract_address(), &sender, &amount);
-    events::settlement::DepositRefunded {
+    reserve_receipt(env, &deposit_receipt_tx)?;
+    token::Client::new(env, &cfg.usdc).transfer(
+        &env.current_contract_address(),
+        &sender_address,
+        &amount_usdc,
+    );
+    events::settlement::bell_deposit_refunded(
+        env,
         project_id,
-        receipt,
-        sender,
-        amount,
-    }
-    .publish(env);
+        deposit_receipt_tx,
+        sender_address,
+        amount_usdc,
+    );
     Ok(())
 }
 
