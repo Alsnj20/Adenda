@@ -109,4 +109,132 @@
 		color: var(--color-texto-secundario);
 		border: 1px solid var(--color-borde);
 	}
+
+	.adenda-grid-sutil {
+		background-image:
+			linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+			linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+		background-size: 48px 48px;
+	}
+
+	.adenda-scroll-progreso {
+		display: none;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		html {
+			scroll-behavior: smooth;
+		}
+
+		.adenda-entrar {
+			animation: adenda-entrar 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		}
+
+		.adenda-entrar-1 {
+			animation: adenda-entrar 560ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+		}
+
+		.adenda-entrar-2 {
+			animation: adenda-entrar 560ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+		}
+
+		.adenda-entrar-3 {
+			animation: adenda-entrar 620ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+		}
+
+		.adenda-barra-crece {
+			transform-origin: left center;
+			animation: adenda-barra-x 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+		}
+
+		.adenda-pulso-vivo {
+			animation: adenda-pulso 2.4s ease-in-out infinite;
+		}
+
+		.adenda-letra {
+			display: inline-block;
+			animation: adenda-letra-entrar 440ms cubic-bezier(0.22, 1, 0.36, 1)
+				var(--letra-delay, 0ms) both;
+		}
+
+		@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+			.adenda-scroll-progreso {
+				display: block;
+				transform-origin: left center;
+				animation: adenda-progreso-lectura auto linear both;
+				animation-timeline: scroll(root);
+			}
+		}
+
+		@supports ((animation-timeline: view()) and (animation-range: entry)) {
+			.adenda-revelar {
+				animation: adenda-revelar-entrada auto linear backwards;
+				animation-timeline: view();
+				animation-range: entry 0% entry 35%;
+			}
+		}
+	}
+}
+
+@keyframes adenda-entrar {
+	from {
+		opacity: 0;
+		translate: 0 18px;
+	}
+	to {
+		opacity: 1;
+		translate: 0 0;
+	}
+}
+
+@keyframes adenda-barra-x {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+@keyframes adenda-pulso {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.85);
+	}
+}
+
+@keyframes adenda-progreso-lectura {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+@keyframes adenda-revelar-entrada {
+	from {
+		opacity: 0;
+		translate: 0 28px;
+	}
+	to {
+		opacity: 1;
+		translate: 0 0;
+	}
+}
+
+@keyframes adenda-letra-entrar {
+	from {
+		opacity: 0;
+		translate: 0 0.28em;
+	}
+	to {
+		opacity: 1;
+		translate: 0 0;
+	}
 }
