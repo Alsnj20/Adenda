@@ -2,7 +2,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "01",
 		punto: "bg-uva",
-		hoverClase: "hover:border-t-uva hover:bg-uva-suave/65",
+		activoClase: "border-t-uva bg-uva-suave/70",
 		badge: "bg-uva text-accion-texto",
 		etiqueta: "N nodos · 1 acuerdo",
 		titulo: "Adendas multiparte",
@@ -11,7 +11,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "02",
 		punto: "bg-verde-ir",
-		hoverClase: "hover:border-t-accion hover:bg-superficie-menta",
+		activoClase: "border-t-accion bg-superficie-menta",
 		badge: "bg-accion text-accion-texto",
 		etiqueta: "Semáforo en vivo",
 		titulo: "Tablero 5s",
@@ -20,7 +20,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "03",
 		punto: "bg-aqua",
-		hoverClase: "hover:border-t-aqua hover:bg-aqua-suave/65",
+		activoClase: "border-t-aqua bg-aqua-suave/70",
 		badge: "bg-aqua text-accion-texto",
 		etiqueta: "release_batch · 1 TX",
 		titulo: "Pagos en lote",
@@ -29,7 +29,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "04",
 		punto: "bg-rosa",
-		hoverClase: "hover:border-t-rosa hover:bg-rosa-suave/60",
+		activoClase: "border-t-rosa bg-rosa-suave/65",
 		badge: "bg-rosa text-accion-texto",
 		etiqueta: "Cancelación segura",
 		titulo: "Reembolso auto",
@@ -38,7 +38,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "05",
 		punto: "bg-sol",
-		hoverClase: "hover:border-t-sol hover:bg-sol-suave/65",
+		activoClase: "border-t-sol bg-sol-suave/70",
 		badge: "bg-sol text-accion-texto",
 		etiqueta: "W(pid, aid) · Stellar",
 		titulo: "Conciliación Bell",
@@ -47,7 +47,7 @@ export const CAPACIDADES = [
 	{
 		codigo: "06",
 		punto: "bg-verde-ir",
-		hoverClase: "hover:border-t-verde-ir hover:bg-exito-fondo/70",
+		activoClase: "border-t-verde-ir bg-exito-fondo/75",
 		badge: "bg-navegacion text-accion",
 		etiqueta: "Hash inmutable",
 		titulo: "Audit trail",
