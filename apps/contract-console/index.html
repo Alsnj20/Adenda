@@ -56,6 +56,12 @@
     }
     button { cursor: pointer; }
     button:hover { background: #000000; color: #ffffff; }
+    button:disabled, input:disabled, select:disabled {
+      border-style: dashed;
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button:disabled:hover { background: #ffffff; color: #000000; }
     .btn-inv, .badge-inv {
       background: #000000;
       color: #ffffff;
@@ -175,6 +181,9 @@
       <button id="btn-add-arbiter">[+ Agregar Arbitro]</button>
       <button id="btn-demo-set" class="btn-inv">[Cargar Set Demo Rapido (5 actores)]</button>
       <button id="btn-clear-actors">[Limpiar actores]</button>
+    </div>
+    <div class="small mt-4">
+      Nota faucet Testnet: [+ Agregar Cliente] crea una cuenta en Stellar Testnet fondeada con Friendbot (XLM) + 20,000 USDC de prueba del faucet Testnet para probar depositos.
     </div>
   </section>
 

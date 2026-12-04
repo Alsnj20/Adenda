@@ -1,3 +1,4 @@
+import { decodeContractError } from "./errors.ts";
 import { buildImpactReport } from "./impact.ts";
 import { renderImpact, renderOverview, renderSwimlanes, renderTxLog } from "./render.ts";
 import {
@@ -5,6 +6,7 @@ import {
   allocationsVal,
   boolVal,
   enumVal,
+  formatUsdc,
   hexToBytes32Val,
   i128Val,
   nodeChangeVal,
@@ -129,8 +131,8 @@ async function addActor(role: ActorRole): Promise<void> {
     provider: `Proveedor #${count}`,
     arbiter: `Arbitro #${count}`,
   };
-  const mint = role === "client" ? 2000 : 0;
-  setStatus(`Creando ${names[role]} en Testnet (Friendbot + trustline${mint ? " + 2000 USDC" : ""})...`);
+  const mint = role === "client" ? 20000 : 0;
+  setStatus(`Creando ${names[role]} en Testnet (Friendbot + trustline${mint ? " + 20,000 USDC faucet" : ""})...`);
   try {
     const actor = await createAndFundActor(config, role, names[role], mint);
     actors.push(actor);
@@ -222,10 +224,32 @@ async function handleAction(action: string, actor: Actor, lane: HTMLElement): Pr
       ]);
       txHash = res.txHash;
     } else if (action === "propose_scope_amendment") {
-      const target = Number(getLaneInput(lane, "targetNode"));
+      const targetRaw = getLaneInput(lane, "targetNode");
       const newAmount = usdcToStroops(getLaneInput(lane, "newAmount"));
-      if (!target) throw new Error("Selecciona un entregable");
-      const change = nodeChangeVal({ target, amount: newAmount });
+      let change;
+      if (targetRaw === "new") {
+        const provider = getLaneInput(lane, "amendProvider");
+        if (!provider) throw new Error("Selecciona un Proveedor para el nuevo entregable");
+        const depsRaw = getLaneInput(lane, "amendDeps");
+        const deps = depsRaw
+          ? depsRaw
+              .split(",")
+              .map((s) => Number(s.trim()))
+              .filter((n) => Number.isInteger(n) && n > 0)
+          : [];
+        const deadline = Math.floor(Date.now() / 1000) + 30 * 86400;
+        change = nodeChangeVal({
+          target: null,
+          payee: provider,
+          amount: newAmount,
+          deadline,
+          dependencies: deps.length > 0 ? deps : null,
+        });
+      } else {
+        const target = Number(targetRaw);
+        if (!target) throw new Error("Selecciona un entregable o + Nuevo entregable");
+        change = nodeChangeVal({ target, amount: newAmount });
+      }
       const res = await invokeWrite(config, actor.secret, config.contractId, "propose_scope_amendment", [
         u64Val(pid),
         scVecVal([change]),
@@ -251,7 +275,20 @@ async function handleAction(action: string, actor: Actor, lane: HTMLElement): Pr
       ]);
       txHash = res.txHash;
     } else if (action === "bell_push_genesis") {
+      const remainingGenesis = projectState.nodes.reduce((acc, n) => {
+        if (n.status === "Cancelled" || n.status === "Released") return acc;
+        const diff = n.amount - n.fundedAmount;
+        return acc + (diff > 0n ? diff : 0n);
+      }, 0n);
+      if (remainingGenesis <= 0n) {
+        throw new Error("Genesis 100% fondeado — no requiere mas deposito");
+      }
       const amount = usdcToStroops(getLaneInput(lane, "genesisAmount"));
+      if (amount > remainingGenesis) {
+        throw new Error(
+          `El monto excede el saldo genesis pendiente (${formatUsdc(remainingGenesis)} USDC)`,
+        );
+      }
       const res = await sendBellPushTransfer(config, actor.secret, pid, 0, amount);
       txHash = res.txHash;
       fnLabel = `USDC.transfer -> W(${pid},0)`;
@@ -259,7 +296,17 @@ async function handleAction(action: string, actor: Actor, lane: HTMLElement): Pr
     } else if (action === "bell_push_amendment") {
       const am = projectState.pendingAmendment;
       if (!am) throw new Error("No hay adenda pendiente");
+      const remainingAmend =
+        am.requiredFunding > am.fundedSoFar ? am.requiredFunding - am.fundedSoFar : 0n;
+      if (remainingAmend <= 0n) {
+        throw new Error(`Adenda #${am.id} 100% fondeada — no requiere mas deposito`);
+      }
       const amount = usdcToStroops(getLaneInput(lane, "amendAmount"));
+      if (amount > remainingAmend) {
+        throw new Error(
+          `El monto excede el saldo pendiente de la adenda (${formatUsdc(remainingAmend)} USDC)`,
+        );
+      }
       const res = await sendBellPushTransfer(config, actor.secret, pid, am.id, amount);
       txHash = res.txHash;
       fnLabel = `USDC.transfer -> W(${pid},${am.id})`;
@@ -275,6 +322,18 @@ async function handleAction(action: string, actor: Actor, lane: HTMLElement): Pr
         hexToBytes32Val(receipt),
         i128Val(amount),
         allocationsVal(allocs),
+      ]);
+      txHash = res.txHash;
+    } else if (action === "refund_bell_deposit_receipt") {
+      const receipt = getLaneInput(lane, "refundReceipt");
+      const sender = getLaneInput(lane, "refundSender");
+      const amount = usdcToStroops(getLaneInput(lane, "refundAmount"));
+      if (!sender) throw new Error("Selecciona un destinatario para el reembolso");
+      const res = await invokeWrite(config, actor.secret, config.contractId, "refund_bell_deposit_receipt", [
+        u64Val(pid),
+        hexToBytes32Val(receipt),
+        addrVal(sender),
+        i128Val(amount),
       ]);
       txHash = res.txHash;
     } else if (action === "sign_scope_amendment") {
@@ -362,7 +421,7 @@ async function handleAction(action: string, actor: Actor, lane: HTMLElement): Pr
     renderAll();
     setStatus(`OK: ${fnLabel} confirmado (${txHash.slice(0, 12)}..).`);
   } catch (err) {
-    setStatus(`ERROR en ${action}: ${String(err)}`);
+    setStatus(`ERROR en ${action}: ${decodeContractError(err)}`);
   }
 }
 
@@ -403,7 +462,7 @@ async function boot(): Promise<void> {
 
   $("swimlanes-grid").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button[data-action]") as HTMLButtonElement | null;
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const action = btn.dataset.action || "";
     const actorId = btn.dataset.actor || "";
     const actor = actors.find((a) => a.id === actorId);
