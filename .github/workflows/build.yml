@@ -1,0 +1,125 @@
+name: CI
+
+# Runs on every push to main and every pull request.
+# Repo layout note: the JS workspace lives in apps/ (the git root also holds
+# docs/ and GUIA-USO.md), so every JS step runs with working-directory apps
+# and lockfile paths are apps-relative.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: lint (biome ci)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+          cache: true
+          cache_dependency_path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci .
+
+  api:
+    name: api (bun test + tsc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+          cache: true
+          cache_dependency_path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Same commands devs run: api/package.json "test" is `bun test`.
+      - run: bun test
+        working-directory: apps/api
+      # api has no typecheck script; workspace typescript checks it in place.
+      - run: pnpm exec tsc --noEmit
+        working-directory: apps/api
+
+  app:
+    name: app (vitest + tsc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+          cache: true
+          cache_dependency_path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Same commands devs run: app/package.json "test" is `vitest run`,
+      # "typecheck" is `tsc`.
+      - run: pnpm test
+        working-directory: apps/app
+      - run: pnpm typecheck
+        working-directory: apps/app
+
+  contracts:
+    name: contracts (cargo test + stellar build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps
+    steps:
+      - uses: actions/checkout@v7
+      # @stable tracks apps/rust-toolchain.toml (channel stable);
+      # wasm32v1-none is the Soroban SDK 30 target (also listed there).
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        id: rust-cache
+        with:
+          workspaces: apps/contracts/adenda -> target
+      - run: cargo test --manifest-path contracts/adenda/Cargo.toml
+      # stellar-cli 30.x pairs with soroban-sdk 30 (adenda Cargo.toml).
+      # Build only — no deploy, no network (unlike scripts/adenda-build.sh,
+      # which deploys and needs SOURCE/NETWORK secrets).
+      - name: Install stellar CLI
+        run: |
+          if ! command -v stellar >/dev/null; then
+            cargo install stellar-cli --version 30.0.1 --locked
+          fi
+          stellar --version
+      - run: stellar contract build --manifest-path contracts/adenda/Cargo.toml

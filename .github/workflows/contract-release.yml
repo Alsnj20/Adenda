@@ -1,14 +1,18 @@
-# This job creates a GitHub Release for the guess-the-number contract:
+# GH Release for the adenda contract only.
 #
-# - Add `source_repo` & `home_domain` metadata to wasm
-# - Publish `.wasm` file to GH Release
-# - Post build info to https://stellar.expert (SEP-55)
+# Retargeted from the scaffold-era guess-the-number release: adenda is the
+# repo's only maintained contract (apps/contracts/adenda, soroban-sdk 30).
+# The other template contracts (guess-the-number, nft-enumerable,
+# fungible-allowlist) are unmaintained scaffold leftovers and are NOT
+# released by this workflow.
 #
 # After the GH Release is complete, you can download the `.wasm` file from GH
 # and use `stellar contract upload` to get that wasm on-chain, or `stellar
 # registry publish` to both get it on-chain and give it a name/version via
 # Stellar Registry.
-name: "GH Release: guess-the-number"
+#
+# All paths below are relative to the Adenda repo root (apps/ holds the JS/Rust workspace).
+name: "GH Release: adenda"
 
 on:
   push:
@@ -39,15 +43,36 @@ jobs:
     steps:
       - run: echo "Approved release"
 
+  # Don't publish a broken contract: run adenda's test suite first, as the
+  # soroban-build-workflow README recommends.
+  test-adenda:
+    needs: approve-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/contracts/adenda -> target
+      - run: cargo test --manifest-path contracts/adenda/Cargo.toml
+        working-directory: apps
+
   release-contract:
-    needs: approve-release # ← makes this job depend on the environment gate
+    needs:
+      - approve-release
+      - test-adenda
     name: Compile Stellar smart contract for production and create release
     uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@88068ec50cba931a96436869727ed08edeb76ade
     with:
       release_name: ${{ github.ref_name }}
-      release_description: "Release ${{ github.ref_name }}"
+      release_description: "Release ${{ github.ref_name }} (adenda)"
       home_domain: "stellarscaffold.org"
-      relative_path: "contracts/guess-the-number"
-      package: "guess-the-number"
+      relative_path: "apps/contracts/adenda"
+      package: "adenda"
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}
