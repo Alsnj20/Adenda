@@ -130,7 +130,13 @@ export function RolesScroll() {
 													{rol.titulo}
 												</h3>
 											</div>
-											<span className="font-marca text-4xl leading-none font-normal text-texto/20 select-none">
+											<span
+												className={`font-marca text-4xl leading-none font-normal transition-all duration-300 select-none ${
+													enfocada
+														? `${rol.numeroActivo} scale-110`
+														: "text-texto/20"
+												}`}
+											>
 												{rol.numero}
 											</span>
 										</div>
