@@ -61,6 +61,8 @@ export const ROLES = [
 		etiqueta: "CLIENTE",
 		titulo: "Cliente",
 		colorEtiqueta: "bg-rosa text-accion-texto",
+		bordeActivo: "border-t-rosa",
+		fondoActivo: "bg-rosa-suave/55",
 		columnas: [
 			{ clave: "FONDEA", valor: "Pone el fondeo" },
 			{ clave: "FIRMA", valor: "Aprueba presupuesto" },
@@ -72,6 +74,8 @@ export const ROLES = [
 		etiqueta: "PM",
 		titulo: "PM",
 		colorEtiqueta: "bg-accion text-accion-texto",
+		bordeActivo: "border-t-accion",
+		fondoActivo: "bg-exito-fondo/70",
 		columnas: [
 			{ clave: "PROPONE", valor: "Crea la adenda" },
 			{ clave: "SIGUE", valor: "Tablero en 5s" },
@@ -83,6 +87,8 @@ export const ROLES = [
 		etiqueta: "PROVEEDOR",
 		titulo: "Proveedor",
 		colorEtiqueta: "bg-aqua text-accion-texto",
+		bordeActivo: "border-t-aqua",
+		fondoActivo: "bg-aqua-suave/60",
 		columnas: [
 			{ clave: "FIRMA", valor: "Acepta alcance" },
 			{ clave: "ENTREGA", valor: "Sube evidencia" },
