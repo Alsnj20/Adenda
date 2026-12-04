@@ -75,58 +75,69 @@ export default function LandingPage({
 
 			<main>
 				<section className="adenda-grid-sutil flex min-h-[calc(100dvh-69px)] flex-col justify-between bg-navegacion text-texto-inverso">
-					<div className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 content-center items-center gap-10 px-4 py-12 md:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-16">
+					<div className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 content-center items-center gap-10 px-4 py-12 md:px-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:gap-14 lg:py-16">
 						<div className="grid gap-6">
-							<span className="adenda-entrar inline-flex w-fit items-center gap-2 font-etiqueta text-[11px] font-medium tracking-wider text-accion">
+							<span className="adenda-entrar inline-flex w-fit items-center gap-2 border border-solid border-accion/30 bg-accion/10 px-3 py-1 font-etiqueta text-[11px] font-medium tracking-wider text-accion">
 								<span
 									aria-hidden="true"
 									className="adenda-pulso-vivo size-2 rounded-full bg-accion"
 								/>
 								EN VIVO · STELLAR TESTNET
 							</span>
-							<div
-								className="adenda-barra-crece h-1 w-20 bg-accion"
-								aria-hidden="true"
-							/>
 							<h1
 								aria-label="Si tu nodo está en verde, tu plata existe."
 								className="m-0 font-marca text-[clamp(2.5rem,1.5rem+3.8vw,4.75rem)] leading-[1.04] font-normal tracking-tight"
 							>
+								<TextoAnimado texto="Si tu nodo está" pasoMs={20} inicioMs={40} />{" "}
+								<span className="text-accion">
+									<TextoAnimado texto="en verde" pasoMs={20} inicioMs={360} />
+								</span>
 								<TextoAnimado
-									texto="Si tu nodo está en verde, tu plata existe."
+									texto=", tu plata existe."
 									pasoMs={20}
-									inicioMs={50}
+									inicioMs={520}
 								/>
 							</h1>
-							<p className="adenda-entrar-2 m-0 max-w-xl text-base leading-relaxed text-texto-inverso-suave">
+							<p className="adenda-entrar-2 m-0 max-w-xl text-base leading-relaxed text-texto-inverso-suave sm:text-lg">
 								Adenda convierte cada cambio de alcance en una adenda firmada
 								por 4 roles y ejecutada en 1 transacción atómica. Sin Excel, sin
 								promesas sueltas.
 							</p>
-							<div className="adenda-entrar-2 flex flex-wrap items-center gap-5">
+							<div className="adenda-entrar-2 flex flex-wrap items-center gap-3.5 pt-1">
 								<Link
 									to={roomWorkflow ? "/proyectos" : "/overview"}
-									className={`${botonPrimario} transition-transform duration-150 hover:-translate-y-0.5`}
+									className={`${botonPrimario} min-h-13 px-8 py-3.5 text-base font-medium transition-transform duration-150 hover:-translate-y-0.5`}
 								>
 									{roomWorkflow ? "Mis proyectos →" : "Ver demo en vivo →"}
 								</Link>
 								<Link
 									to="/registro"
-									className="inline-flex min-h-11 items-center text-sm font-normal text-texto-inverso no-underline transition-colors hover:text-accion"
+									className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
 								>
 									Crear proyecto
 								</Link>
 							</div>
-							<p className="adenda-entrar-3 m-0 font-etiqueta text-[11px] tracking-wider text-texto-inverso-suave">
-								LECTURA PÚBLICA · 4 FIRMAS · 1 TX ATÓMICA
+							<p className="adenda-entrar-3 m-0 font-etiqueta text-[11px] tracking-[0.14em] text-texto-inverso-suave uppercase">
+								Lectura pública · 4 firmas · 1 TX atómica
 							</p>
 						</div>
 
 						<HeroAdendaInteractiva />
 					</div>
 
-					<div className="border-0 border-t border-solid border-panel bg-accion px-4 py-3 text-center font-etiqueta text-[11px] font-medium tracking-wider text-accion-texto uppercase">
-						Firmas + fondeo = versión activa · O entra todo o no entra nada
+					<div className="border-0 border-t border-solid border-panel bg-accion px-4 py-3 text-accion-texto md:px-8">
+						<div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 font-etiqueta text-[11px] font-semibold tracking-wider uppercase">
+							<span>
+								Firmas + fondeo = versión activa · O entra todo o no entra nada
+							</span>
+							<a
+								href="#que-es"
+								className="inline-flex items-center gap-1.5 text-accion-texto no-underline transition-transform hover:translate-y-0.5"
+							>
+								<span>Recorrer historia</span>
+								<span aria-hidden="true">↓</span>
+							</a>
+						</div>
 					</div>
 				</section>
 
