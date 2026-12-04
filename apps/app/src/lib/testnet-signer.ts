@@ -1,5 +1,6 @@
 import {
 	Keypair,
+	Networks,
 	StrKey,
 	TransactionBuilder,
 	xdr,
@@ -194,6 +195,33 @@ export async function createAndFundTestnetActor(
 }
 
 /**
+ * Network passphrases the Testnet demo keyring may sign for. Anything else —
+ * notably Mainnet — is refused at the sign entry points below, before any
+ * key material is touched. The passphrase comes from the adenda-client
+ * config (`PUBLIC_STELLAR_NETWORK_PASSPHRASE`): demo secrets must never sign
+ * real funds.
+ */
+const ALLOWED_DEMO_NETWORKS: ReadonlySet<string> = new Set([
+	Networks.TESTNET,
+	Networks.STANDALONE,
+])
+
+/**
+ * Throws (after a `console.warn`) unless `networkPassphrase` is Testnet or
+ * local-standalone. Guards every demo sign entry point in this module.
+ */
+export function assertDemoNetworkAllowed(networkPassphrase: string): void {
+	if (ALLOWED_DEMO_NETWORKS.has(networkPassphrase)) return
+	const refusal =
+		`Demo signer refused: network ${JSON.stringify(networkPassphrase)} ` +
+		"is not Testnet or local-standalone. " +
+		"Demo keys must never sign Mainnet transactions."
+	// biome-ignore lint/suspicious/noConsole: mainnet refusal must be visible
+	console.warn(`[adenda] ${refusal}`)
+	throw new Error(refusal)
+}
+
+/**
  * Signs a Stellar transaction XDR synchronously using a Testnet secret key.
  */
 export function signXdrWithSecret(
@@ -201,6 +229,7 @@ export function signXdrWithSecret(
 	networkPassphrase: string,
 	secret: string,
 ): { signedTxXdr: string } {
+	assertDemoNetworkAllowed(networkPassphrase)
 	const kp = Keypair.fromSecret(secret)
 	const tx = TransactionBuilder.fromXDR(xdrStr, networkPassphrase)
 	tx.sign(kp)
@@ -216,6 +245,7 @@ export function signXdrWithAdditionalSecrets(
 	networkPassphrase: string,
 	secrets: readonly string[],
 ): { signedTxXdr: string } {
+	assertDemoNetworkAllowed(networkPassphrase)
 	const tx = TransactionBuilder.fromXDR(xdrStr, networkPassphrase)
 	for (const secret of secrets) {
 		if (!secret) continue
@@ -242,6 +272,7 @@ export async function authorizeSorobanEntriesWithSecrets(
 	validUntilLedgerSeq: number,
 	networkPassphrase: string,
 ): Promise<xdr.SorobanAuthorizationEntry[]> {
+	assertDemoNetworkAllowed(networkPassphrase)
 	const keypairByPub = new Map<string, Keypair>()
 	for (const secret of secrets) {
 		if (!secret) continue
