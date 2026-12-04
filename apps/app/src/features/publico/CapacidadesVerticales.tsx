@@ -60,8 +60,11 @@ export function CapacidadesVerticales() {
 
 	return (
 		<section className="bg-fondo-niebla" aria-labelledby="titulo-capacidades">
-			<div ref={pistaRef} className="relative md:min-h-[185vh]">
-				<div className="md:sticky md:top-16 md:flex md:min-h-[calc(100vh-4rem)] md:items-center">
+			<div
+				ref={pistaRef}
+				className="relative md:min-h-[140vh] motion-reduce:min-h-0"
+			>
+				<div className="md:sticky md:top-16 md:flex md:min-h-[calc(100vh-4rem)] md:items-center motion-reduce:static motion-reduce:min-h-0">
 					<div className="mx-auto grid w-full max-w-[1200px] gap-10 px-4 py-16 md:px-8 md:py-12">
 						<BloqueRevelar className="flex flex-wrap items-start justify-between gap-4">
 							<div className="grid gap-3">
@@ -95,9 +98,9 @@ export function CapacidadesVerticales() {
 										<article
 											onMouseEnter={() => setHoverIdx(idx)}
 											onClick={() => setActivoScroll(idx)}
-											className={`flex h-full cursor-pointer flex-col justify-between gap-6 border-0 border-t-4 border-solid p-6 transition-all duration-300 sm:p-7 ${
+											className={`flex h-full cursor-pointer flex-col justify-between gap-6 border-0 border-t-4 border-solid p-6 transition-[background-color,border-color,box-shadow] duration-250 motion-reduce:transition-none sm:p-7 ${
 												iluminada
-													? `${cap.activoClase} -translate-y-1 shadow-[0_12px_28px_rgba(11,13,11,0.06)]`
+													? `${cap.activoClase} shadow-[0_12px_28px_rgba(11,13,11,0.06)]`
 													: "border-t-borde bg-superficie"
 											}`}
 										>

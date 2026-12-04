@@ -59,12 +59,14 @@ export default function LandingPage({
 						>
 							{roomWorkflow ? "Entrar a Adenda" : "Abrir demo"}
 						</Link>
-						<Link
-							to="/registro"
-							className="inline-flex min-h-10 items-center rounded-control border border-solid border-texto-inverso/20 bg-panel px-4 py-2 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60"
-						>
-							Crear proyecto
-						</Link>
+						{!roomWorkflow && (
+							<Link
+								to="/registro"
+								className="inline-flex min-h-10 items-center rounded-control border border-solid border-texto-inverso/20 bg-panel px-4 py-2 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60"
+							>
+								Crear proyecto
+							</Link>
+						)}
 					</div>
 				</div>
 				<div
@@ -88,7 +90,11 @@ export default function LandingPage({
 								aria-label="Si tu nodo está en verde, tu plata existe."
 								className="m-0 font-marca text-[clamp(2.5rem,1.5rem+3.8vw,4.75rem)] leading-[1.04] font-normal tracking-tight"
 							>
-								<TextoAnimado texto="Si tu nodo está" pasoMs={20} inicioMs={40} />{" "}
+								<TextoAnimado
+									texto="Si tu nodo está"
+									pasoMs={20}
+									inicioMs={40}
+								/>{" "}
 								<span className="text-accion">
 									<TextoAnimado texto="en verde" pasoMs={20} inicioMs={360} />
 								</span>
@@ -99,27 +105,33 @@ export default function LandingPage({
 								/>
 							</h1>
 							<p className="adenda-entrar-2 m-0 max-w-xl text-base leading-relaxed text-texto-inverso-suave sm:text-lg">
-								Adenda convierte cada cambio de alcance en una adenda firmada
-								por 4 roles y ejecutada en 1 transacción atómica. Sin Excel, sin
-								promesas sueltas.
+								Cada cambio de alcance queda en una adenda. Cuando reúne las
+								firmas requeridas y el fondeo, la nueva versión se activa en una
+								sola transacción en Stellar.
 							</p>
 							<div className="adenda-entrar-2 flex flex-wrap items-center gap-3.5 pt-1">
 								<Link
-									to={roomWorkflow ? "/proyectos" : "/overview"}
+									to={roomWorkflow ? "/auth" : "/overview"}
 									className={`${botonPrimario} min-h-13 px-8 py-3.5 text-base font-medium transition-transform duration-150 hover:-translate-y-0.5`}
 								>
-									{roomWorkflow ? "Mis proyectos →" : "Ver demo en vivo →"}
+									{roomWorkflow ? "Entrar a Adenda →" : "Ver demo en vivo →"}
 								</Link>
-								<Link
-									to="/registro"
-									className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
-								>
-									Crear proyecto
-								</Link>
+								{roomWorkflow ? (
+									<a
+										href="#como-funciona"
+										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
+									>
+										Cómo funciona
+									</a>
+								) : (
+									<Link
+										to="/registro"
+										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
+									>
+										Crear proyecto
+									</Link>
+								)}
 							</div>
-							<p className="adenda-entrar-3 m-0 font-etiqueta text-[11px] tracking-[0.14em] text-texto-inverso-suave uppercase">
-								Lectura pública · 4 firmas · 1 TX atómica
-							</p>
 						</div>
 
 						<HeroAdendaInteractiva />
@@ -164,20 +176,12 @@ export default function LandingPage({
 							Producto
 						</span>
 						{roomWorkflow ? (
-							<>
-								<Link
-									to="/proyectos"
-									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-								>
-									Mis proyectos
-								</Link>
-								<Link
-									to="/auth"
-									className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
-								>
-									Entrar
-								</Link>
-							</>
+							<Link
+								to="/auth"
+								className="text-texto-inverso-suave no-underline hover:text-texto-inverso"
+							>
+								Entrar
+							</Link>
 						) : (
 							<>
 								<Link

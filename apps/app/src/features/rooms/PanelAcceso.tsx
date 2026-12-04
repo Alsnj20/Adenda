@@ -30,9 +30,9 @@ const roles = [
 ] as const
 
 const garantias = [
-	"Sin Excel: todo queda en una transacción",
-	"Atómico: o firman todos o no se mueve nada",
-	"En 5 segundos: del clic al fondeo",
+	"Acuerdos y cambios en un solo lugar",
+	"Cada adenda requiere las firmas correspondientes",
+	"Conecta tu wallet cuando vayas a firmar",
 ]
 
 export function PanelAcceso({
@@ -45,7 +45,7 @@ export function PanelAcceso({
 	const mostrarRoles = pasoCodigo || invitacion
 
 	return (
-		<aside className="adenda-grid-sutil flex flex-col justify-between gap-10 bg-navegacion px-6 py-8 text-texto-inverso sm:px-10 md:min-h-dvh md:px-12 md:py-10 lg:px-16">
+		<aside className="adenda-grid-sutil flex flex-col justify-between gap-10 bg-navegacion px-4 py-4 text-texto-inverso sm:px-8 md:min-h-dvh md:px-12 md:py-10 lg:px-16">
 			<div className="flex items-center justify-between gap-4">
 				<Link
 					to="/"
@@ -56,13 +56,13 @@ export function PanelAcceso({
 				</Link>
 				<Link
 					to="/"
-					className="font-etiqueta text-xs text-texto-inverso-suave no-underline hover:text-texto-inverso"
+					className="inline-flex min-h-11 items-center gap-1.5 font-etiqueta text-xs text-texto-inverso-suave no-underline hover:text-texto-inverso"
 				>
-					← Inicio
+					<span aria-hidden="true">←</span> Volver a Adenda
 				</Link>
 			</div>
 
-			<div className="grid max-w-xl items-center md:my-auto [&>*]:col-start-1 [&>*]:row-start-1">
+			<div className="hidden max-w-xl items-center md:my-auto md:grid [&>*]:col-start-1 [&>*]:row-start-1">
 				<div
 					aria-hidden={mostrarRoles}
 					className={`grid gap-6 transition-all duration-500 ease-out motion-reduce:transition-none ${
@@ -99,7 +99,7 @@ export function PanelAcceso({
 						))}
 					</ul>
 					<span className="pt-2 font-etiqueta text-xs tracking-[0.14em] text-accion uppercase">
-						1 TX · 4 FIRMAS
+						FIRMAS REQUERIDAS · STELLAR TESTNET
 					</span>
 				</div>
 
@@ -157,7 +157,7 @@ export function PanelAcceso({
 			</div>
 
 			{!invitacion && (
-				<div className="flex items-center gap-2" aria-hidden="true">
+				<div className="hidden items-center gap-2 md:flex" aria-hidden="true">
 					<span
 						className={`h-1 transition-all duration-300 ${
 							!mostrarRoles ? "w-10 bg-accion" : "w-5 bg-texto-inverso/20"

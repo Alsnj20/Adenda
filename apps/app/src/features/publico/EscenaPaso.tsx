@@ -78,7 +78,7 @@ export function EscenaPaso({ id }: { id: IdPaso }) {
 						className="adenda-pulso-vivo size-1.5 bg-uva"
 						aria-hidden="true"
 					/>
-					1 TX · 5s
+					1 transacción
 				</span>
 			</div>
 			<div className="grid grid-cols-3 gap-2">

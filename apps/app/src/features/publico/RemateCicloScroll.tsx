@@ -59,7 +59,7 @@ export function RemateCicloScroll() {
 	return (
 		<div
 			ref={contenedorRef}
-			className="relative min-h-[175svh] border-0 border-t border-solid border-texto-inverso/12 sm:min-h-[190vh]"
+			className="relative min-h-[135svh] border-0 border-t border-solid border-texto-inverso/12 sm:min-h-[150vh]"
 		>
 			<div className="sticky top-14 flex min-h-[calc(100svh-3.5rem)] flex-col items-center justify-center gap-6 px-2 py-12 text-center sm:top-16 sm:min-h-[calc(100svh-4rem)]">
 				<span className="font-etiqueta text-[11px] tracking-[0.18em] text-texto-inverso-suave uppercase">

@@ -36,7 +36,7 @@ export const BLOQUES_QUE_ES = [
 	{
 		numero: "03",
 		etiqueta: "EL RESULTADO",
-		titulo: "Se lee en 5 segundos",
+		titulo: "El estado se ve de un vistazo",
 		resumen:
 			"Sin interpretar contratos ni revisar chats: un semáforo único le dice a cada persona exactamente qué puede hacer.",
 		bordeActivo: "border-s-aqua",
@@ -65,5 +65,3 @@ export const BLOQUES_QUE_ES = [
 		],
 	},
 ] as const
-
-export const PUNTOS_SCROLL = [0.12, 0.5, 0.88] as const

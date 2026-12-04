@@ -48,13 +48,13 @@ export function CtaFinalLanding({
 				)}
 			</h3>
 			<Link
-				to={roomWorkflow ? "/proyectos" : "/overview"}
+				to={roomWorkflow ? "/auth" : "/overview"}
 				className="inline-flex min-h-12 items-center justify-center bg-navegacion px-7 py-3 text-sm font-normal text-texto-inverso no-underline transition-transform duration-150 hover:-translate-y-0.5 hover:bg-panel"
 			>
 				{roomWorkflow ? "Entrar a Adenda →" : "Abrir demo →"}
 			</Link>
 			<span className="font-etiqueta text-[11px] tracking-wider uppercase">
-				Sin wallet para mirar
+				{roomWorkflow ? "Entra con tu correo" : "Sin wallet para mirar"}
 			</span>
 		</div>
 	)

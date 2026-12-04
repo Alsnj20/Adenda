@@ -14,8 +14,8 @@ export const CAPACIDADES = [
 		activoClase: "border-t-accion bg-superficie-menta",
 		badge: "bg-accion text-accion-texto",
 		etiqueta: "Semáforo en vivo",
-		titulo: "Tablero 5s",
-		detalle: "Mira el estado real del proyecto en cinco segundos.",
+		titulo: "Tablero del proyecto",
+		detalle: "Consulta el estado de los entregables y sus fondos.",
 	},
 	{
 		codigo: "03",
@@ -58,42 +58,30 @@ export const CAPACIDADES = [
 export const ROLES = [
 	{
 		numero: "01",
-		etiqueta: "CLIENTE",
 		titulo: "Cliente",
 		colorEtiqueta: "bg-rosa text-accion-texto",
-		bordeActivo: "border-t-rosa",
-		fondoActivo: "bg-rosa-suave/55",
-		numeroActivo: "text-rosa",
 		columnas: [
 			{ clave: "FONDEA", valor: "Pone el fondeo" },
-			{ clave: "FIRMA", valor: "Aprueba presupuesto" },
-			{ clave: "RECIBE", valor: "Reembolso auto" },
+			{ clave: "FIRMA", valor: "Aprueba el alcance" },
+			{ clave: "RECIBE", valor: "Reembolso si corresponde" },
 		],
 	},
 	{
 		numero: "02",
-		etiqueta: "PM",
-		titulo: "PM",
+		titulo: "Empresa",
 		colorEtiqueta: "bg-accion text-accion-texto",
-		bordeActivo: "border-t-accion",
-		fondoActivo: "bg-exito-fondo/70",
-		numeroActivo: "text-verde-ir",
 		columnas: [
 			{ clave: "PROPONE", valor: "Crea la adenda" },
-			{ clave: "SIGUE", valor: "Tablero en 5s" },
+			{ clave: "SIGUE", valor: "Avance de entregables" },
 			{ clave: "CONVOCA", valor: "Junta firmas" },
 		],
 	},
 	{
 		numero: "03",
-		etiqueta: "PROVEEDOR",
 		titulo: "Proveedor",
 		colorEtiqueta: "bg-aqua text-accion-texto",
-		bordeActivo: "border-t-aqua",
-		fondoActivo: "bg-aqua-suave/60",
-		numeroActivo: "text-aqua",
 		columnas: [
-			{ clave: "FIRMA", valor: "Acepta alcance" },
+			{ clave: "FIRMA", valor: "Firma cambios que le afectan" },
 			{ clave: "ENTREGA", valor: "Sube evidencia" },
 			{ clave: "COBRA", valor: "Al aprobar cobra" },
 		],
@@ -128,7 +116,7 @@ export const PREGUNTAS = [
 	{
 		pregunta: "¿Necesito wallet para mirar?",
 		respuesta:
-			"No: el tablero y la demo se miran sin wallet. Solo firmas cuando apruebas.",
+			"Puedes entrar con tu correo y consultar los proyectos a los que tienes acceso. Vincula tu wallet cuando necesites firmar en Stellar.",
 	},
 	{
 		pregunta: "¿Qué pasa si se cancela el proyecto?",

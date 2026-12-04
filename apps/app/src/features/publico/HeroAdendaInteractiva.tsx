@@ -15,43 +15,50 @@ const SECUENCIA = [
 ] as const
 
 export function HeroAdendaInteractiva() {
-	const [pausado, setPausado] = useState(() => {
+	const [movimientoReducido] = useState(() => {
 		if (typeof window === "undefined") return true
 		return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	})
-	const [firmadosSet, setFirmadosSet] = useState<string[]>(() =>
-		FIRMANTES.map((f) => f.id),
-	)
-	const [pasoAuto, setPasoAuto] = useState(3)
-	const [fondeado, setFondeado] = useState(2000)
+	const ultimoPaso = SECUENCIA.length - 1
+	const [pasoAuto, setPasoAuto] = useState(movimientoReducido ? ultimoPaso : 0)
+	const [pausado, setPausado] = useState(false)
+	const [firmasManuales, setFirmasManuales] = useState<string[] | null>(null)
+	const termino = pasoAuto === ultimoPaso
+	const escena = SECUENCIA[pasoAuto]!
+	const firmas =
+		firmasManuales ?? FIRMANTES.slice(0, escena.firmados).map((item) => item.id)
+	const fondeado = firmasManuales
+		? firmas.includes("cliente")
+			? 2000
+			: 0
+		: escena.fondeado
 
 	useEffect(() => {
-		if (pausado) return
-		const id = window.setInterval(() => {
-			setPasoAuto((prev) => {
-				const siguiente = (prev + 1) % SECUENCIA.length
-				const estado = SECUENCIA[siguiente]!
-				setFirmadosSet(
-					FIRMANTES.slice(0, estado.firmados).map((item) => item.id),
-				)
-				setFondeado(estado.fondeado)
-				return siguiente
-			})
-		}, 1300)
-		return () => window.clearInterval(id)
-	}, [pausado])
+		if (pausado || termino) return
+		const id = window.setTimeout(() => setPasoAuto(pasoAuto + 1), 1450)
+		return () => window.clearTimeout(id)
+	}, [pausado, pasoAuto, termino])
+
+	function controlarReproduccion() {
+		if (termino || firmasManuales) {
+			setFirmasManuales(null)
+			setPasoAuto(0)
+			setPausado(false)
+			return
+		}
+		setPausado((valor) => !valor)
+	}
 
 	const toggleFirmante = (id: string) => {
 		setPausado(true)
-		setFirmadosSet((prev) => {
-			const existe = prev.includes(id)
-			const next = existe ? prev.filter((item) => item !== id) : [...prev, id]
-			setFondeado(next.includes("cliente") ? 2000 : 0)
-			return next
-		})
+		setFirmasManuales(
+			firmas.includes(id)
+				? firmas.filter((item) => item !== id)
+				: [...firmas, id],
+		)
 	}
 
-	const cantidad = firmadosSet.length
+	const cantidad = firmas.length
 	const pctFirmas = Math.round((cantidad / FIRMANTES.length) * 100)
 	const pctFondeo = Math.round((fondeado / 2000) * 100)
 	const activa = cantidad === FIRMANTES.length && fondeado >= 2000
@@ -67,14 +74,18 @@ export function HeroAdendaInteractiva() {
 
 			<div className="relative flex items-center justify-between gap-3">
 				<span className="bg-accion px-2.5 py-1 font-etiqueta text-[11px] font-semibold tracking-[0.14em] text-accion-texto uppercase">
-					Adenda #1 · v1→v2
+					Ejemplo · Adenda #1
 				</span>
 				<button
 					type="button"
-					onClick={() => setPausado((v) => !v)}
+					onClick={controlarReproduccion}
 					className="min-h-8 cursor-pointer border border-solid border-texto-inverso/15 bg-navegacion px-2.5 py-1 font-etiqueta text-[10px] tracking-wider text-texto-inverso-suave uppercase transition-colors hover:border-accion hover:text-texto-inverso"
 				>
-					{pausado ? "Reanudar" : "Pausar"}
+					{termino || firmasManuales
+						? "Repetir"
+						: pausado
+							? "Reanudar"
+							: "Pausar"}
 				</button>
 			</div>
 
@@ -87,7 +98,7 @@ export function HeroAdendaInteractiva() {
 					+$2,000
 				</p>
 				<span className="font-etiqueta text-[11px] text-texto-inverso-suave">
-					{pausado ? "Haz clic para firmar" : SECUENCIA[pasoAuto]?.etiqueta}
+					{firmasManuales ? "Prueba a cambiar una firma" : escena.etiqueta}
 				</span>
 			</div>
 
@@ -96,21 +107,22 @@ export function HeroAdendaInteractiva() {
 					<span className="text-accion">
 						FIRMAS {cantidad}/{FIRMANTES.length}
 					</span>
-					<span className="text-texto-inverso-suave">5 SEGUNDOS</span>
+					<span className="text-texto-inverso-suave">V1 → V2</span>
 				</div>
 				<div className="h-1.5 overflow-hidden bg-panel">
 					<div
-						className="h-full bg-accion transition-[width] duration-300 ease-out"
+						className="h-full bg-accion transition-[width] duration-300 ease-out motion-reduce:transition-none"
 						style={{ width: `${pctFirmas}%` }}
 					/>
 				</div>
 				<div className="grid grid-cols-2 gap-2 font-etiqueta text-xs font-semibold">
 					{FIRMANTES.map((item) => {
-						const firmado = firmadosSet.includes(item.id)
+						const firmado = firmas.includes(item.id)
 						return (
 							<button
 								key={item.id}
 								type="button"
+								aria-pressed={firmado}
 								onClick={() => toggleFirmante(item.id)}
 								className={`flex min-h-10 cursor-pointer items-center justify-between gap-1.5 border-0 px-3 py-2 text-left transition-all duration-200 hover:-translate-y-0.5 ${
 									firmado
@@ -135,7 +147,7 @@ export function HeroAdendaInteractiva() {
 				</div>
 				<div className="h-1.5 overflow-hidden bg-navegacion">
 					<div
-						className="h-full bg-accion transition-[width] duration-300 ease-out"
+						className="h-full bg-accion transition-[width] duration-300 ease-out motion-reduce:transition-none"
 						style={{ width: `${pctFondeo}%` }}
 					/>
 				</div>

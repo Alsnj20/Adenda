@@ -8,7 +8,8 @@ export const PASOS_HISTORIA = [
 		narrativa:
 			"Entras con tu correo y solo conectas Varial o Freighter cuando toca aprobar o firmar. Tus llaves privadas jamás salen de tu navegador.",
 		tarjetaTitulo: "Varial / Wallet de Testnet",
-		tarjetaSub: "Identidad verificada con SEP-53, sin contraseñas ni custodios.",
+		tarjetaSub:
+			"Identidad verificada con SEP-53, sin contraseñas ni custodios.",
 		colorTexto: "text-accion",
 		colorBorde: "border-accion",
 		colorFondo: "bg-accion",
@@ -27,7 +28,8 @@ export const PASOS_HISTORIA = [
 		narrativa:
 			"El fondeo entra a la dirección muxed del contrato Bell y queda atado a los entregables del proyecto. Nadie trabaja sobre promesas vacías.",
 		tarjetaTitulo: "W(pid, aid) · Bóveda Bell",
-		tarjetaSub: "Push + Claim conciliado en cadena; reembolso automático si se cancela.",
+		tarjetaSub:
+			"Push + Claim conciliado en cadena; reembolso automático si se cancela.",
 		colorTexto: "text-aqua",
 		colorBorde: "border-aqua",
 		colorFondo: "bg-aqua",
@@ -46,7 +48,8 @@ export const PASOS_HISTORIA = [
 		narrativa:
 			"Si el alcance o presupuesto cambia, Adenda convoca únicamente al cliente y a los proveedores afectados. Los demás siguen trabajando sin trabas.",
 		tarjetaTitulo: "Funder + Afectados",
-		tarjetaSub: "O firman todos los involucrados o el contrato no mueve un centavo.",
+		tarjetaSub:
+			"O firman todos los involucrados o el contrato no mueve un centavo.",
 		colorTexto: "text-rosa",
 		colorBorde: "border-rosa",
 		colorFondo: "bg-rosa",
@@ -65,7 +68,7 @@ export const PASOS_HISTORIA = [
 		narrativa:
 			"El proveedor sube su evidencia, el cliente aprueba (o cuenta la ventana de 7 días) y la empresa libera varios pagos en una sola firma atómica.",
 		tarjetaTitulo: "release_batch · 1 TX",
-		tarjetaSub: "Liquidación directa a cada proveedor en 5 segundos.",
+		tarjetaSub: "Cada proveedor recibe el pago al liberarse su entregable.",
 		colorTexto: "text-uva",
 		colorBorde: "border-uva",
 		colorFondo: "bg-uva",

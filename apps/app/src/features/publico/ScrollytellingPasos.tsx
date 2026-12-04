@@ -44,7 +44,9 @@ export function ScrollytellingPasos() {
 		bloqueoHastaRef.current = performance.now() + 750
 		requestAnimationFrame(() => {
 			pasosRefs.current[idx]?.scrollIntoView({
-				behavior: "smooth",
+				behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+					? "instant"
+					: "smooth",
 				block: "center",
 			})
 		})
@@ -94,15 +96,15 @@ export function ScrollytellingPasos() {
 									ref={(el) => {
 										pasosRefs.current[idx] = el
 									}}
-									className="grid min-h-[48svh] content-center gap-4 lg:flex lg:min-h-[95vh] lg:items-center"
+									className="grid min-h-[32svh] content-center gap-4 lg:flex lg:min-h-[65vh] lg:items-center"
 								>
 									<button
 										type="button"
 										onClick={() => irAPaso(idx)}
-										className={`grid w-full cursor-pointer gap-3 border-0 border-s-2 border-solid bg-transparent py-4 ps-5 text-left transition-all duration-300 lg:py-5 ${
+										className={`grid w-full cursor-pointer gap-3 border-0 border-s-2 border-solid bg-transparent py-4 ps-5 text-left transition-[opacity,border-color] duration-250 motion-reduce:transition-none lg:py-5 ${
 											activo
 												? `${paso.colorBorde} opacity-100`
-												: "border-texto-inverso/15 opacity-35 hover:opacity-75"
+												: "border-texto-inverso/15 opacity-65 hover:opacity-100"
 										}`}
 									>
 										<div className="flex items-center gap-3.5">

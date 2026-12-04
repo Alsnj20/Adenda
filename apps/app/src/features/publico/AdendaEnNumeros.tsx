@@ -134,10 +134,10 @@ export function AdendaEnNumeros() {
 			<div className="flex flex-wrap items-end justify-between gap-4">
 				<div className="grid gap-3">
 					<span className="w-fit bg-accion px-3 py-1 font-etiqueta text-[11px] font-semibold tracking-wider text-accion-texto uppercase">
-						Una adenda, en números
+						Un ejemplo de adenda, en números
 					</span>
 					<h3 className="m-0 font-marca text-[clamp(1.7rem,2.6vw,2.5rem)] leading-[1.1] font-normal text-texto-inverso">
-						Lo que mueve una sola firma colectiva
+						Lo que activa el acuerdo entre las partes
 					</h3>
 				</div>
 				<span className="font-etiqueta text-xs text-texto-inverso-suave">
@@ -151,9 +151,7 @@ export function AdendaEnNumeros() {
 						key={m.etiqueta}
 						style={{ transitionDelay: `${idx * 70}ms` }}
 						className={`grid content-between gap-4 border-0 border-t-4 border-solid bg-panel p-6 transition-all duration-500 sm:p-7 ${m.borde} ${
-							visible
-								? "translate-y-0 opacity-100"
-								: "translate-y-4 opacity-0"
+							visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
 						}`}
 					>
 						<dt className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-inverso-suave uppercase">
