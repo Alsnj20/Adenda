@@ -1,9 +1,9 @@
-import { type FC } from "react"
+import type { FC } from "react"
 import { BloqueNodosExistentes } from "../features/adendas/BloqueNodosExistentes"
 import { BloqueNuevosNodos } from "../features/adendas/BloqueNuevosNodos"
 import { ResumenImpactoAdenda } from "../features/adendas/ResumenImpactoAdenda"
 import { useAsistenteAdenda } from "../features/adendas/useAsistenteAdenda"
-import { type Project, type ProjectDashboard } from "../lib/adenda-client"
+import type { Project, ProjectDashboard } from "../lib/adenda-client"
 import { botonPrimario, botonSecundario, campo } from "../styles/controles"
 
 export interface AmendmentWizardProps {

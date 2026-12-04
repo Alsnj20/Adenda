@@ -1,15 +1,11 @@
 import { type FC, useMemo, useState } from "react"
 import { AccionesEntregable } from "../features/tablero/AccionesEntregable"
 import { useNotification } from "../hooks/useNotification"
-import { type ProjectRole } from "../hooks/useRole"
+import type { ProjectRole } from "../hooks/useRole"
 import { useWallet } from "../hooks/useWallet"
-import {
-	type NodeStatus,
-	type NodeView,
-	type Project,
-} from "../lib/adenda-client"
+import type { NodeStatus, NodeView, Project } from "../lib/adenda-client"
 import { formatDeadline, formatUsdc, shortAddr } from "../lib/adenda-format"
-import { type SemaphoreColor, getNodeSemaphore } from "../lib/adenda-graph"
+import { getNodeSemaphore, type SemaphoreColor } from "../lib/adenda-graph"
 import { getNodeMeta } from "../lib/adenda-meta"
 import { findActorByPublicKey } from "../lib/testnet-signer"
 import { botonPrimario, botonSecundario, panel } from "../styles/controles"

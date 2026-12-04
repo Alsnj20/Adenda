@@ -25,9 +25,12 @@ export const nodeSchema = z.object({
 	}),
 	title: z.string({ error: "El título debe ser un texto." }),
 	description: z.string({ error: "La descripción debe ser un texto." }),
-	evidenceURIs: z.array(z.string({ error: "Cada evidencia debe ser un texto." }), {
-		error: "evidenceURIs debe ser una lista de textos.",
-	}),
+	evidenceURIs: z.array(
+		z.string({ error: "Cada evidencia debe ser un texto." }),
+		{
+			error: "evidenceURIs debe ser una lista de textos.",
+		},
+	),
 	metaHash: z.string({ error: "El metaHash debe ser un texto." }),
 })
 

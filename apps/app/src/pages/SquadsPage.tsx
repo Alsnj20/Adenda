@@ -147,7 +147,7 @@ export default function SquadsPage() {
 									<button
 										type="button"
 										className="ml-auto cursor-pointer border-0 bg-transparent text-xs font-semibold text-riesgo-texto hover:underline"
-										onClick={() => eliminarContactoSquad(persona.idLocal!)}
+										onClick={() => eliminarContactoSquad(persona.idLocal ?? "")}
 									>
 										Quitar
 									</button>

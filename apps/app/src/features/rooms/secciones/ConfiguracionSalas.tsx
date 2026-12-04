@@ -150,7 +150,9 @@ export function ConfiguracionSalas({
 
 						<div className="flex flex-wrap items-center justify-between gap-3 text-sm">
 							<div className="flex min-w-0 items-center gap-2">
-								<span className="text-texto-secundario">Varial / Freighter</span>
+								<span className="text-texto-secundario">
+									Varial / Freighter
+								</span>
 								<span
 									aria-hidden="true"
 									className={`size-2 shrink-0 rounded-full ${address ? "bg-accion" : "bg-borde"}`}
@@ -222,7 +224,7 @@ export function ConfiguracionSalas({
 							Mis roles
 						</h2>
 
-						{Boolean(proyectos?.length) ? (
+						{proyectos?.length ? (
 							<ul className="m-0 grid list-none divide-y divide-borde/50 p-0">
 								{proyectos?.map((proyecto) => (
 									<li

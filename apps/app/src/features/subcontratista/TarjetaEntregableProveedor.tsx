@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react"
 import { Link } from "react-router-dom"
 import { formatDeadline, formatUsdc } from "../../lib/adenda-format"
 import { botonPrimario, campo, panel } from "../../styles/controles"
-import { type EntregableProveedorItem } from "../perspectiva/modelo"
+import type { EntregableProveedorItem } from "../perspectiva/modelo"
 
 export function TarjetaEntregableProveedor({
 	item,

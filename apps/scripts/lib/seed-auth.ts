@@ -2,12 +2,17 @@
 // Mirrors the scheme verified by apps/api/src/auth/wallet.ts:
 // ed25519 over canonicalJson({account, body, method, path, timestamp}).
 // Uses relative imports only (scripts/ has no package of its own).
-import { Keypair } from "../../app-lib/sdk.ts"
+
 import { canonicalJson } from "../../api/src/lib/hash.ts"
+import { Keypair } from "../../app-lib/sdk.ts"
 
 export interface SeedSigner {
 	account: string
-	headers(method: string, path: string, bodyText: string): Record<string, string>
+	headers(
+		method: string,
+		path: string,
+		bodyText: string,
+	): Record<string, string>
 }
 
 export function createSeedSigner(secretSeed: string): SeedSigner | null {
@@ -47,7 +52,9 @@ export function loadSeedSignerFromEnv(): SeedSigner | null {
 	if (!secret) return null
 	const signer = createSeedSigner(secret)
 	if (!signer) {
-		console.warn("  ⚠ SEED_SECRET_KEY is not a valid Stellar secret seed — skipping API sync")
+		console.warn(
+			"  ⚠ SEED_SECRET_KEY is not a valid Stellar secret seed — skipping API sync",
+		)
 	}
 	return signer
 }

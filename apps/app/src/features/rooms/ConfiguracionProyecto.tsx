@@ -1,5 +1,5 @@
 import { connectWallet, disconnectWallet } from "@stellar-scaffold/app-lib"
-import { useRef, useState, type ReactNode } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import {
 	botonPrimario,
@@ -8,13 +8,13 @@ import {
 	panel,
 } from "../../styles/controles"
 import {
-	GuiaConfiguracionProyecto,
-	pasosConfiguracion,
-	indicacionesConfiguracion,
 	type EstadoAlcance,
+	GuiaConfiguracionProyecto,
+	indicacionesConfiguracion,
+	pasosConfiguracion,
 } from "./GuiaConfiguracionProyecto"
 import { type Role, type Room, roomApi } from "./room-api"
-import { type useRoomAction } from "./room-ui"
+import type { useRoomAction } from "./room-ui"
 
 type AccionProyecto = ReturnType<typeof useRoomAction>
 
@@ -180,7 +180,7 @@ export function ConfiguracionProyecto({
 								<button
 									type="button"
 									className="mt-1 w-fit cursor-pointer border-0 bg-transparent p-0 text-start font-etiqueta text-[11px] text-verde-ir underline underline-offset-4"
-									onClick={() => cambiarPaso(indicacionActual.destino!.numero)}
+									onClick={() => cambiarPaso(indicacionActual.destino?.numero)}
 								>
 									{indicacionActual.destino.etiqueta} →
 								</button>
@@ -281,6 +281,7 @@ export function WalletProyecto({
 			<div className="flex flex-wrap gap-2">
 				{!address ? (
 					<button
+						type="button"
 						className={botonPrimario}
 						disabled={action.busy}
 						onClick={() => void action.run(() => connectWallet())}
@@ -291,6 +292,7 @@ export function WalletProyecto({
 					<>
 						{!linked && (
 							<button
+								type="button"
 								className={botonPrimario}
 								disabled={action.busy || wrongNetwork}
 								onClick={() => void action.run(linkWallet, "Wallet vinculada.")}
@@ -362,7 +364,11 @@ export function InvitarProyecto({
 					))}
 				</select>
 			</label>
-			<button className={`${botonPrimario} w-fit`} disabled={action.busy}>
+			<button
+				type="submit"
+				className={`${botonPrimario} w-fit`}
+				disabled={action.busy}
+			>
 				Enviar invitación
 			</button>
 		</form>

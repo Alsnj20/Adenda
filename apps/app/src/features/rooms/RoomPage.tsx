@@ -111,7 +111,10 @@ function RoomContent({
 		)
 		setDraftId(String(projectId))
 		const project = await getProject(projectId)
-		if (project.meta_hash !== scope.hash || project.admin !== scope.scope.admin) {
+		if (
+			project.meta_hash !== scope.hash ||
+			project.admin !== scope.scope.admin
+		) {
 			throw new Error("El proyecto Stellar no coincide con este alcance.")
 		}
 		for (const node of scope.scope.deliverables.slice(

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import {
 	type Amendment,
-	type Project,
-	type ProjectDashboard,
 	getAmendment,
 	getDashboard,
 	getProject,
+	type Project,
+	type ProjectDashboard,
 } from "../lib/adenda-client"
 
 export interface DashboardBundle {
@@ -30,7 +30,8 @@ export function useDashboard(pid: bigint | number | undefined) {
 		enabled,
 		refetchInterval: 8_000,
 		queryFn: async () => {
-			const projectId = BigInt(pid!)
+			if (pid == null) throw new Error("Missing project id")
+			const projectId = BigInt(pid)
 			const [dashboard, project] = await Promise.all([
 				getDashboard(projectId),
 				getProject(projectId),

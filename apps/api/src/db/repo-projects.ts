@@ -1,6 +1,6 @@
 import type { SQL } from "bun"
-import { toIso } from "./index"
 import { sha256Hex } from "../lib/hash"
+import { toIso } from "./index"
 import { listDisputes } from "./repo-disputes"
 import { listAmendments, listNodes } from "./repo-nodes"
 import type { ProjectBundle, ProjectMeta } from "./types"
@@ -29,7 +29,9 @@ function mapProject(row: ProjectRow): ProjectMeta {
 
 export async function countProjects(sql: SQL): Promise<number> {
 	const rows = await sql`SELECT COUNT(*)::int AS count FROM projects_meta`
-	return Number((rows[0] as { count?: number | string } | undefined)?.count ?? 0)
+	return Number(
+		(rows[0] as { count?: number | string } | undefined)?.count ?? 0,
+	)
 }
 
 export async function listProjects(sql: SQL): Promise<ProjectMeta[]> {
@@ -41,7 +43,10 @@ export async function listProjects(sql: SQL): Promise<ProjectMeta[]> {
 	return rows.map(mapProject)
 }
 
-export async function getProject(sql: SQL, pid: number): Promise<ProjectMeta | null> {
+export async function getProject(
+	sql: SQL,
+	pid: number,
+): Promise<ProjectMeta | null> {
 	const rows = (await sql`
 		SELECT pid, name, client, description, meta_hash, created_at, updated_at
 		FROM projects_meta
@@ -52,15 +57,23 @@ export async function getProject(sql: SQL, pid: number): Promise<ProjectMeta | n
 
 export async function upsertProject(
 	sql: SQL,
-	input: { pid: number; name: string; client: string; description?: string; metaHash?: string },
+	input: {
+		pid: number
+		name: string
+		client: string
+		description?: string
+		metaHash?: string
+	},
 ): Promise<ProjectMeta> {
 	const description = input.description ?? ""
-	const metaHash = input.metaHash ?? sha256Hex({
-		pid: input.pid,
-		name: input.name,
-		client: input.client,
-		description,
-	})
+	const metaHash =
+		input.metaHash ??
+		sha256Hex({
+			pid: input.pid,
+			name: input.name,
+			client: input.client,
+			description,
+		})
 	const rows = (await sql`
 		INSERT INTO projects_meta (pid, name, client, description, meta_hash)
 		VALUES (${input.pid}, ${input.name}, ${input.client}, ${description}, ${metaHash})
@@ -76,7 +89,11 @@ export async function upsertProject(
 	return mapProject(rows[0])
 }
 
-export async function getBundle(sql: SQL, pid: number, publicPid = pid): Promise<ProjectBundle> {
+export async function getBundle(
+	sql: SQL,
+	pid: number,
+	publicPid = pid,
+): Promise<ProjectBundle> {
 	const [project, nodes, amendments, disputes] = await Promise.all([
 		getProject(sql, pid),
 		listNodes(sql, pid),
@@ -87,7 +104,10 @@ export async function getBundle(sql: SQL, pid: number, publicPid = pid): Promise
 		version: 1,
 		project: project && { ...project, pid: publicPid },
 		nodes: nodes.map((node) => ({ ...node, pid: publicPid })),
-		amendments: amendments.map((amendment) => ({ ...amendment, pid: publicPid })),
+		amendments: amendments.map((amendment) => ({
+			...amendment,
+			pid: publicPid,
+		})),
 		disputes: disputes.map((dispute) => ({ ...dispute, pid: publicPid })),
 	}
 }

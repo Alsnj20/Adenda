@@ -7,7 +7,7 @@ import {
 	resumenProyectos,
 	rutaAdenda,
 } from "./modelo"
-import { type ProyectoListado } from "./useProyectos"
+import type { ProyectoListado } from "./useProyectos"
 
 interface Props {
 	proyectos: ProyectoListado[]
@@ -100,7 +100,7 @@ export function IndicadoresProyectos({
 			className={`m-0 grid grid-cols-2 gap-4 tabular-nums ${indicadores.length === 4 ? "xl:grid-cols-4" : "md:grid-cols-3"} [&_dd]:m-0 [&_dd]:grid [&_dd]:gap-1 [&_dd]:font-marca [&_dd]:text-[1.75rem] [&_dd]:leading-tight [&_dd]:font-normal [&_dd]:wrap-anywhere [&_dd]:text-texto [&_dt]:flex [&_dt]:items-center [&_dt]:gap-2 [&_dt]:font-etiqueta [&_dt]:text-[11px] [&_dt]:tracking-wider [&_dt]:text-texto-secundario [&_dt]:uppercase [&_small]:font-app [&_small]:text-xs [&_small]:leading-snug [&_small]:font-normal [&_small]:text-texto-secundario`}
 		>
 			{indicadores.map(({ titulo, valor, detalle }, indice) => {
-				const tinte = tintesKpi[indice % tintesKpi.length]!
+				const tinte = tintesKpi[indice % tintesKpi.length] ?? tintesKpi[0]
 				return (
 					<div
 						key={titulo}

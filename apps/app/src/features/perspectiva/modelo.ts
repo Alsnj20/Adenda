@@ -1,6 +1,6 @@
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { estadoProyecto } from "../proyectos/modelo"
-import { type ProyectoListado } from "../proyectos/useProyectos"
+import type { ProyectoListado } from "../proyectos/useProyectos"
 
 export type RolPerspectiva = "empresa" | "cliente" | "subcontratista"
 

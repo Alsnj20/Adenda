@@ -1,19 +1,18 @@
+import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
 import {
 	Networks,
-	TransactionBuilder,
 	rpc,
+	TransactionBuilder,
 } from "@stellar-scaffold/app-lib/sdk"
 import { useQuery } from "@tanstack/react-query"
-import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
 import { useState } from "react"
 import {
 	buildBellPushTransferXdr,
 	deriveMuxedContractAddress,
 } from "../../lib/adenda-bell"
 import {
-	type TxSigner,
-	type BellClaim,
 	approveNode,
+	type BellClaim,
 	cancelProject,
 	claimBellReceipt,
 	completeRoomProject,
@@ -28,6 +27,7 @@ import {
 	resolveDispute,
 	signAmendment,
 	submitDelivery,
+	type TxSigner,
 } from "../../lib/adenda-client"
 import { formatUsdc, parseUsdc } from "../../lib/adenda-format"
 import { sha256Hex } from "../../lib/adenda-hash"
@@ -51,8 +51,12 @@ export function RoomOperations({
 	signer: TxSigner | null
 	refetch: () => Promise<unknown>
 }) {
-	const contractId = room.contractId!
-	const projectId = BigInt(room.chainProjectId!)
+	const contractId = room.contractId
+	const chainProjectId = room.chainProjectId
+	if (contractId == null || chainProjectId == null) {
+		throw new Error("RoomOperations requires a room with a deployed contract")
+	}
+	const projectId = BigInt(chainProjectId)
 	const cfg = { ...getAdendaConfig(), adendaContractId: contractId }
 	const bell = useQuery({
 		queryKey: ["bell", room.projectId, room.role, signer?.publicKey],
@@ -188,6 +192,7 @@ export function RoomOperations({
 			<ActionMessage error={action.error} notice={action.notice} />
 			{pendingLog && (
 				<button
+					type="button"
 					className={buttonClass}
 					disabled={action.busy}
 					onClick={() =>
@@ -249,6 +254,7 @@ export function RoomOperations({
 							<div className="flex flex-wrap gap-2">
 								{ownDelivery && (
 									<button
+										type="button"
 										className={buttonClass}
 										disabled={unavailable}
 										onClick={() => logAction(node.id, "deliver")}
@@ -259,6 +265,7 @@ export function RoomOperations({
 								{review && (
 									<>
 										<button
+											type="button"
 											className={buttonClass}
 											disabled={unavailable || !expectedClient}
 											onClick={() =>
@@ -278,6 +285,7 @@ export function RoomOperations({
 											Aprobar entrega
 										</button>
 										<button
+											type="button"
 											className={buttonClass}
 											disabled={unavailable || !expectedClient}
 											onClick={() => logAction(node.id, "dispute")}
@@ -289,6 +297,7 @@ export function RoomOperations({
 								{resolve && (
 									<>
 										<button
+											type="button"
 											className={buttonClass}
 											disabled={unavailable || !expectedArbiter}
 											onClick={() => logAction(node.id, "resolve", true)}
@@ -296,6 +305,7 @@ export function RoomOperations({
 											Resolver y aprobar
 										</button>
 										<button
+											type="button"
 											className={buttonClass}
 											disabled={unavailable || !expectedArbiter}
 											onClick={() => logAction(node.id, "resolve")}
@@ -306,6 +316,7 @@ export function RoomOperations({
 								)}
 								{finalize && (
 									<button
+										type="button"
 										className={buttonClass}
 										disabled={unavailable || !expectedBusiness}
 										onClick={() =>
@@ -331,6 +342,7 @@ export function RoomOperations({
 				})}
 			{active && isBusiness && approvedNodeIds.length > 0 && (
 				<button
+					type="button"
 					className={buttonClass}
 					disabled={unavailable || !expectedBusiness}
 					onClick={() =>
@@ -358,6 +370,7 @@ export function RoomOperations({
 							pending.requiredSigners?.includes(signer.publicKey) &&
 							!pending.signatures?.includes(signer.publicKey) && (
 								<button
+									type="button"
 									className={buttonClass}
 									disabled={unavailable}
 									onClick={() =>
@@ -437,6 +450,7 @@ export function RoomOperations({
 								/>
 							</label>
 							<button
+								type="submit"
 								className={buttonClass}
 								disabled={unavailable || !expectedBusiness}
 							>
@@ -480,6 +494,7 @@ export function RoomOperations({
 						/>
 					</label>
 					<button
+						type="submit"
 						className={buttonClass}
 						disabled={unavailable || !expectedClient}
 					>
@@ -509,6 +524,7 @@ export function RoomOperations({
 					))}
 					{bell.data.canOperate && bell.data.canClose && (
 						<button
+							type="button"
 							className={buttonClass}
 							disabled={unavailable || !operatorConnected}
 							onClick={() =>
@@ -532,6 +548,7 @@ export function RoomOperations({
 			)}
 			{active && expectedArbiter && (
 				<button
+					type="button"
 					className={buttonClass}
 					disabled={unavailable}
 					onClick={() => {
@@ -600,12 +617,13 @@ function BellDeposit({
 						eventId: deposit.eventId,
 						allocations: genesis ? allocations : undefined,
 					})
-					await claimBellReceipt(wallet, room.contractId!, claim)
+					await claimBellReceipt(wallet, contractId, claim)
 				})
 			}}
 		>
 			<p>
-				{formatUsdc(BigInt(deposit.amountStroops))} {paymentAssetSymbol} · {deposit.status}
+				{formatUsdc(BigInt(deposit.amountStroops))} {paymentAssetSymbol} ·{" "}
+				{deposit.status}
 			</p>
 			{actionable && (
 				<>
@@ -616,7 +634,7 @@ function BellDeposit({
 							)
 							.map((node) => (
 								<label key={node.id}>
-								Asignar a {node.title} ({paymentAssetSymbol})
+									Asignar a {node.title} ({paymentAssetSymbol})
 									<input
 										className={fieldClass}
 										type="number"
@@ -629,7 +647,7 @@ function BellDeposit({
 									/>
 								</label>
 							))}
-					<button className={buttonClass} disabled={disabled}>
+					<button type="submit" className={buttonClass} disabled={disabled}>
 						Firmar acreditación
 					</button>
 				</>
@@ -650,7 +668,7 @@ function BellDeposit({
 							const refund = await roomApi<
 								Parameters<typeof refundBellReceipt>[2]
 							>(`${path}/bell/refund`, { eventId: deposit.eventId })
-							await refundBellReceipt(wallet, room.contractId!, refund)
+							await refundBellReceipt(wallet, contractId, refund)
 						})
 					}}
 				>

@@ -1,8 +1,4 @@
-import type {
-	AmendmentMeta,
-	NodeMeta,
-	ProjectMeta,
-} from "./interfaces"
+import type { AmendmentMeta, NodeMeta, ProjectMeta } from "./interfaces"
 
 export const PROJECT_META_FIELD_LABELS: Record<keyof ProjectMeta, string> = {
 	pid: "ID de proyecto",

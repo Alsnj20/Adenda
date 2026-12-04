@@ -1,8 +1,8 @@
-import { type Amendment } from "../../lib/adenda-client"
+import type { Amendment } from "../../lib/adenda-client"
 import { shortAddr } from "../../lib/adenda-format"
 import {
-	type TestnetActor,
 	findActorByPublicKey,
+	type TestnetActor,
 } from "../../lib/testnet-signer"
 import { botonPrimario, botonSecundario, panel } from "../../styles/controles"
 

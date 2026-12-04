@@ -1,14 +1,28 @@
-import type { SQL } from "bun"
 import { createHash, randomUUID } from "node:crypto"
 import { Keypair, StrKey } from "@stellar/stellar-sdk"
+import type { SQL } from "bun"
 import { Hono } from "hono"
 import { appOrigin } from "../auth"
-import { isUuid, readJsonBody, type AppEnv } from "../http/context"
+import { type AppEnv, isUuid, readJsonBody } from "../http/context"
 
-export function verifyWalletMessage(address: string, message: string, signature: string): boolean {
-	if (!StrKey.isValidEd25519PublicKey(address) || !/^[A-Za-z0-9+/]{86}==$/.test(signature)) return false
-	const digest = createHash("sha256").update("Stellar Signed Message:\n").update(message).digest()
-	return Keypair.fromPublicKey(address).verify(digest, Buffer.from(signature, "base64"))
+export function verifyWalletMessage(
+	address: string,
+	message: string,
+	signature: string,
+): boolean {
+	if (
+		!StrKey.isValidEd25519PublicKey(address) ||
+		!/^[A-Za-z0-9+/]{86}==$/.test(signature)
+	)
+		return false
+	const digest = createHash("sha256")
+		.update("Stellar Signed Message:\n")
+		.update(message)
+		.digest()
+	return Keypair.fromPublicKey(address).verify(
+		digest,
+		Buffer.from(signature, "base64"),
+	)
 }
 
 export function createWalletRoutes(sql: SQL): Hono<AppEnv> {
@@ -17,7 +31,10 @@ export function createWalletRoutes(sql: SQL): Hono<AppEnv> {
 	app.post("/api/wallets/challenge", async (c) => {
 		const user = c.get("user")
 		const { address } = await readJsonBody(c)
-		if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
+		if (
+			typeof address !== "string" ||
+			!StrKey.isValidEd25519PublicKey(address)
+		) {
 			return c.json({ error: "A Stellar account address is required" }, 400)
 		}
 		const challengeId = randomUUID()
@@ -41,7 +58,11 @@ export function createWalletRoutes(sql: SQL): Hono<AppEnv> {
 				SELECT public_key, message FROM wallet_challenges
 				WHERE challenge_id = ${challengeId} AND user_id = ${user.userId}
 					AND session_id = ${user.sessionId} AND expires_at > now() FOR UPDATE`
-			if (!challenge || !verifyWalletMessage(challenge.public_key, challenge.message, signature)) return null
+			if (
+				!challenge ||
+				!verifyWalletMessage(challenge.public_key, challenge.message, signature)
+			)
+				return null
 			await tx`DELETE FROM wallet_challenges WHERE challenge_id = ${challengeId}`
 			const [link] = await tx<{ public_key: string }[]>`
 				INSERT INTO wallet_links (user_id, network, public_key, verified_at)
@@ -50,8 +71,10 @@ export function createWalletRoutes(sql: SQL): Hono<AppEnv> {
 				WHERE wallet_links.user_id = EXCLUDED.user_id RETURNING public_key`
 			return link?.public_key ?? false
 		})
-		if (result === false) return c.json({ error: "Wallet belongs to another account" }, 409)
-		if (!result) return c.json({ error: "Invalid or expired wallet challenge" }, 403)
+		if (result === false)
+			return c.json({ error: "Wallet belongs to another account" }, 409)
+		if (!result)
+			return c.json({ error: "Invalid or expired wallet challenge" }, 403)
 		return c.json({ publicKey: result })
 	})
 

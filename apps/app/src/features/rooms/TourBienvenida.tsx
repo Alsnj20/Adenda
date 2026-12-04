@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { botonPrimario } from "../../styles/controles"
 
 interface PasoTour {
@@ -9,7 +9,7 @@ interface PasoTour {
 	cta?: string
 }
 
-const PASOS_TOUR: readonly PasoTour[] = [
+const PASOS_TOUR: readonly [PasoTour, PasoTour, PasoTour] = [
 	{
 		kicker: "01 · Empieza por aquí",
 		titulo: "Dos formas de iniciar en Adenda",
@@ -62,16 +62,16 @@ export function TourBienvenida({ userId }: { userId: string }) {
 	const [indice, setIndice] = useState(0)
 	const [rect, setRect] = useState<RectSpotlight | null>(null)
 
-	const paso = PASOS_TOUR[indice]!
+	const paso = PASOS_TOUR[indice]
 
-	const cerrar = () => {
+	const cerrar = useCallback(() => {
 		try {
 			localStorage.setItem(storageKey, "done")
 		} catch {
 			// Ignore storage restrictions
 		}
 		setAbierto(false)
-	}
+	}, [storageKey])
 
 	useEffect(() => {
 		if (!abierto) return
@@ -122,8 +122,7 @@ export function TourBienvenida({ userId }: { userId: string }) {
 			window.removeEventListener("scroll", medir, true)
 			window.removeEventListener("keydown", onKeyDown)
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [abierto, indice, paso.objetivo])
+	}, [abierto, paso.objetivo, cerrar])
 
 	if (!abierto) return null
 

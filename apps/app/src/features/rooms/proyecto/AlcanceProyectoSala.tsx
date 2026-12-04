@@ -1,13 +1,9 @@
 import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
 import { DagGraph } from "../../../components/DagGraph"
 import { formatUsdc, shortAddr } from "../../../lib/adenda-format"
-import {
-	botonPrimario,
-	campo,
-	panel,
-} from "../../../styles/controles"
+import { botonPrimario, campo, panel } from "../../../styles/controles"
 import { type Room, roomApi } from "../room-api"
-import { type useRoomAction } from "../room-ui"
+import type { useRoomAction } from "../room-ui"
 import {
 	construirNodosGrafoSala,
 	describirWalletSala,
@@ -69,7 +65,9 @@ export function AlcanceProyectoSala({
 								: "bg-revision-fondo text-revision-texto"
 						}`}
 					>
-						{scope.accepted ? "Aprobado por cliente" : "Pendiente de aprobación"}
+						{scope.accepted
+							? "Aprobado por cliente"
+							: "Pendiente de aprobación"}
 					</span>
 				</div>
 

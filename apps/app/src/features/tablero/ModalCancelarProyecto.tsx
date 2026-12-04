@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { type ProjectRole } from "../../hooks/useRole"
+import type { ProjectRole } from "../../hooks/useRole"
 import { formatUsdc } from "../../lib/adenda-format"
 import { botonSecundario } from "../../styles/controles"
 

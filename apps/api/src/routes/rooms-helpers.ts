@@ -1,6 +1,6 @@
-import type { SQL } from "bun"
 import { StrKey } from "@stellar/stellar-sdk"
-import { integerId, str, type Identity } from "../http/context"
+import type { SQL } from "bun"
+import { type Identity, integerId, str } from "../http/context"
 
 export type Role = "business" | "client" | "provider" | "arbiter" | "operator"
 
@@ -40,19 +40,40 @@ const validWallet = (value: unknown): value is string =>
 
 export function normalizeScope(raw: unknown): Scope | null {
 	if (!raw || typeof raw !== "object") return null
-	const { admin, funder, arbiter, payoutMode, deliverables, description } = raw as Partial<Scope>
-	if (!validWallet(admin) || !validWallet(funder) || admin === funder || (arbiter && !validWallet(arbiter))) return null
+	const { admin, funder, arbiter, payoutMode, deliverables, description } =
+		raw as Partial<Scope>
+	if (
+		!validWallet(admin) ||
+		!validWallet(funder) ||
+		admin === funder ||
+		(arbiter && !validWallet(arbiter))
+	)
+		return null
 	if (arbiter === admin || arbiter === funder) return null
-	if (payoutMode !== "ByDeliverable" && payoutMode !== "AllOrNothing") return null
-	if (!Array.isArray(deliverables) || deliverables.length === 0 || deliverables.length > 50) return null
+	if (payoutMode !== "ByDeliverable" && payoutMode !== "AllOrNothing")
+		return null
+	if (
+		!Array.isArray(deliverables) ||
+		deliverables.length === 0 ||
+		deliverables.length > 50
+	)
+		return null
 	const nodes: Deliverable[] = []
 	for (const [index, node] of deliverables.entries()) {
-		if (!node || !str(node.title) || !validWallet(node.payee) ||
-			typeof node.amount !== "string" || !/^[1-9]\d{0,38}$/.test(node.amount) ||
+		if (
+			!node ||
+			!str(node.title) ||
+			!validWallet(node.payee) ||
+			typeof node.amount !== "string" ||
+			!/^[1-9]\d{0,38}$/.test(node.amount) ||
 			BigInt(node.amount) >= 2n ** 127n ||
-			!integerId(node.deadline) || Number(node.deadline) > 253402300799 ||
-			!Array.isArray(node.dependencies) || !node.dependencies.every((id) => integerId(id) && Number(id) <= index) ||
-			new Set(node.dependencies).size !== node.dependencies.length) return null
+			!integerId(node.deadline) ||
+			Number(node.deadline) > 253402300799 ||
+			!Array.isArray(node.dependencies) ||
+			!node.dependencies.every((id) => integerId(id) && Number(id) <= index) ||
+			new Set(node.dependencies).size !== node.dependencies.length
+		)
+			return null
 		nodes.push({
 			title: str(node.title),
 			description: str(node.description),
@@ -62,10 +83,22 @@ export function normalizeScope(raw: unknown): Scope | null {
 			dependencies: node.dependencies,
 		})
 	}
-	return { description: str(description), admin, funder, ...(arbiter ? { arbiter } : {}), payoutMode, deliverables: nodes }
+	return {
+		description: str(description),
+		admin,
+		funder,
+		...(arbiter ? { arbiter } : {}),
+		payoutMode,
+		deliverables: nodes,
+	}
 }
 
-export async function getRoom(sql: SQL, user: Identity, id: string, byChainId = false): Promise<Room | undefined> {
+export async function getRoom(
+	sql: SQL,
+	user: Identity,
+	id: string,
+	byChainId = false,
+): Promise<Room | undefined> {
 	const [room] = byChainId
 		? await sql<Room[]>`
 			SELECT p.project_id, p.metadata_pid::text, p.name, p.status, p.chain_project_id::text, p.chain_network, p.contract_id, m.role
@@ -81,7 +114,9 @@ export async function getRoom(sql: SQL, user: Identity, id: string, byChainId = 
 }
 
 export async function membersOf(sql: SQL, room: Room) {
-	return sql<{ userId: string; email: string; role: Role; wallets: string[] }[]>`
+	return sql<
+		{ userId: string; email: string; role: Role; wallets: string[] }[]
+	>`
 		SELECT m.user_id AS "userId", u.email, m.role,
 			COALESCE(array_agg(w.public_key ORDER BY w.public_key) FILTER (WHERE w.public_key IS NOT NULL), ARRAY[]::text[]) AS wallets
 		FROM project_memberships m JOIN app_users u USING (user_id)
@@ -91,13 +126,21 @@ export async function membersOf(sql: SQL, room: Room) {
 }
 
 export async function latestScope(sql: SQL, id: string) {
-	const [revision] = await sql<{ revision: number; hash: string; accepted: boolean; scope: Scope }[]>`
+	const [revision] = await sql<
+		{ revision: number; hash: string; accepted: boolean; scope: Scope }[]
+	>`
 		SELECT revision, scope_hash AS hash, accepted_at IS NOT NULL AS accepted, scope
 		FROM project_scope_revisions WHERE project_id = ${id} ORDER BY revision DESC LIMIT 1`
 	return revision ?? null
 }
 
-export async function audit(sql: SQL, room: Room, user: Identity, action: string, details = {}) {
+export async function audit(
+	sql: SQL,
+	room: Room,
+	user: Identity,
+	action: string,
+	details = {},
+) {
 	await sql`INSERT INTO project_audit_events (project_id, actor_user_id, event_type, details)
 		VALUES (${room.project_id}, ${user.userId}, ${action}, ${JSON.stringify(details)}::text::jsonb)`
 }

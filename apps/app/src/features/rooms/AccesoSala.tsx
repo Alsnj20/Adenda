@@ -19,10 +19,12 @@ export function AccesoSala({ session }: { session?: Session }) {
 	const action = useRoomAction()
 	const invite = useQuery({
 		queryKey: ["invite", token],
-		queryFn: () =>
-			roomApi<{ email: string }>(
-				`/api/invitations/preview?token=${encodeURIComponent(token!)}`,
-			),
+		queryFn: () => {
+			if (!token) throw new Error("Missing invite token")
+			return roomApi<{ email: string }>(
+				`/api/invitations/preview?token=${encodeURIComponent(token)}`,
+			)
+		},
 		enabled: Boolean(token),
 	})
 	const email = invite.data?.email ?? typedEmail.trim()
@@ -131,6 +133,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 								</Link>
 							) : session.user.email.toLowerCase() === email.toLowerCase() ? (
 								<button
+									type="button"
 									className={`${botonPrimario} w-full`}
 									disabled={action.busy}
 									onClick={() => void action.run(join)}
@@ -139,6 +142,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 								</button>
 							) : (
 								<button
+									type="button"
 									className={`${botonPrimario} w-full`}
 									disabled={action.busy}
 									onClick={() =>
@@ -189,6 +193,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 							)}
 
 							<button
+								type="submit"
 								className={`${botonPrimario} min-h-12 w-full`}
 								disabled={action.busy}
 							>

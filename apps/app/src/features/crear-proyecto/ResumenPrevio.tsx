@@ -1,4 +1,4 @@
-import { type PayoutMode } from "../../lib/adenda-client"
+import type { PayoutMode } from "../../lib/adenda-client"
 import { formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { panel } from "../../styles/controles"
 import { type NodeDraft, resumirBorradores } from "./modelo"

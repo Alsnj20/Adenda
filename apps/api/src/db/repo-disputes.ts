@@ -1,7 +1,12 @@
 import type { SQL } from "bun"
-import { toIso } from "./index"
 import { sha256Hex } from "../lib/hash"
-import type { BellDeposit, BellDepositStatus, DisputeAction, DisputeLog } from "./types"
+import { toIso } from "./index"
+import type {
+	BellDeposit,
+	BellDepositStatus,
+	DisputeAction,
+	DisputeLog,
+} from "./types"
 
 interface DisputeRow {
 	id: number | string
@@ -30,7 +35,9 @@ interface BellDepositRow {
 
 function mapDispute(row: DisputeRow): DisputeLog {
 	const action: DisputeAction =
-		row.action === "deliver" || row.action === "dispute" || row.action === "resolve"
+		row.action === "deliver" ||
+		row.action === "dispute" ||
+		row.action === "resolve"
 			? row.action
 			: "deliver"
 	return {
@@ -63,12 +70,18 @@ function mapDeposit(row: BellDepositRow): BellDeposit {
 }
 
 export function mapBellDepositStatus(status: string): BellDepositStatus {
-	return status === "claimed" || status === "failed" || status === "review" || status === "refunded"
+	return status === "claimed" ||
+		status === "failed" ||
+		status === "review" ||
+		status === "refunded"
 		? status
 		: "detected"
 }
 
-export async function listDisputes(sql: SQL, pid: number): Promise<DisputeLog[]> {
+export async function listDisputes(
+	sql: SQL,
+	pid: number,
+): Promise<DisputeLog[]> {
 	const rows = (await sql`
 		SELECT id, pid, nid, actor, action, note, evidence_uri, evidence_hash, created_at
 		FROM dispute_logs
@@ -105,14 +118,20 @@ export async function insertDispute(
 		ON CONFLICT (pid, nid, action, stellar_tx_hash) WHERE stellar_tx_hash IS NOT NULL DO NOTHING
 		RETURNING id, pid, nid, actor, action, note, evidence_uri, evidence_hash, created_at
 	`) as DisputeRow[]
-	const [saved] = rows.length ? rows : await sql<DisputeRow[]>`
+	const [saved] = rows.length
+		? rows
+		: await sql<DisputeRow[]>`
 		SELECT id, pid, nid, actor, action, note, evidence_uri, evidence_hash, created_at FROM dispute_logs
 		WHERE pid = ${input.pid} AND nid = ${input.nid} AND action = ${input.action} AND stellar_tx_hash = ${input.stellarTxHash}`
 	if (!saved) throw new Error("Failed to insert dispute log")
 	return mapDispute(saved)
 }
 
-export async function listBellDeposits(sql: SQL, pid: number, contract = "legacy"): Promise<BellDeposit[]> {
+export async function listBellDeposits(
+	sql: SQL,
+	pid: number,
+	contract = "legacy",
+): Promise<BellDeposit[]> {
 	const rows = (await sql`
 		SELECT tx_hash, ledger, pid, aid, mux_id, sender, amount_stroops, status, detected_at, claimed_at
 		FROM bell_deposits

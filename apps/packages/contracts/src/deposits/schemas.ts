@@ -25,7 +25,9 @@ export const bellDepositSchema = z.object({
 	detectedAt: z.string({
 		error: "detectedAt debe ser un texto de fecha ISO.",
 	}),
-	claimedAt: z.string({ error: "claimedAt debe ser un texto de fecha ISO." }).nullable(),
+	claimedAt: z
+		.string({ error: "claimedAt debe ser un texto de fecha ISO." })
+		.nullable(),
 })
 
 export const bellDepositUpdateSchema = bellDepositSchema.partial()

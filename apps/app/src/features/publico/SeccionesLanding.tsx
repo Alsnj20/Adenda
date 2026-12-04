@@ -28,7 +28,7 @@ export function SeccionesLanding({
 				<div className="mx-auto grid w-full max-w-[1200px] gap-10 px-4 py-16 md:px-8">
 					<div className="grid justify-items-center gap-2 text-center">
 						<span className="font-etiqueta text-xs tracking-wider text-texto-secundario uppercase">
-							// Preguntas
+							{/* Preguntas */}
 						</span>
 						<h2
 							id="titulo-faq"

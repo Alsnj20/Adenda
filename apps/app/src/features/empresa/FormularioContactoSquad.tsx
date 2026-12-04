@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react"
 import { useNotification } from "../../hooks/useNotification"
 import { botonPrimario, campo, panel } from "../../styles/controles"
-import { type ContactoSquadLocal } from "../perspectiva/modelo"
+import type { ContactoSquadLocal } from "../perspectiva/modelo"
 
 export function FormularioContactoSquad({
 	onGuardar,

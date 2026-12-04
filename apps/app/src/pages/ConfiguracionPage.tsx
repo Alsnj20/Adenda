@@ -8,8 +8,8 @@ import { Link } from "react-router-dom"
 import { SeccionDestinosAvisos } from "../features/configuracion/SeccionDestinosAvisos"
 import {
 	ROLES_PERSPECTIVA,
-	rolesEnProyecto,
 	type RolPerspectiva,
+	rolesEnProyecto,
 } from "../features/perspectiva/modelo"
 import { usePerspectiva } from "../features/perspectiva/usePerspectiva"
 import { useProyectos } from "../features/proyectos/useProyectos"

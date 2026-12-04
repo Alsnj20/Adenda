@@ -3,9 +3,9 @@ import { Link } from "react-router-dom"
 import { useNotification } from "../../hooks/useNotification"
 import { useAllProjectsMeta } from "../../hooks/useProjectMeta"
 import { botonSecundario, campo, panel } from "../../styles/controles"
-import { type DestinoRetiroLocal } from "../perspectiva/modelo"
+import type { DestinoRetiroLocal } from "../perspectiva/modelo"
 import { usePerspectiva } from "../perspectiva/usePerspectiva"
-import { type ProyectoListado } from "../proyectos/useProyectos"
+import type { ProyectoListado } from "../proyectos/useProyectos"
 
 export function SeccionDestinosAvisos({
 	proyectos,

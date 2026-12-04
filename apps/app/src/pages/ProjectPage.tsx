@@ -100,8 +100,8 @@ const ProjectPage: FC = () => {
 
 	const isCancelled = Boolean(
 		t.project.cancelled ||
-		(t.dashboard.nodes.length > 0 &&
-			t.dashboard.nodes.every((n) => n.status === "Cancelled")),
+			(t.dashboard.nodes.length > 0 &&
+				t.dashboard.nodes.every((n) => n.status === "Cancelled")),
 	)
 	const adminActor = findActorByPublicKey(t.project.admin)
 	const arbiterActor = t.project.arbiter

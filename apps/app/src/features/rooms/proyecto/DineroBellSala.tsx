@@ -8,16 +8,16 @@ import {
 	campo,
 	panel,
 } from "../../../styles/controles"
-import { type Deposit, type Room } from "../room-api"
+import type { Deposit, Room } from "../room-api"
 import { ActionMessage } from "../room-ui"
 import {
-	ESTADOS_DEPOSITO,
 	calcularResumenProyectoSala,
 	claseInsigniaEstado,
 	describirWalletSala,
+	ESTADOS_DEPOSITO,
 	formatoMontoAsset,
 } from "./modeloProyectoSala"
-import { type RoomOperationsController } from "./useRoomOperations"
+import type { RoomOperationsController } from "./useRoomOperations"
 
 export function DineroBellSala({
 	room,
@@ -267,7 +267,9 @@ export function DineroBellSala({
 
 			{(ops.active && ops.expectedArbiter) ||
 			(room.status === "completed" && (ops.isBusiness || ops.isClient)) ? (
-				<section className={`${panel} flex flex-wrap items-center justify-between gap-3`}>
+				<section
+					className={`${panel} flex flex-wrap items-center justify-between gap-3`}
+				>
 					{room.status === "completed" && (ops.isBusiness || ops.isClient) && (
 						<a
 							href={`${path}/report.pdf`}
@@ -312,9 +314,7 @@ function BellDepositCard({
 	room: Room
 	canClaim: boolean
 	disabled: boolean
-	onClaim: (
-		allocations?: { nodeId: string; amountStroops: string }[],
-	) => void
+	onClaim: (allocations?: { nodeId: string; amountStroops: string }[]) => void
 	onRefund: () => void
 }) {
 	const [splits, setSplits] = useState<Record<string, string>>({})
@@ -324,8 +324,7 @@ function BellDepositCard({
 		canClaim &&
 		room.status === "active" &&
 		["detected", "pending", "ready"].includes(statusLower)
-	const refundable =
-		canClaim && ["detected", "review"].includes(statusLower)
+	const refundable = canClaim && ["detected", "review"].includes(statusLower)
 
 	return (
 		<form

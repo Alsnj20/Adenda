@@ -8,8 +8,9 @@
     "start": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "lint": "eslint .",
-    "format": "prettier . --write",
+    "lint": "biome check --write .",
+    "format": "biome check --write .",
+    "format:check": "biome check .",
     "prepare": "husky",
     "typecheck": "tsc",
     "test": "vitest run"
@@ -33,12 +34,9 @@
     "@vitejs/plugin-react": "^6.0.0",
     "concurrently": "^10.0.3",
     "dotenv": "^17.4.2",
-    "eslint": "^10.0.0",
     "glob": "^13.0.6",
-    "globals": "^17.6.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
-    "prettier": "^3.8.3",
     "tailwindcss": "4.3.5",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
@@ -46,12 +44,8 @@
     "vitest": "^5.1.2"
   },
   "lint-staged": {
-    "**/*": [
-      "eslint --fix --no-warn-ignored",
-      "prettier --write --ignore-unknown"
-    ]
+    "**/*": ["biome check --write --no-errors-on-unmatched"]
   },
-  "prettier": "@theahaco/ts-config/prettier",
   "engines": {
     "stellar-scaffold": ">=0.0.24"
   }

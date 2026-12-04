@@ -1,20 +1,24 @@
+import { parseAdendaError } from "@adenda/contracts/errors"
 import {
 	Account,
 	Address,
 	BASE_FEE,
 	Contract,
-	TransactionBuilder,
 	nativeToScVal,
 	rpc,
 	scValToNative,
+	TransactionBuilder,
 	xdr,
 } from "@stellar-scaffold/app-lib/sdk"
-import { parseAdendaError } from "@adenda/contracts/errors"
 import {
 	authorizeSorobanEntriesWithSecrets,
 	signXdrWithAdditionalSecrets,
 } from "./testnet-signer"
 
+/** A built Stellar transaction awaiting signatures. */
+type PreparedTransaction = {
+	toXDR(): string
+}
 export type NodeStatus =
 	| "Draft"
 	| "Funded"
@@ -488,7 +492,7 @@ async function invokeWrite<T>(
 		.setTimeout(180)
 		.build()
 
-	let prepared
+	let prepared: PreparedTransaction
 	try {
 		if (extraSignerSecrets && extraSignerSecrets.length > 0) {
 			const sim = await server.simulateTransaction(tx)

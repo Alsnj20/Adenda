@@ -1,9 +1,9 @@
-import { type BellPushDeposit } from "../../lib/adenda-bell"
-import { type Amendment, type Project } from "../../lib/adenda-client"
+import type { BellPushDeposit } from "../../lib/adenda-bell"
+import type { Amendment, Project } from "../../lib/adenda-client"
 import { formatUsdc, shortAddr } from "../../lib/adenda-format"
 import {
-	type TestnetActor,
 	findActorByPublicKey,
+	type TestnetActor,
 } from "../../lib/testnet-signer"
 import {
 	botonPrimario,

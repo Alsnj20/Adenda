@@ -282,7 +282,7 @@ export default function ClienteProyectoPage() {
 										{formatUsdc(am.required_funding, { compact: true })}
 									</span>
 									<Link
-										to={`/p/${t.pid!.toString()}/a/${am.id.toString()}`}
+										to={`/p/${t.pid?.toString()}/a/${am.id.toString()}`}
 										className="text-xs font-semibold text-texto hover:underline"
 									>
 										{am.executed ? "Ver comprobante" : "Ir a aprobar"} →

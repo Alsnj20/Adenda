@@ -1,11 +1,11 @@
-import { type FormEvent, type RefObject } from "react"
+import type { FormEvent, RefObject } from "react"
 import {
 	botonPrimario,
 	botonSecundario,
 	campo,
 	panel,
 } from "../../styles/controles"
-import { type NodeDraft } from "./modelo"
+import type { NodeDraft } from "./modelo"
 
 const entradaBase = `${campo} w-full text-base sm:text-sm disabled:cursor-default disabled:bg-fondo disabled:text-texto-secundario user-invalid:border-riesgo-texto user-invalid:bg-riesgo-fondo`
 const entradaMono = `${entradaBase} font-etiqueta text-[0.875rem]`
@@ -88,7 +88,11 @@ export function PasoEntregables({
 
 					return (
 						<article
-							key={idx}
+							key={
+								draft.createdNodeId != null
+									? `chain-${draft.createdNodeId}`
+									: `local-${draft.localId}`
+							}
 							className="grid gap-3 rounded-panel border border-borde bg-fondo p-4"
 						>
 							<div className="flex flex-wrap items-center justify-between gap-2">

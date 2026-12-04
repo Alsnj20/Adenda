@@ -7,7 +7,7 @@ import {
 	campo,
 	panel,
 } from "../../styles/controles"
-import { type Room, type Scope, roomApi } from "./room-api"
+import { type Room, roomApi, type Scope } from "./room-api"
 
 type DraftNode = {
 	title: string
@@ -248,7 +248,7 @@ export function ScopeEditor({
 						Quitar último
 					</button>
 				)}
-				<button className={botonPrimario} disabled={busy}>
+				<button type="submit" className={botonPrimario} disabled={busy}>
 					Enviar alcance al cliente
 				</button>
 			</div>

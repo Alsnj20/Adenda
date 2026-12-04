@@ -1,37 +1,34 @@
-import {
-	Address,
-	BASE_FEE,
-	Contract,
-	StrKey,
-	TransactionBuilder,
-	nativeToScVal,
-	rpc,
-	scValToNative,
-} from "@stellar-scaffold/app-lib/sdk"
-import {
-	encodeMuxId,
-	isValidMuxedContractAddress,
-} from "@adenda/contracts/mux"
 import type {
 	BellPushDeposit,
 	BuildBellPushTransferParams,
 	FetchBellPushDepositsParams,
 } from "@adenda/contracts/mux"
+import { encodeMuxId, isValidMuxedContractAddress } from "@adenda/contracts/mux"
+import {
+	Address,
+	BASE_FEE,
+	Contract,
+	nativeToScVal,
+	rpc,
+	StrKey,
+	scValToNative,
+	TransactionBuilder,
+} from "@stellar-scaffold/app-lib/sdk"
 
-// Single ownership for the CAP-84 mux helpers lives in
-// `@adenda/contracts/mux` (moved verbatim from here). Re-exported so
-// existing imports keep working.
-export {
-	decodeMuxId,
-	decodeMuxedContractAddress,
-	deriveMuxedContractAddress,
-	encodeMuxId,
-	isValidMuxedContractAddress,
-} from "@adenda/contracts/mux"
 export type {
 	BellPushDeposit,
 	BuildBellPushTransferParams,
 	FetchBellPushDepositsParams,
+} from "@adenda/contracts/mux"
+// Single ownership for the CAP-84 mux helpers lives in
+// `@adenda/contracts/mux` (moved verbatim from here). Re-exported so
+// existing imports keep working.
+export {
+	decodeMuxedContractAddress,
+	decodeMuxId,
+	deriveMuxedContractAddress,
+	encodeMuxId,
+	isValidMuxedContractAddress,
 } from "@adenda/contracts/mux"
 
 /**

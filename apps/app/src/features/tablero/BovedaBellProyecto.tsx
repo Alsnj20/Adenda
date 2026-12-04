@@ -1,7 +1,7 @@
-import { type FormEvent } from "react"
-import { type ProjectRole } from "../../hooks/useRole"
+import type { FormEvent } from "react"
+import type { ProjectRole } from "../../hooks/useRole"
 import { formatUsdc } from "../../lib/adenda-format"
-import { type TestnetActor } from "../../lib/testnet-signer"
+import type { TestnetActor } from "../../lib/testnet-signer"
 import { botonPrimario, campo } from "../../styles/controles"
 import { stroopsToInputString } from "./useTableroProyecto"
 

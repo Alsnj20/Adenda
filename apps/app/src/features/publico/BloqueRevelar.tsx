@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 function soportaScrollDrivenNativo(): boolean {
 	if (typeof CSS === "undefined" || typeof CSS.supports !== "function") {
 		return false
 	}
-	return CSS.supports("(animation-timeline: view()) and (animation-range: entry)")
+	return CSS.supports(
+		"(animation-timeline: view()) and (animation-range: entry)",
+	)
 }
 
 function prefiereMovimientoReducido(): boolean {

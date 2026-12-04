@@ -1,4 +1,4 @@
-import { type Amendment, type ProjectDashboard } from "../../lib/adenda-client"
+import type { Amendment, ProjectDashboard } from "../../lib/adenda-client"
 import { formatDeadline, formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { getNodeMeta } from "../../lib/adenda-meta"
 import { panel } from "../../styles/controles"
@@ -22,10 +22,10 @@ export function TarjetaCambiosAdenda({
 	}
 
 	const cambios = amendment.changes.map((change, idx) => {
-		const isModify = change.target != null
-		const existingNode = isModify
-			? dashboard.nodes.find((n) => n.id === change.target)
-			: undefined
+		const target = change.target
+		const isModify = target != null
+		const existingNode =
+			target != null ? dashboard.nodes.find((n) => n.id === target) : undefined
 		const delta =
 			change.amount != null && existingNode && !amendment.executed
 				? change.amount - existingNode.amount
@@ -34,9 +34,8 @@ export function TarjetaCambiosAdenda({
 		return {
 			key: idx,
 			isModify,
-			nombre: isModify
-				? getNodeName(change.target!)
-				: `Nuevo entregable #${idx + 1}`,
+			nombre:
+				target != null ? getNodeName(target) : `Nuevo entregable #${idx + 1}`,
 			existingNode,
 			change,
 			delta,

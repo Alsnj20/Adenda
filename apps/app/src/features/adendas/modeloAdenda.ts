@@ -1,8 +1,8 @@
-import { TransactionBuilder, rpc } from "@stellar-scaffold/app-lib/sdk"
-import { type Amendment, type Project } from "../../lib/adenda-client"
+import { rpc, TransactionBuilder } from "@stellar-scaffold/app-lib/sdk"
+import type { Amendment, Project } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
-import { USDC_SCALE, formatUsdc } from "../../lib/adenda-format"
-import { type TestnetActor } from "../../lib/testnet-signer"
+import { formatUsdc, USDC_SCALE } from "../../lib/adenda-format"
+import type { TestnetActor } from "../../lib/testnet-signer"
 
 export interface SiguientePasoAdenda {
 	text: string

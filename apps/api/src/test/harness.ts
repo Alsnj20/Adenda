@@ -6,11 +6,17 @@ import { runMigrations } from "../db"
 import type { AuthProvider } from "../http/auth-middleware"
 
 type QueryExecutor = {
-	query: (text: string, params?: Array<string | number | boolean | null>) => Promise<{ rows: unknown[] }>
+	query: (
+		text: string,
+		params?: Array<string | number | boolean | null>,
+	) => Promise<{ rows: unknown[] }>
 	exec: (text: string) => Promise<unknown>
 }
 
-function makeSqlTag(executor: QueryExecutor, extra?: Record<string, unknown>): SQL {
+function makeSqlTag(
+	executor: QueryExecutor,
+	extra?: Record<string, unknown>,
+): SQL {
 	const tag = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
 		let text = ""
 		for (let i = 0; i < strings.length; i++) {
@@ -24,7 +30,9 @@ function makeSqlTag(executor: QueryExecutor, extra?: Record<string, unknown>): S
 				typeof value !== "number" &&
 				typeof value !== "boolean"
 			) {
-				throw new Error(`[test-harness] unsupported SQL param: ${String(value)}`)
+				throw new Error(
+					`[test-harness] unsupported SQL param: ${String(value)}`,
+				)
 			}
 		}
 		const result = await executor.query(
@@ -37,11 +45,16 @@ function makeSqlTag(executor: QueryExecutor, extra?: Record<string, unknown>): S
 	const record = tag as unknown as Record<string, unknown>
 	record.unsafe = (text: string) => {
 		let promise: Promise<unknown[]> | null = null
-		const runQuery = () => (promise ??= executor.query(text).then((r) => r.rows))
+		const runQuery = () =>
+			(promise ??= executor.query(text).then((r) => r.rows))
 		return {
-			then: (...args: Parameters<Promise<unknown[]>["then"]>) => runQuery().then(...args),
-			catch: (...args: Parameters<Promise<unknown[]>["catch"]>) => runQuery().catch(...args),
-			finally: (...args: Parameters<Promise<unknown[]>["finally"]>) => runQuery().finally(...args),
+			// biome-ignore lint/suspicious/noThenProperty: lazy thenable by design — `then` delegates to the deferred query so `await sql.unsafe()` works like pglite.
+			then: (...args: Parameters<Promise<unknown[]>["then"]>) =>
+				runQuery().then(...args),
+			catch: (...args: Parameters<Promise<unknown[]>["catch"]>) =>
+				runQuery().catch(...args),
+			finally: (...args: Parameters<Promise<unknown[]>["finally"]>) =>
+				runQuery().finally(...args),
 			simple: async () => {
 				await executor.exec(text)
 				return []
@@ -60,7 +73,9 @@ function makeSqlTag(executor: QueryExecutor, extra?: Record<string, unknown>): S
 export function toTestSql(db: PGlite): SQL {
 	return makeSqlTag(db as unknown as QueryExecutor, {
 		begin: async <T>(fn: (tx: SQL) => Promise<T>): Promise<T> =>
-			db.transaction(async (tx) => fn(makeSqlTag(tx as unknown as QueryExecutor))),
+			db.transaction(async (tx) =>
+				fn(makeSqlTag(tx as unknown as QueryExecutor)),
+			),
 		close: async () => {
 			await db.close()
 		},
@@ -94,7 +109,9 @@ export async function bootTestDb(): Promise<TestDb> {
 }
 
 /** Runs `fn` against a fresh migrated PGlite and closes it afterwards. */
-export async function withTestDb<T>(fn: (testDb: TestDb) => Promise<T>): Promise<T> {
+export async function withTestDb<T>(
+	fn: (testDb: TestDb) => Promise<T>,
+): Promise<T> {
 	const testDb = await bootTestDb()
 	try {
 		return await fn(testDb)

@@ -45,17 +45,19 @@ export function deriveMuxedContractAddress(
 	aid: bigint,
 ): string {
 	if (!StrKey.isValidContract(contractId)) {
-		throw new Error(`Invalid Stellar contract ID (expected C…): "${contractId}"`)
+		throw new Error(
+			`Invalid Stellar contract ID (expected C…): "${contractId}"`,
+		)
 	}
 	const muxId = encodeMuxId(pid, aid)
 	const contractBytes = StrKey.decodeContract(contractId)
 	const payload = new Uint8Array(40)
 	payload.set(contractBytes, 0)
-	new DataView(payload.buffer, payload.byteOffset, payload.byteLength).setBigUint64(
-		32,
-		muxId,
-		false,
-	)
+	new DataView(
+		payload.buffer,
+		payload.byteOffset,
+		payload.byteLength,
+	).setBigUint64(32, muxId, false)
 	return StrKey.encodeMuxedContract(payload)
 }
 

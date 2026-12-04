@@ -1,5 +1,10 @@
 export type DisputeAction = "deliver" | "dispute" | "resolve"
-export type BellDepositStatus = "detected" | "claimed" | "failed" | "review" | "refunded"
+export type BellDepositStatus =
+	| "detected"
+	| "claimed"
+	| "failed"
+	| "review"
+	| "refunded"
 
 export interface ProjectMeta {
 	pid: number

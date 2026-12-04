@@ -1,6 +1,6 @@
 import type { SQL } from "bun"
-import { toIso } from "./index"
 import { sha256Hex } from "../lib/hash"
+import { toIso } from "./index"
 import type { AmendmentMeta, NodeMeta } from "./types"
 
 interface NodeRow {
@@ -100,11 +100,15 @@ export async function upsertNode(
 			meta_hash = EXCLUDED.meta_hash
 		RETURNING pid, nid, title, description, evidence_uris, meta_hash
 	`) as NodeRow[]
-	if (!rows[0]) throw new Error(`Failed to persist node ${input.pid}:${input.nid}`)
+	if (!rows[0])
+		throw new Error(`Failed to persist node ${input.pid}:${input.nid}`)
 	return mapNode(rows[0])
 }
 
-export async function listAmendments(sql: SQL, pid: number): Promise<AmendmentMeta[]> {
+export async function listAmendments(
+	sql: SQL,
+	pid: number,
+): Promise<AmendmentMeta[]> {
 	const rows = (await sql`
 		SELECT pid, aid, title, rationale, meta_hash, created_at
 		FROM amendments_meta
@@ -134,6 +138,7 @@ export async function upsertAmendment(
 			meta_hash = EXCLUDED.meta_hash
 		RETURNING pid, aid, title, rationale, meta_hash, created_at
 	`) as AmendmentRow[]
-	if (!rows[0]) throw new Error(`Failed to persist amendment ${input.pid}:${input.aid}`)
+	if (!rows[0])
+		throw new Error(`Failed to persist amendment ${input.pid}:${input.aid}`)
 	return mapAmendment(rows[0])
 }

@@ -169,7 +169,9 @@ export function importProjectBundle(json: string): AdendaMetaBundle {
 		throw new Error("Invalid Adenda metadata bundle: unsupported version")
 	}
 	if (!Array.isArray(candidate.nodes) || !Array.isArray(candidate.amendments)) {
-		throw new Error("Invalid Adenda metadata bundle: missing nodes or amendments")
+		throw new Error(
+			"Invalid Adenda metadata bundle: missing nodes or amendments",
+		)
 	}
 
 	const bundle: AdendaMetaBundle = {
@@ -214,28 +216,32 @@ export const ANDESTECH_PRESET: {
 		{
 			nid: 1,
 			title: "Datos",
-			description: "Ingesta ETL, modelo de telemetría y API de consultas ($4,000).",
+			description:
+				"Ingesta ETL, modelo de telemetría y API de consultas ($4,000).",
 			defaultAmountUsdc: 4000,
 			evidenceURIs: [],
 		},
 		{
 			nid: 2,
 			title: "Diseño UI",
-			description: "Sistema de diseño y pantallas operativas del portal ($3,000).",
+			description:
+				"Sistema de diseño y pantallas operativas del portal ($3,000).",
 			defaultAmountUsdc: 3000,
 			evidenceURIs: [],
 		},
 		{
 			nid: 3,
 			title: "Auditoría",
-			description: "Auditoría de seguridad, pruebas de carga y QA integral ($3,000).",
+			description:
+				"Auditoría de seguridad, pruebas de carga y QA integral ($3,000).",
 			defaultAmountUsdc: 3000,
 			evidenceURIs: [],
 		},
 		{
 			nid: 4,
 			title: "Redacción",
-			description: "Manual operativo y documentación técnica independiente ($1,500).",
+			description:
+				"Manual operativo y documentación técnica independiente ($1,500).",
 			defaultAmountUsdc: 1500,
 			evidenceURIs: [],
 		},

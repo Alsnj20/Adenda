@@ -9,7 +9,9 @@
     "seed": "bun src/db/seed.ts",
     "worker": "bun src/worker/index.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "lint": "biome check --write .",
+    "format": "biome check --write .",
+    "format:check": "biome check ."
   },
   "dependencies": {
     "@adenda/contracts": "workspace:*",

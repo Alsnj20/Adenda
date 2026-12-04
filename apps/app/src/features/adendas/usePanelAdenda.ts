@@ -9,10 +9,10 @@ import { useWallet } from "../../hooks/useWallet"
 import { buildBellPushTransferXdr, encodeMuxId } from "../../lib/adenda-bell"
 import {
 	type Amendment,
-	type Project,
-	type ProjectDashboard,
 	claimPushDeposit,
 	getAdendaConfig,
+	type Project,
+	type ProjectDashboard,
 	signAmendment,
 } from "../../lib/adenda-client"
 import { parseAdendaError } from "../../lib/adenda-errors"
@@ -127,9 +127,9 @@ export function usePanelAdenda({
 
 	const canSign = Boolean(
 		address &&
-		!amendment.executed &&
-		requiredSet.has(address) &&
-		!signedSet.has(address),
+			!amendment.executed &&
+			requiredSet.has(address) &&
+			!signedSet.has(address),
 	)
 	const alreadySigned = Boolean(address && signedSet.has(address))
 

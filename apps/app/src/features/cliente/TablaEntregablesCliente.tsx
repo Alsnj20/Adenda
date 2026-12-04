@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { formatDeadline, formatUsdc, shortAddr } from "../../lib/adenda-format"
-import { type NodeMeta } from "../../lib/adenda-meta"
+import type { NodeMeta } from "../../lib/adenda-meta"
 import { botonPrimario, panel } from "../../styles/controles"
 
 export function TablaEntregablesCliente({
@@ -52,9 +52,7 @@ export function TablaEntregablesCliente({
 					<span className="font-etiqueta text-[11px] text-texto-secundario uppercase">
 						Listos
 					</span>
-					<strong className="font-marca text-xl font-medium">
-						{listos}
-					</strong>
+					<strong className="font-marca text-xl font-medium">{listos}</strong>
 				</div>
 			</div>
 

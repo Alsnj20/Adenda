@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
-import { useMemo } from "react"
 import type { BellPushDeposit } from "@adenda/contracts/mux"
 import { deriveMuxedContractAddress } from "@adenda/contracts/mux"
+import { useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
 import { fetchBellPushDeposits } from "../lib/adenda-bell"
 import { getAdendaConfig } from "../lib/adenda-client"
 
@@ -53,16 +53,18 @@ export function useBellWatcher(
 		queryKey: bellWatcherQueryKey(pid, aid),
 		enabled,
 		refetchInterval: 6_000,
-		queryFn: async () =>
-			fetchBellPushDeposits({
+		queryFn: async () => {
+			if (pid == null || aid == null) throw new Error("Missing bell id")
+			return fetchBellPushDeposits({
 				rpcUrl: cfg.rpcUrl,
 				usdcContractId: cfg.usdcContractId,
 				adendaContractId: cfg.adendaContractId,
-				pid: BigInt(pid!),
-				aid: BigInt(aid!),
+				pid: BigInt(pid),
+				aid: BigInt(aid),
 				startLedger: opts?.startLedger,
 				allowHttp: cfg.allowHttp,
-			}),
+			})
+		},
 	})
 
 	const deposits = query.data ?? []

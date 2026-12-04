@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { formatBps, formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { enlaceAccion, panel } from "../../styles/controles"
@@ -10,7 +10,7 @@ import {
 	rutaAdenda,
 	rutaProyecto,
 } from "./modelo"
-import { type ProyectoListado } from "./useProyectos"
+import type { ProyectoListado } from "./useProyectos"
 
 const coloresEstado = {
 	activo: "bg-exito-fondo text-exito-texto",

@@ -1,14 +1,14 @@
+import { deriveMuxedContractAddress } from "@adenda/contracts/mux"
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import { deriveMuxedContractAddress } from "@adenda/contracts/mux"
 import {
 	type Amendment,
-	type Project,
-	type ProjectDashboard,
 	getAdendaConfig,
 	getAmendment,
 	getDashboard,
 	getProject,
+	type Project,
+	type ProjectDashboard,
 } from "../lib/adenda-client"
 
 export interface AmendmentBundle {
@@ -45,8 +45,9 @@ export function useAmendment(
 		enabled,
 		refetchInterval: 8_000,
 		queryFn: async () => {
-			const projectId = BigInt(pid!)
-			const amendmentId = BigInt(aid!)
+			if (pid == null || aid == null) throw new Error("Missing amendment id")
+			const projectId = BigInt(pid)
+			const amendmentId = BigInt(aid)
 			const [amendment, project, dashboard] = await Promise.all([
 				getAmendment(projectId, amendmentId),
 				getProject(projectId),

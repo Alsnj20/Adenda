@@ -1,7 +1,7 @@
 import {
 	Networks,
-	TransactionBuilder,
 	rpc,
+	TransactionBuilder,
 } from "@stellar-scaffold/app-lib/sdk"
 import { useQuery } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
@@ -10,9 +10,8 @@ import {
 	deriveMuxedContractAddress,
 } from "../../../lib/adenda-bell"
 import {
-	type BellClaim,
-	type TxSigner,
 	approveNode,
+	type BellClaim,
 	cancelProject,
 	claimBellReceipt,
 	completeRoomProject,
@@ -27,6 +26,7 @@ import {
 	resolveDispute,
 	signAmendment,
 	submitDelivery,
+	type TxSigner,
 } from "../../../lib/adenda-client"
 import { parseUsdc } from "../../../lib/adenda-format"
 import { sha256Hex } from "../../../lib/adenda-hash"
@@ -182,11 +182,7 @@ export function useRoomOperations({
 	const muxedAddressFor = (targetId: string): string | null => {
 		if (!hasChain || !contractId) return null
 		try {
-			return deriveMuxedContractAddress(
-				contractId,
-				projectId,
-				BigInt(targetId),
-			)
+			return deriveMuxedContractAddress(contractId, projectId, BigInt(targetId))
 		} catch {
 			return null
 		}

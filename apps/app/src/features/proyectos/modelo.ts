@@ -1,4 +1,4 @@
-import { type ProyectoListado } from "./useProyectos"
+import type { ProyectoListado } from "./useProyectos"
 
 export const ESTADOS = {
 	activo: "En curso",

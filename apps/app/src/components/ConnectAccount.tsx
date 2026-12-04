@@ -39,7 +39,8 @@ const ConnectAccount: FC = () => {
 		)
 	}
 
-	const currentActor = activeActor ?? actors[0]!
+	const currentActor = activeActor ?? actors[0]
+	if (!currentActor) return null
 	const formattedUsdc =
 		usdcBalance != null
 			? `${formatUsdc(usdcBalance, { compact: true })} USDC`

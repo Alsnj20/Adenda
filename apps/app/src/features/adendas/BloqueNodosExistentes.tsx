@@ -1,7 +1,7 @@
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { formatDeadline, formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { campo } from "../../styles/controles"
-import { type ExistingNodeDraft } from "./useAsistenteAdenda"
+import type { ExistingNodeDraft } from "./useAsistenteAdenda"
 
 interface Props {
 	editableNodes: readonly NodeView[]

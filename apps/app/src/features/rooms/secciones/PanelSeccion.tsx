@@ -1,7 +1,7 @@
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { botonSecundario, campo, panel } from "../../../styles/controles"
-import { type RoomSummary } from "../room-api"
+import type { RoomSummary } from "../room-api"
 
 export function CabeceraSeccion({
 	titulo,

@@ -263,17 +263,15 @@ export async function authorizeSorobanEntriesWithSecrets(
 				typeof anyEntry.credentials === "function"
 					? anyEntry.credentials()
 					: anyEntry.credentials
-			if (!creds || creds.switch().name !== "sorobanCredentialsAddress") {
+			if (creds?.switch().name !== "sorobanCredentialsAddress") {
 				return entry
 			}
 			const addrCreds = creds.address()
 			const addrSc = addrCreds.address()
-			if (!addrSc || addrSc.switch().name !== "scAddressTypeAccount") {
+			if (addrSc?.switch().name !== "scAddressTypeAccount") {
 				return entry
 			}
-			const pubKey = StrKey.encodeEd25519PublicKey(
-				addrSc.accountId().ed25519(),
-			)
+			const pubKey = StrKey.encodeEd25519PublicKey(addrSc.accountId().ed25519())
 			const matchingKp = keypairByPub.get(pubKey)
 			if (!matchingKp) return entry
 

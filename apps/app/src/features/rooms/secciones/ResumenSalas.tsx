@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom"
-import { botonPrimario, botonSecundario, panel } from "../../../styles/controles"
+import {
+	botonPrimario,
+	botonSecundario,
+	panel,
+} from "../../../styles/controles"
 import { fechaBreve } from "../../proyectos/modelo"
 import { NuevoProyectoEmpresa } from "../AccesoEmpresa"
 import { ActionMessage } from "../room-ui"
@@ -226,7 +230,10 @@ export function ResumenSalas({
 								Solicita acceso para crear tus propios proyectos, invitar
 								clientes y gestionar pagos.
 							</p>
-							<Link to="/configuracion#acceso-empresa" className={botonPrimario}>
+							<Link
+								to="/configuracion#acceso-empresa"
+								className={botonPrimario}
+							>
 								Solicitar cuenta de empresa
 							</Link>
 						</div>

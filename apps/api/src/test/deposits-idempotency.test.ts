@@ -1,6 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import { Address, Contract, Keypair, Networks, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk"
-import { bellReceiptId, decodeDeposit, indexBellOnce, type BellConfig } from "../bell-indexer"
+import {
+	Address,
+	Contract,
+	Keypair,
+	Networks,
+	nativeToScVal,
+	StrKey,
+	xdr,
+} from "@stellar/stellar-sdk"
+import {
+	type BellConfig,
+	bellReceiptId,
+	decodeDeposit,
+	indexBellOnce,
+} from "../bell-indexer"
 import { withTestDb } from "./harness"
 
 const contractId = StrKey.encodeContract(Buffer.alloc(32, 77))
@@ -10,7 +23,12 @@ const txHash = "ab".repeat(32)
 const startLedger = 1000
 const mux = (7n << 32n) | 8n
 
-function makeTransferEvent(id: string, amount: bigint, ledger = startLedger, target = contractId) {
+function makeTransferEvent(
+	id: string,
+	amount: bigint,
+	ledger = startLedger,
+	target = contractId,
+) {
 	return {
 		id,
 		contractId: tokenId,
@@ -27,8 +45,14 @@ function makeTransferEvent(id: string, amount: bigint, ledger = startLedger, tar
 			Address.fromString(target).toScVal(),
 		],
 		value: xdr.ScVal.scvMap([
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(amount, { type: "i128" }) }),
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("to_muxed_id"), val: nativeToScVal(mux, { type: "u64" }) }),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("amount"),
+				val: nativeToScVal(amount, { type: "i128" }),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("to_muxed_id"),
+				val: nativeToScVal(mux, { type: "u64" }),
+			}),
 		]),
 	}
 }
@@ -41,7 +65,12 @@ function serializeEvent(event: ReturnType<typeof makeTransferEvent>) {
 	}
 }
 
-function makeClaimedEvent(id: string, receiptId: string, amount: bigint, ledger: number) {
+function makeClaimedEvent(
+	id: string,
+	receiptId: string,
+	amount: bigint,
+	ledger: number,
+) {
 	return {
 		id,
 		contractId,
@@ -58,13 +87,24 @@ function makeClaimedEvent(id: string, receiptId: string, amount: bigint, ledger:
 			xdr.ScVal.scvBytes(Buffer.from(receiptId, "hex")),
 		].map((t) => t.toXDR("base64")),
 		value: xdr.ScVal.scvMap([
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amendment_id"), val: nativeToScVal(8n, { type: "u64" }) }),
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(amount, { type: "i128" }) }),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("amendment_id"),
+				val: nativeToScVal(8n, { type: "u64" }),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("amount"),
+				val: nativeToScVal(amount, { type: "i128" }),
+			}),
 		]).toXDR("base64"),
 	}
 }
 
-function makeRefundedEvent(id: string, receiptId: string, amount: bigint, ledger: number) {
+function makeRefundedEvent(
+	id: string,
+	receiptId: string,
+	amount: bigint,
+	ledger: number,
+) {
 	return {
 		id,
 		contractId,
@@ -81,18 +121,38 @@ function makeRefundedEvent(id: string, receiptId: string, amount: bigint, ledger
 			xdr.ScVal.scvBytes(Buffer.from(receiptId, "hex")),
 		].map((t) => t.toXDR("base64")),
 		value: xdr.ScVal.scvMap([
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("sender"), val: Address.fromString(sender).toScVal() }),
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(amount, { type: "i128" }) }),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("sender"),
+				val: Address.fromString(sender).toScVal(),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("amount"),
+				val: nativeToScVal(amount, { type: "i128" }),
+			}),
 		]).toXDR("base64"),
 	}
 }
 
 describe("Bell indexer idempotency (indexBellOnce + PGlite + local RPC)", () => {
 	test("decodeDeposit and bellReceiptId distinguish multiple transfers in one tx_hash", () => {
-		const config: BellConfig = { contractId, tokenId, startLedger, rpcUrl: "http://127.0.0.1:0" }
+		const config: BellConfig = {
+			contractId,
+			tokenId,
+			startLedger,
+			rpcUrl: "http://127.0.0.1:0",
+		}
 		const issuer = new Contract(tokenId)
-		const first = decodeDeposit({ ...makeTransferEvent("evt-1", 9_007_199_254_740_993n), contractId: issuer }, config)
-		const second = decodeDeposit({ ...makeTransferEvent("evt-2", 25n), contractId: issuer }, config)
+		const first = decodeDeposit(
+			{
+				...makeTransferEvent("evt-1", 9_007_199_254_740_993n),
+				contractId: issuer,
+			},
+			config,
+		)
+		const second = decodeDeposit(
+			{ ...makeTransferEvent("evt-2", 25n), contractId: issuer },
+			config,
+		)
 		expect(first?.amount).toBe("9007199254740993")
 		expect(first?.projectId).toBe("7")
 		expect(first?.amendmentId).toBe("8")
@@ -114,7 +174,10 @@ describe("Bell indexer idempotency (indexBellOnce + PGlite + local RPC)", () => 
 				hostname: "127.0.0.1",
 				port: 0,
 				async fetch(req) {
-					const { method, id } = (await req.json()) as { method: string; id: number }
+					const { method, id } = (await req.json()) as {
+						method: string
+						id: number
+					}
 					const result =
 						method === "getHealth"
 							? { status: "healthy", latestLedger, oldestLedger }
@@ -140,20 +203,56 @@ describe("Bell indexer idempotency (indexBellOnce + PGlite + local RPC)", () => 
 				await sql`DELETE FROM relayer_cursors WHERE contract_id = ${contractId}`
 				await indexBellOnce(sql, config)
 
-				const rows = await sql<{ event_id: string; receipt_id: string; tx_hash: string; amount: string; status: string }[]>`
+				const rows = await sql<
+					{
+						event_id: string
+						receipt_id: string
+						tx_hash: string
+						amount: string
+						status: string
+					}[]
+				>`
 					SELECT event_id, receipt_id, tx_hash, amount_stroops::text AS amount, status
 					FROM bell_deposits WHERE contract_id = ${contractId} ORDER BY event_id`
 				expect(rows).toEqual([
-					{ event_id: "evt-1", receipt_id: bellReceiptId(contractId, "evt-1"), tx_hash: txHash, amount: "15", status: "review" },
-					{ event_id: "evt-2", receipt_id: bellReceiptId(contractId, "evt-2"), tx_hash: txHash, amount: "25", status: "review" },
-					{ event_id: "evt-3", receipt_id: bellReceiptId(contractId, "evt-3"), tx_hash: txHash, amount: "35", status: "review" },
+					{
+						event_id: "evt-1",
+						receipt_id: bellReceiptId(contractId, "evt-1"),
+						tx_hash: txHash,
+						amount: "15",
+						status: "review",
+					},
+					{
+						event_id: "evt-2",
+						receipt_id: bellReceiptId(contractId, "evt-2"),
+						tx_hash: txHash,
+						amount: "25",
+						status: "review",
+					},
+					{
+						event_id: "evt-3",
+						receipt_id: bellReceiptId(contractId, "evt-3"),
+						tx_hash: txHash,
+						amount: "35",
+						status: "review",
+					},
 				])
 
 				// Claim evt-1 and refund evt-2 on next ledger; evt-3 must remain untouched
 				latestLedger = startLedger + 1
 				events = [
-					makeClaimedEvent("evt-claim-1", bellReceiptId(contractId, "evt-1"), 15n, latestLedger),
-					makeRefundedEvent("evt-refund-2", bellReceiptId(contractId, "evt-2"), 25n, latestLedger),
+					makeClaimedEvent(
+						"evt-claim-1",
+						bellReceiptId(contractId, "evt-1"),
+						15n,
+						latestLedger,
+					),
+					makeRefundedEvent(
+						"evt-refund-2",
+						bellReceiptId(contractId, "evt-2"),
+						25n,
+						latestLedger,
+					),
 				]
 				await indexBellOnce(sql, config)
 
@@ -186,13 +285,25 @@ describe("Bell indexer idempotency (indexBellOnce + PGlite + local RPC)", () => 
 				hostname: "127.0.0.1",
 				port: 0,
 				async fetch(req) {
-					const { method, id } = (await req.json()) as { method: string; id: number }
+					const { method, id } = (await req.json()) as {
+						method: string
+						id: number
+					}
 					const result =
 						method === "getHealth"
-							? { status: "healthy", latestLedger: startLedger, oldestLedger: startLedger }
+							? {
+									status: "healthy",
+									latestLedger: startLedger,
+									oldestLedger: startLedger,
+								}
 							: method === "getNetwork"
 								? { passphrase: Networks.TESTNET, protocolVersion: 30 }
-								: { latestLedger: startLedger, oldestLedger: startLedger, events, cursor: "end" }
+								: {
+										latestLedger: startLedger,
+										oldestLedger: startLedger,
+										events,
+										cursor: "end",
+									}
 					return Response.json({ jsonrpc: "2.0", id, result })
 				},
 			})
@@ -207,19 +318,25 @@ describe("Bell indexer idempotency (indexBellOnce + PGlite + local RPC)", () => 
 
 			try {
 				// Simulate a DB write failure on bell_deposits via a trigger
-				await sql.unsafe(`
+				await sql
+					.unsafe(`
 					CREATE OR REPLACE FUNCTION fail_bell_insert() RETURNS trigger AS $$
 					BEGIN RAISE EXCEPTION 'simulated write failure'; END;
 					$$ LANGUAGE plpgsql;
 					CREATE TRIGGER trg_fail_bell BEFORE INSERT ON bell_deposits
 					FOR EACH ROW EXECUTE FUNCTION fail_bell_insert();
-				`).simple()
+				`)
+					.simple()
 
-				await expect(indexBellOnce(sql, config)).rejects.toThrow("simulated write failure")
+				await expect(indexBellOnce(sql, config)).rejects.toThrow(
+					"simulated write failure",
+				)
 
-				const cursors = await sql`SELECT latest_ledger FROM relayer_cursors WHERE contract_id = ${contractId}`
+				const cursors =
+					await sql`SELECT latest_ledger FROM relayer_cursors WHERE contract_id = ${contractId}`
 				expect(cursors).toHaveLength(0)
-				const deposits = await sql`SELECT event_id FROM bell_deposits WHERE contract_id = ${contractId}`
+				const deposits =
+					await sql`SELECT event_id FROM bell_deposits WHERE contract_id = ${contractId}`
 				expect(deposits).toHaveLength(0)
 			} finally {
 				rpc.stop(true)

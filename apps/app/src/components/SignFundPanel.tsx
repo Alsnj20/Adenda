@@ -1,12 +1,8 @@
-import { type FC } from "react"
+import type { FC } from "react"
 import { SeccionFirmasAdenda } from "../features/adendas/SeccionFirmasAdenda"
 import { SeccionFondeoAdenda } from "../features/adendas/SeccionFondeoAdenda"
 import { usePanelAdenda } from "../features/adendas/usePanelAdenda"
-import {
-	type Amendment,
-	type Project,
-	type ProjectDashboard,
-} from "../lib/adenda-client"
+import type { Amendment, Project, ProjectDashboard } from "../lib/adenda-client"
 import { botonPrimario } from "../styles/controles"
 
 export interface SignFundPanelProps {

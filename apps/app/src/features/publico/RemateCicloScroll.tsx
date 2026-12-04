@@ -66,10 +66,8 @@ export function RemateCicloScroll() {
 					El ciclo completo
 				</span>
 
-				<p
-					aria-label="CONECTA → FONDEA → FIRMA → COBRA"
-					className="m-0 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-marca text-[clamp(1.75rem,4.2vw,3.85rem)] leading-[1.1] font-normal tracking-tight"
-				>
+				<p className="m-0 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-marca text-[clamp(1.75rem,4.2vw,3.85rem)] leading-[1.1] font-normal tracking-tight">
+					<span className="sr-only">CONECTA → FONDEA → FIRMA → COBRA</span>
 					{SEGMENTOS_REMATE.map((seg, sIdx) => (
 						<span
 							key={`${seg.texto}-${sIdx}`}

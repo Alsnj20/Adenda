@@ -1,9 +1,9 @@
 import React, {
 	createContext,
-	useState,
 	type ReactNode,
-	useMemo,
 	useCallback,
+	useMemo,
+	useState,
 } from "react"
 import { txExplorerUrl } from "../lib/testnet-signer"
 import "./NotificationProvider.css"
@@ -45,11 +45,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({
 	const [notifications, setNotifications] = useState<Notification[]>([])
 
 	const addNotification = useCallback(
-		(
-			message: string,
-			type: NotificationType,
-			opts?: NotificationOptions,
-		) => {
+		(message: string, type: NotificationType, opts?: NotificationOptions) => {
 			const id = `${type}-${Date.now().toString()}-${Math.random().toString(36).slice(2, 6)}`
 			const newNotification: Notification = {
 				id,
@@ -117,5 +113,5 @@ function filterOut(
 	return (prev) => prev.filter((n) => n.id !== id)
 }
 
-export { NotificationContext }
 export type { NotificationContextType }
+export { NotificationContext }

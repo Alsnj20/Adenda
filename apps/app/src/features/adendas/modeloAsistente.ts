@@ -1,4 +1,4 @@
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { USDC_SCALE } from "../../lib/adenda-format"
 
 export interface ExistingNodeDraft {

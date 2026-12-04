@@ -2,7 +2,7 @@ import { labPrefix } from "@stellar-scaffold/app-lib"
 import { NavLink, Outlet, Route, Routes, useMatch } from "react-router-dom"
 import { ActorSwitcher } from "./components/ActorSwitcher"
 import ConnectAccount from "./components/ConnectAccount"
-import { MarcoAdenda, estadoNav } from "./components/MarcoAdenda"
+import { estadoNav, MarcoAdenda } from "./components/MarcoAdenda"
 import { ROLES_PERSPECTIVA } from "./features/perspectiva/modelo"
 import { SwitchPerspectiva } from "./features/perspectiva/SwitchPerspectiva"
 import {

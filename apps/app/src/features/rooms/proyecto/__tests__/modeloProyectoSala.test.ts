@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type Room } from "../../room-api"
+import type { Room } from "../../room-api"
 import {
 	calcularResumenProyectoSala,
 	construirNodosGrafoSala,

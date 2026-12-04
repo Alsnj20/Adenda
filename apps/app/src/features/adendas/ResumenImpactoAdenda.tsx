@@ -1,4 +1,4 @@
-import { type AmendmentImpact } from "../../lib/adenda-client"
+import type { AmendmentImpact } from "../../lib/adenda-client"
 import { formatDeadline, formatUsdc } from "../../lib/adenda-format"
 
 interface Props {

@@ -20,16 +20,16 @@ import {
 	IconoSquads,
 	IconoTesoreria,
 } from "../../components/IconosNav"
-import { MarcoAdenda, estadoNav } from "../../components/MarcoAdenda"
+import { estadoNav, MarcoAdenda } from "../../components/MarcoAdenda"
 import { useWallet } from "../../hooks/useWallet"
 import { shortAddr } from "../../lib/adenda-format"
 import LandingPage from "../../pages/LandingPage"
 import { useEstadoEmpresa } from "./AccesoEmpresa"
 import { AccesoSala } from "./AccesoSala"
 import { MisProyectos } from "./MisProyectos"
+import { RoomPage } from "./RoomPage"
 import { roomApi } from "./room-api"
 import { ActionMessage, useRoomAction } from "./room-ui"
-import { RoomPage } from "./RoomPage"
 import { ConfiguracionSalas } from "./secciones/ConfiguracionSalas"
 import { ResumenSalas } from "./secciones/ResumenSalas"
 import { SquadsSalas } from "./secciones/SquadsSalas"

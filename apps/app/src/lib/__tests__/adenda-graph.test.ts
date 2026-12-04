@@ -46,9 +46,9 @@ describe("adenda-graph", () => {
 		const layout = layoutAdendaGraph(nodes)
 
 		expect(layout.layers).toHaveLength(3)
-		expect(layout.layers[0]!.map((n) => n.id)).toEqual([1, 4])
-		expect(layout.layers[1]!.map((n) => n.id)).toEqual([2])
-		expect(layout.layers[2]!.map((n) => n.id)).toEqual([3])
+		expect(layout.layers[0]?.map((n) => n.id)).toEqual([1, 4])
+		expect(layout.layers[1]?.map((n) => n.id)).toEqual([2])
+		expect(layout.layers[2]?.map((n) => n.id)).toEqual([3])
 
 		// Edges: 1->2, 2->3
 		expect(layout.edges).toHaveLength(2)
@@ -58,8 +58,8 @@ describe("adenda-graph", () => {
 		])
 
 		// Deterministic left-to-right X progression
-		expect(layout.layers[0]![0]!.x).toBeLessThan(layout.layers[1]![0]!.x)
-		expect(layout.layers[1]![0]!.x).toBeLessThan(layout.layers[2]![0]!.x)
+		expect(layout.layers[0]?.[0]?.x).toBeLessThan(layout.layers[1]?.[0]?.x)
+		expect(layout.layers[1]?.[0]?.x).toBeLessThan(layout.layers[2]?.[0]?.x)
 		expect(layout.width).toBeGreaterThan(0)
 		expect(layout.height).toBeGreaterThan(0)
 	})

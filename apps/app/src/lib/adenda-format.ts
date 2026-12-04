@@ -21,8 +21,7 @@ export function formatUsdc(
 	amount: bigint | number,
 	opts?: { compact?: boolean },
 ): string {
-	const value =
-		typeof amount === "bigint" ? amount : BigInt(Math.trunc(amount))
+	const value = typeof amount === "bigint" ? amount : BigInt(Math.trunc(amount))
 	const negative = value < 0n
 	const abs = negative ? -value : value
 
@@ -40,7 +39,9 @@ export function formatUsdc(
 
 	if (opts?.compact) {
 		const frac = trimmed.length === 1 ? `${trimmed}0` : trimmed
-		return frac.length > 0 ? `${sign}$${wholeStr}.${frac}` : `${sign}$${wholeStr}`
+		return frac.length > 0
+			? `${sign}$${wholeStr}.${frac}`
+			: `${sign}$${wholeStr}`
 	}
 
 	const frac = trimmed.length <= 2 ? rawFrac.slice(0, 2) : trimmed
@@ -104,7 +105,8 @@ export function formatDeadline(
 	unixSeconds: bigint | number,
 	nowMs: number = Date.now(),
 ): string {
-	const secs = typeof unixSeconds === "bigint" ? Number(unixSeconds) : unixSeconds
+	const secs =
+		typeof unixSeconds === "bigint" ? Number(unixSeconds) : unixSeconds
 	if (!Number.isFinite(secs) || secs <= 0) {
 		return "Sin fecha"
 	}

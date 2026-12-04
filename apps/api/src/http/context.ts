@@ -16,15 +16,19 @@ export interface AppEnv {
 	}
 }
 
-export const uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+export const uuidPattern =
+	"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 export const isUuid = (value: unknown): value is string =>
 	typeof value === "string" && new RegExp(`^${uuidPattern}$`, "i").test(value)
 
-export const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "")
+export const str = (value: unknown): string =>
+	typeof value === "string" ? value.trim() : ""
 
 export const integerId = (value: unknown): value is string =>
-	typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value))
+	typeof value === "string" &&
+	/^[1-9]\d{0,15}$/.test(value) &&
+	Number.isSafeInteger(Number(value))
 
 export function isDisputeAction(val: unknown): val is DisputeAction {
 	return val === "deliver" || val === "dispute" || val === "resolve"

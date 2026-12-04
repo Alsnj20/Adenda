@@ -193,8 +193,9 @@ function loadConfig() {
 		"PUBLIC_USDC_CONTRACT_ID",
 		contractJson.usdcContractId || "",
 	)
-	const network = (
-		get("PUBLIC_STELLAR_NETWORK", contractJson.network || "testnet")
+	const network = get(
+		"PUBLIC_STELLAR_NETWORK",
+		contractJson.network || "testnet",
 	).toLowerCase()
 	const apiUrl = get("PUBLIC_API_URL", "http://localhost:3001").replace(
 		/\/+$/,
@@ -228,10 +229,7 @@ function formatUsdc(stroops: bigint): string {
 	const sign = stroops < 0n ? "-" : ""
 	const abs = stroops < 0n ? -stroops : stroops
 	const whole = abs / STROOPS_PER_USDC
-	const frac = (abs % STROOPS_PER_USDC)
-		.toString()
-		.padStart(7, "0")
-		.slice(0, 2)
+	const frac = (abs % STROOPS_PER_USDC).toString().padStart(7, "0").slice(0, 2)
 	const wholeFmt = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 	return `${sign}$${wholeFmt}.${frac}`
 }
@@ -371,9 +369,11 @@ async function promptMissingOptions(opts: CliOptions): Promise<{
 }> {
 	const needsInteractive = !opts.name || !opts.nodesRaw
 	if (!needsInteractive) {
+		const { name, nodesRaw } = opts
+		if (name == null || nodesRaw == null) throw new Error("Missing options")
 		return {
-			name: opts.name!,
-			nodes: parseNodesSpec(opts.nodesRaw!),
+			name,
+			nodes: parseNodesSpec(nodesRaw),
 			fundUsd: opts.fundUsd,
 			newUsers: opts.newUsers,
 		}
@@ -476,9 +476,13 @@ async function main() {
 		if (res.txHash) txLinks.push({ label, txHash: res.txHash })
 	}
 
-	console.log("\n═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"\n═══════════════════════════════════════════════════════════════════",
+	)
 	console.log(`  Adenda — New Project Flow: "${name}"`)
-	console.log("═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"═══════════════════════════════════════════════════════════════════",
+	)
 	console.log(`  Network         : ${network}`)
 	console.log(`  Adenda Contract : ${adendaContractId}`)
 	console.log(`  USDC SAC        : ${usdcContractId}`)
@@ -600,7 +604,8 @@ async function main() {
 		network,
 		{ silent: true },
 	)
-	const expectedPid = parseBigIntOutput(countRes.stdout, "get_project_count") + 1n
+	const expectedPid =
+		parseBigIntOutput(countRes.stdout, "get_project_count") + 1n
 	const projectMeta = {
 		name,
 		client: clientAlias,
@@ -639,7 +644,12 @@ async function main() {
 	)
 	const pid = parseBigIntOutput(createRes.stdout, "create_project")
 	recordTx(`create_project #${pid}`, createRes)
-	await syncToApi(apiUrl, "PUT", `/api/projects/${pid.toString()}/meta`, projectMeta)
+	await syncToApi(
+		apiUrl,
+		"PUT",
+		`/api/projects/${pid.toString()}/meta`,
+		projectMeta,
+	)
 
 	const nowSec = Math.floor(Date.now() / 1000)
 	for (let i = 0; i < nodes.length; i++) {
@@ -757,15 +767,20 @@ async function main() {
 		}
 
 		if (pushRes.txHash) {
-			await syncToApi(apiUrl, "POST", `/api/projects/${pid.toString()}/deposits`, {
-				txHash: pushRes.txHash,
-				ledger: 0,
-				aid: 0,
-				muxId: encodeMuxId(pid, 0n).toString(),
-				sender: clientAddr,
-				amountStroops: fundStroops.toString(),
-				status: remaining === 0n ? "claimed" : "detected",
-			})
+			await syncToApi(
+				apiUrl,
+				"POST",
+				`/api/projects/${pid.toString()}/deposits`,
+				{
+					txHash: pushRes.txHash,
+					ledger: 0,
+					aid: 0,
+					muxId: encodeMuxId(pid, 0n).toString(),
+					sender: clientAddr,
+					amountStroops: fundStroops.toString(),
+					status: remaining === 0n ? "claimed" : "detected",
+				},
+			)
 		}
 
 		if (remaining > 0n) {
@@ -775,9 +790,13 @@ async function main() {
 		}
 	}
 
-	console.log("\n═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"\n═══════════════════════════════════════════════════════════════════",
+	)
 	console.log(`  ✅ Project "${name}" deployed on Stellar Testnet!`)
-	console.log("═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"═══════════════════════════════════════════════════════════════════",
+	)
 	console.log(`  Project ID (pid) : ${pid.toString()}`)
 	console.log(`  Browser URL      : http://localhost:5173/p/${pid.toString()}`)
 	console.log(`  Funder           : ${clientAlias} (${clientAddr})`)
@@ -801,10 +820,14 @@ async function main() {
 			)
 		}
 	}
-	console.log("═══════════════════════════════════════════════════════════════════\n")
+	console.log(
+		"═══════════════════════════════════════════════════════════════════\n",
+	)
 }
 
 main().catch((err) => {
-	console.error(`\n✖ Error: ${err instanceof Error ? err.message : String(err)}`)
+	console.error(
+		`\n✖ Error: ${err instanceof Error ? err.message : String(err)}`,
+	)
 	process.exit(1)
 })

@@ -64,8 +64,9 @@ function loadConfig() {
 		"PUBLIC_USDC_CONTRACT_ID",
 		contractJson.usdcContractId || "",
 	)
-	const network = (
-		get("PUBLIC_STELLAR_NETWORK", contractJson.network || "testnet")
+	const network = get(
+		"PUBLIC_STELLAR_NETWORK",
+		contractJson.network || "testnet",
 	).toLowerCase()
 
 	const accounts = {
@@ -107,11 +108,11 @@ function deriveMuxedContractAddress(
 	const contractBytes = StrKey.decodeContract(contractId)
 	const payload = new Uint8Array(40)
 	payload.set(contractBytes, 0)
-	new DataView(payload.buffer, payload.byteOffset, payload.byteLength).setBigUint64(
-		32,
-		muxId,
-		false,
-	)
+	new DataView(
+		payload.buffer,
+		payload.byteOffset,
+		payload.byteLength,
+	).setBigUint64(32, muxId, false)
 	return StrKey.encodeMuxedContract(payload)
 }
 
@@ -344,7 +345,9 @@ function main() {
 	console.log(`  Project ID (pid)     : ${pid.toString()}`)
 	console.log(`  W(pid, 0) Genesis    : ${wGenesis}`)
 	console.log(`  W(pid, 1) Adenda v2  : ${wAmendment1}`)
-	console.log(`  Dashboard URL        : http://localhost:5173/p/${pid.toString()}`)
+	console.log(
+		`  Dashboard URL        : http://localhost:5173/p/${pid.toString()}`,
+	)
 	console.log("═══════════════════════════════════════════════════════════\n")
 }
 

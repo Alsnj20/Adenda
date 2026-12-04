@@ -1,10 +1,10 @@
 import { type FC, useMemo } from "react"
-import { type NodeView } from "../lib/adenda-client"
+import type { NodeView } from "../lib/adenda-client"
 import { formatUsdc } from "../lib/adenda-format"
 import {
-	type SemaphoreColor,
 	getNodeSemaphore,
 	layoutAdendaGraph,
+	type SemaphoreColor,
 } from "../lib/adenda-graph"
 import { getNodeMeta } from "../lib/adenda-meta"
 import { panel } from "../styles/controles"

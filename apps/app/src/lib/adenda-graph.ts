@@ -121,11 +121,13 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 			seenDeps.add(fromId)
 
 			if (fromId === toId) {
-				throw new Error(`Cycle detected in DAG: self-dependency on node #${toId}`)
+				throw new Error(
+					`Cycle detected in DAG: self-dependency on node #${toId}`,
+				)
 			}
 			if (!nodeById.has(fromId)) continue
 
-			dependents.get(fromId)!.push(toId)
+			dependents.get(fromId)?.push(toId)
 			inDegree.set(toId, (inDegree.get(toId) ?? 0) + 1)
 			rawEdges.push({ from: fromId, to: toId })
 		}
@@ -145,7 +147,8 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 
 	let visited = 0
 	while (queue.length > 0) {
-		const current = queue.shift()!
+		const current = queue.shift()
+		if (current === undefined) break
 		visited++
 		const currentLayer = layerOf.get(current) ?? 0
 
@@ -164,12 +167,17 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 	}
 
 	if (visited < nodes.length) {
-		throw new Error("Cycle detected in DAG: graph cannot be topologically layered")
+		throw new Error(
+			"Cycle detected in DAG: graph cannot be topologically layered",
+		)
 	}
 
 	// Group into layers, each sorted ascending by node id
 	const maxLayer = Math.max(...layerOf.values())
-	const layers: GraphNode<T>[][] = Array.from({ length: maxLayer + 1 }, () => [])
+	const layers: GraphNode<T>[][] = Array.from(
+		{ length: maxLayer + 1 },
+		() => [],
+	)
 	const placedById = new Map<number, GraphNode<T>>()
 
 	for (let l = 0; l <= maxLayer; l++) {
@@ -178,7 +186,8 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 			.sort((a, b) => a - b)
 
 		idsInLayer.forEach((id, row) => {
-			const data = nodeById.get(id)!
+			const data = nodeById.get(id)
+			if (data === undefined) return
 			const x = cfg.padX + l * (cfg.nodeWidth + cfg.colGap)
 			const y = cfg.padY + row * (cfg.nodeHeight + cfg.rowGap)
 			const gNode: GraphNode<T> = {
@@ -192,7 +201,7 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 				semaphore: getNodeSemaphore(data),
 				data,
 			}
-			layers[l]!.push(gNode)
+			layers[l]?.push(gNode)
 			placedById.set(id, gNode)
 		})
 	}
@@ -200,8 +209,10 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 	// Compute deterministic edge anchor coordinates
 	rawEdges.sort((a, b) => (a.from !== b.from ? a.from - b.from : a.to - b.to))
 	const edges: GraphEdge[] = rawEdges.map(({ from, to }) => {
-		const src = placedById.get(from)!
-		const dst = placedById.get(to)!
+		const src = placedById.get(from)
+		const dst = placedById.get(to)
+		if (!src || !dst)
+			throw new Error(`Graph edge references unplaced node: ${from} -> ${to}`)
 		return {
 			from,
 			to,
@@ -214,13 +225,9 @@ export function layoutAdendaGraph<T extends GraphInputNode>(
 
 	const maxRows = Math.max(...layers.map((layer) => layer.length), 1)
 	const width =
-		cfg.padX * 2 +
-		(maxLayer + 1) * cfg.nodeWidth +
-		maxLayer * cfg.colGap
+		cfg.padX * 2 + (maxLayer + 1) * cfg.nodeWidth + maxLayer * cfg.colGap
 	const height =
-		cfg.padY * 2 +
-		maxRows * cfg.nodeHeight +
-		(maxRows - 1) * cfg.rowGap
+		cfg.padY * 2 + maxRows * cfg.nodeHeight + (maxRows - 1) * cfg.rowGap
 
 	return { layers, edges, width, height }
 }

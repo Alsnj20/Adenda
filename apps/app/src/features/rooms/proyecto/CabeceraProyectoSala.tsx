@@ -1,21 +1,16 @@
 import { Link } from "react-router-dom"
 import { botonPrimario } from "../../../styles/controles"
 import { IndicadoresProyectos } from "../../proyectos/ResumenProyectos"
-import { type Room } from "../room-api"
+import type { Room } from "../room-api"
 import {
-	ROLES_SALA,
 	calcularResumenProyectoSala,
 	claseInsigniaEstado,
 	etiquetaEstadoSala,
 	formatoMontoAsset,
+	ROLES_SALA,
 } from "./modeloProyectoSala"
 
-export type PestanaSala =
-	| "hitos"
-	| "tablero"
-	| "dinero"
-	| "adendas"
-	| "alcance"
+export type PestanaSala = "hitos" | "tablero" | "dinero" | "adendas" | "alcance"
 
 export function CabeceraProyectoSala({
 	room,
@@ -98,7 +93,10 @@ export function CabeceraProyectoSala({
 					<span
 						className={`inline-flex items-center gap-1.5 rounded-control px-2.5 py-1 text-xs font-normal ${claseInsigniaEstado(room.status)}`}
 					>
-						<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+						<span
+							aria-hidden="true"
+							className="size-1.5 rounded-full bg-current"
+						/>
 						{etiquetaEstadoSala(room.status)}
 					</span>
 					<span className="rounded-control bg-info-fondo px-2.5 py-1 text-xs font-normal text-info-texto">

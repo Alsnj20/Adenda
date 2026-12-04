@@ -11,8 +11,8 @@ import { NuevoProyectoEmpresa } from "./AccesoEmpresa"
 import { type Account, type RoomSummary, roomApi } from "./room-api"
 import { ActionMessage, useRoomAction } from "./room-ui"
 import {
-	IndicadoresSalas,
 	estadosProyecto as estados,
+	IndicadoresSalas,
 	TarjetaSala,
 	useProyectosSala,
 } from "./secciones/ProyectosSala"

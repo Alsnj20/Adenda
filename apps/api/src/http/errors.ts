@@ -15,13 +15,22 @@ export class AdendaApiError extends Error {
 function zodFirstMessage(err: object): string | null {
 	if (!("issues" in err) || !Array.isArray(err.issues)) return null
 	const first = err.issues[0]
-	if (typeof first !== "object" || first === null || !("message" in first)) return null
-	return typeof first.message === "string" && first.message.length > 0 ? first.message : null
+	if (typeof first !== "object" || first === null || !("message" in first))
+		return null
+	return typeof first.message === "string" && first.message.length > 0
+		? first.message
+		: null
 }
 
 function isZodLike(err: unknown): err is object {
 	if (err instanceof z.ZodError) return true
-	return typeof err === "object" && err !== null && "name" in err && err.name === "$ZodError" && "issues" in err
+	return (
+		typeof err === "object" &&
+		err !== null &&
+		"name" in err &&
+		err.name === "$ZodError" &&
+		"issues" in err
+	)
 }
 
 export function errorMessage(err: unknown): string {

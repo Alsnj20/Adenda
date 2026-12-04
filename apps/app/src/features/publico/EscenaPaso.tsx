@@ -1,4 +1,4 @@
-import { type IdPaso } from "./datosPasos"
+import type { IdPaso } from "./datosPasos"
 
 export function EscenaPaso({ id }: { id: IdPaso }) {
 	if (id === "conecta") {

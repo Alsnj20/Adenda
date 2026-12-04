@@ -10,7 +10,11 @@ export const WalletButton = () => {
 
 	if (!address) {
 		return (
-			<button onClick={() => void connectWallet()} disabled={isPending}>
+			<button
+				type="button"
+				onClick={() => void connectWallet()}
+				disabled={isPending}
+			>
 				{isPending ? "Loading..." : "Connect"}
 			</button>
 		)
@@ -22,7 +26,11 @@ export const WalletButton = () => {
 				{balances?.xlm?.balance ?? "-"} XLM
 			</span>
 
-			<button className="wallet-profile" onClick={() => void profileModal()}>
+			<button
+				type="button"
+				className="wallet-profile"
+				onClick={() => void profileModal()}
+			>
 				{shortAddress(address)}
 			</button>
 		</div>

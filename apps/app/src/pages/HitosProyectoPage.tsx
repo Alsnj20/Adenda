@@ -162,7 +162,7 @@ export default function HitosProyectoPage() {
 												nodo.status === "Released" || nodo.status === "Approved"
 													? "bg-exito-fondo text-exito-texto"
 													: nodo.status === "Disputed" ||
-														  nodo.status === "Draft"
+															nodo.status === "Draft"
 														? "bg-riesgo-fondo text-riesgo-texto"
 														: "bg-revision-fondo text-revision-texto"
 											}`}
@@ -206,7 +206,7 @@ export default function HitosProyectoPage() {
 
 								<div className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-borde pt-3">
 									<Link
-										to={`/p/${t.pid!.toString()}`}
+										to={`/p/${t.pid?.toString()}`}
 										className="text-xs font-semibold text-texto-secundario no-underline hover:text-texto hover:underline"
 									>
 										Ver en tablero →

@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import {
 	type ContractConfig,
-	type NodeView,
-	type Project,
 	getAdendaConfig,
 	getConfig,
+	type NodeView,
+	type Project,
 } from "../lib/adenda-client"
 import { useWallet } from "./useWallet"
 
@@ -79,9 +79,7 @@ export function useRole(
 			}
 		}
 
-		const isPlatformAdmin = Boolean(
-			platformAdmin && platformAdmin === address,
-		)
+		const isPlatformAdmin = Boolean(platformAdmin && platformAdmin === address)
 		const isAdmin = Boolean(project && project.admin === address)
 		const isFunder = Boolean(project && project.funder === address)
 		const isArbiter = Boolean(project?.arbiter && project.arbiter === address)

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
-import { type Amendment } from "../../lib/adenda-client"
+import type { Amendment } from "../../lib/adenda-client"
 import { formatUsdc } from "../../lib/adenda-format"
-import { type AmendmentMeta } from "../../lib/adenda-meta"
+import type { AmendmentMeta } from "../../lib/adenda-meta"
 import { botonSecundario, enlaceAccion, panel } from "../../styles/controles"
 
 interface Props {

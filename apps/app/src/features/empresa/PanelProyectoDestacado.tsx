@@ -7,7 +7,7 @@ import {
 	rutaAdenda,
 	rutaProyecto,
 } from "../proyectos/modelo"
-import { type ProyectoListado } from "../proyectos/useProyectos"
+import type { ProyectoListado } from "../proyectos/useProyectos"
 
 export function PanelProyectoDestacado({
 	foco,

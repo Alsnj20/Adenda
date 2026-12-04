@@ -15,11 +15,18 @@ export async function handleReportPdf(
 		getBundle(sql, metadataPid, pid),
 		fetchOnChainSnapshot(pid, contractId),
 	])
-	if (!bundle.project) return c.json({ error: "Project report unavailable" }, 404)
+	if (!bundle.project)
+		return c.json({ error: "Project report unavailable" }, 404)
 	if (!onChain?.project || !onChain.dashboard) {
 		return c.json({ error: "Stellar state unavailable" }, 503)
 	}
-	const bytes = generateProjectReportPdf({ pid, bundle, onChain, contractId, network: "Testnet" })
+	const bytes = generateProjectReportPdf({
+		pid,
+		bundle,
+		onChain,
+		contractId,
+		network: "Testnet",
+	})
 	return new Response(bytes as BodyInit, {
 		status: 200,
 		headers: {

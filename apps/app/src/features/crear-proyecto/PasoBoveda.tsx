@@ -1,4 +1,4 @@
-import { type RefObject } from "react"
+import type { RefObject } from "react"
 import { botonPrimario, panel } from "../../styles/controles"
 
 interface Props {

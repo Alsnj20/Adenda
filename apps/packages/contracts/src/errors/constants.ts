@@ -59,11 +59,13 @@ export const ADENDA_ERROR_CODES: Record<number, AdendaErrorInfo> = {
 	},
 	308: {
 		msg: "Adenda pendiente existente",
-		action: "Ya existe una adenda pendiente en este proyecto; ejecútala o cancélala antes de crear otra.",
+		action:
+			"Ya existe una adenda pendiente en este proyecto; ejecútala o cancélala antes de crear otra.",
 	},
 	309: {
 		msg: "Alcance génesis bloqueado",
-		action: "El proyecto ya salió de génesis; agrega nuevos entregables mediante una adenda.",
+		action:
+			"El proyecto ya salió de génesis; agrega nuevos entregables mediante una adenda.",
 	},
 	401: {
 		msg: "Nodo no aprobable o no liberable",
@@ -79,11 +81,13 @@ export const ADENDA_ERROR_CODES: Record<number, AdendaErrorInfo> = {
 	},
 	405: {
 		msg: "Ventana de revisión de 7 días activa",
-		action: "Todavía está activa la ventana de revisión de 7 días; aún no se puede auto-aprobar.",
+		action:
+			"Todavía está activa la ventana de revisión de 7 días; aún no se puede auto-aprobar.",
 	},
 	406: {
 		msg: "Ventana de revisión de 7 días vencida",
-		action: "La ventana de revisión de 7 días ya venció; ya no se puede objetar esta entrega.",
+		action:
+			"La ventana de revisión de 7 días ya venció; ya no se puede objetar esta entrega.",
 	},
 	407: {
 		msg: "Entregable sin disputa",
@@ -91,7 +95,8 @@ export const ADENDA_ERROR_CODES: Record<number, AdendaErrorInfo> = {
 	},
 	408: {
 		msg: "Entregas o disputas activas",
-		action: "No se puede cancelar 2-de-2 mientras haya entregas en revisión o disputas activas; debe resolverlas el Árbitro.",
+		action:
+			"No se puede cancelar 2-de-2 mientras haya entregas en revisión o disputas activas; debe resolverlas el Árbitro.",
 	},
 	409: {
 		msg: "Proyecto sin saldo asignado",
@@ -99,7 +104,8 @@ export const ADENDA_ERROR_CODES: Record<number, AdendaErrorInfo> = {
 	},
 	410: {
 		msg: "Todos los entregables requeridos",
-		action: "Este proyecto es Todo o Nada: todos los entregables activos deben tener visto bueno antes de liberar pagos.",
+		action:
+			"Este proyecto es Todo o Nada: todos los entregables activos deben tener visto bueno antes de liberar pagos.",
 	},
 	411: {
 		msg: "Comisión inválida",

@@ -1,9 +1,23 @@
 import { describe, expect, test } from "bun:test"
 import { appOrigin } from "../auth"
-import { makeFakeAuth, makeTestApp, withTestDb, type FakeSession } from "./harness"
+import {
+	type FakeSession,
+	makeFakeAuth,
+	makeTestApp,
+	withTestDb,
+} from "./harness"
 
 const sessions = new Map<string, FakeSession>([
-	["user", { id: "u-err", email: "user@adenda.test", name: "User", emailVerified: true, sessionId: "s-err" }],
+	[
+		"user",
+		{
+			id: "u-err",
+			email: "user@adenda.test",
+			name: "User",
+			emailVerified: true,
+			sessionId: "s-err",
+		},
+	],
 ])
 
 describe("error-shape contract ({ error: string } across 404/400/401/500)", () => {

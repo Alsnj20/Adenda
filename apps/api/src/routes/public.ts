@@ -19,7 +19,9 @@ export function createPublicRoutes(sql: SQL, auth: AuthProvider): Hono {
 			SELECT email FROM project_invitations
 			WHERE token_hash = ${sha256Hex(token)}
 				AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`
-		return invite ? c.json(invite) : c.json({ error: "Invitation expired or invalid" }, 410)
+		return invite
+			? c.json(invite)
+			: c.json({ error: "Invitation expired or invalid" }, 410)
 	})
 
 	return app

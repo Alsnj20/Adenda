@@ -1,12 +1,12 @@
-import { Address, StrKey } from "@stellar-scaffold/app-lib/sdk"
-import { describe, expect, it } from "vitest"
 import {
-	decodeMuxId,
 	decodeMuxedContractAddress,
+	decodeMuxId,
 	deriveMuxedContractAddress,
 	encodeMuxId,
 	isValidMuxedContractAddress,
 } from "@adenda/contracts/mux"
+import { Address, StrKey } from "@stellar-scaffold/app-lib/sdk"
+import { describe, expect, it } from "vitest"
 
 const SAMPLE_CONTRACT_ID = StrKey.encodeContract(new Uint8Array(32).fill(0x42))
 

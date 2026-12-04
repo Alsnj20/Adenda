@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { ADENDA_ERROR_CODES } from "./constants"
-import { ADENDA_ERROR_MESSAGES } from "./labels"
 import type { AdendaErrorInfo } from "./interfaces"
+import { ADENDA_ERROR_MESSAGES } from "./labels"
 
 export const adendaErrorCodeSchema = z.number({
 	error: "El código de error debe ser un número.",

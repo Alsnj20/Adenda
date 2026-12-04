@@ -1,6 +1,6 @@
-import { type NodeStatus, type NodeView } from "../../../lib/adenda-client"
+import type { NodeStatus, NodeView } from "../../../lib/adenda-client"
 import { formatUsdc, shortAddr } from "../../../lib/adenda-format"
-import { type Role, type Room } from "../room-api"
+import type { Role, Room } from "../room-api"
 
 function simboloActivoPago(): string {
 	const env =
@@ -118,9 +118,12 @@ export function describirWalletSala(
 	if (member) {
 		return `${member.email} (${ROLES_SALA[member.role] ?? member.role})`
 	}
-	if (room.scope?.scope.admin === address) return `Empresa · ${shortAddr(address)}`
-	if (room.scope?.scope.funder === address) return `Cliente · ${shortAddr(address)}`
-	if (room.scope?.scope.arbiter === address) return `Árbitro · ${shortAddr(address)}`
+	if (room.scope?.scope.admin === address)
+		return `Empresa · ${shortAddr(address)}`
+	if (room.scope?.scope.funder === address)
+		return `Cliente · ${shortAddr(address)}`
+	if (room.scope?.scope.arbiter === address)
+		return `Árbitro · ${shortAddr(address)}`
 	return shortAddr(address)
 }
 
@@ -208,9 +211,7 @@ export interface ResumenFinancieroSala {
 	totalEntregables: number
 }
 
-export function calcularResumenProyectoSala(
-	room: Room,
-): ResumenFinancieroSala {
+export function calcularResumenProyectoSala(room: Room): ResumenFinancieroSala {
 	const presupuestoEntregables = room.deliverables.reduce(
 		(acc, item) => acc + BigInt(item.amount ?? "0"),
 		0n,
@@ -248,8 +249,7 @@ export function calcularResumenProyectoSala(
 			BigInt(room.pendingAmendment.fundedAmount ?? "0")
 		: 0n
 	const faltanteBase = presupuesto > asegurado ? presupuesto - asegurado : 0n
-	const porFondear =
-		porFondearAdenda > 0n ? porFondearAdenda : faltanteBase
+	const porFondear = porFondearAdenda > 0n ? porFondearAdenda : faltanteBase
 
 	const coberturaPct =
 		room.dashboard?.coverage_bps != null

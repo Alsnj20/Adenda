@@ -9,7 +9,7 @@ import {
 	campo,
 	panel,
 } from "../../../styles/controles"
-import { type Room } from "../room-api"
+import type { Room } from "../room-api"
 import { ActionMessage } from "../room-ui"
 import {
 	claseInsigniaEstado,
@@ -20,7 +20,7 @@ import {
 	formatoMontoAsset,
 	tiempoRevisionRestante,
 } from "./modeloProyectoSala"
-import { type RoomOperationsController } from "./useRoomOperations"
+import type { RoomOperationsController } from "./useRoomOperations"
 
 type FiltroHitos = "todos" | "accion" | "revision" | "pagados"
 
@@ -103,7 +103,7 @@ export function TableroHitosSala({
 						disabled={ops.action.busy}
 						onClick={() =>
 							void ops.action.run(
-								() => ops.storeLog(ops.pendingLog!),
+								() => ops.storeLog(ops.pendingLog ?? ""),
 								"Evidencia registrada.",
 							)
 						}
@@ -382,7 +382,8 @@ function DetalleEntregableRail({
 				<div className="grid grid-cols-[90px_minmax(0,1fr)] gap-2">
 					<dt className="text-texto-secundario">Respaldo</dt>
 					<dd className="m-0 text-texto">
-						{etiquetaEstadoSala(node.status)} · {formatoMontoAsset(funded, true)}
+						{etiquetaEstadoSala(node.status)} ·{" "}
+						{formatoMontoAsset(funded, true)}
 					</dd>
 				</div>
 				{node.deadline && (

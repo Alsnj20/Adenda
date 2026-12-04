@@ -112,8 +112,9 @@ function loadConfig() {
 		"PUBLIC_USDC_CONTRACT_ID",
 		contractJson.usdcContractId || "",
 	)
-	const network = (
-		get("PUBLIC_STELLAR_NETWORK", contractJson.network || "testnet")
+	const network = get(
+		"PUBLIC_STELLAR_NETWORK",
+		contractJson.network || "testnet",
 	).toLowerCase()
 	const apiUrl = get("PUBLIC_API_URL", "http://localhost:3001").replace(
 		/\/+$/,
@@ -171,10 +172,7 @@ function formatUsdc(stroops: bigint): string {
 	const sign = stroops < 0n ? "-" : ""
 	const abs = stroops < 0n ? -stroops : stroops
 	const whole = abs / STROOPS_PER_USDC
-	const frac = (abs % STROOPS_PER_USDC)
-		.toString()
-		.padStart(7, "0")
-		.slice(0, 2)
+	const frac = (abs % STROOPS_PER_USDC).toString().padStart(7, "0").slice(0, 2)
 	const wholeFmt = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 	return `${sign}$${wholeFmt}.${frac}`
 }
@@ -250,12 +248,16 @@ async function createApiSync(apiUrl: string, signer: SeedSigner | null) {
 	}
 
 	if (online) {
-		console.log(`  Postgres API    : ${apiUrl} (online — syncing metadata + deposits)`)
+		console.log(
+			`  Postgres API    : ${apiUrl} (online — syncing metadata + deposits)`,
+		)
 	} else {
 		console.log(`  Postgres API    : ${apiUrl} (offline — skipping DB sync)`)
 	}
 	if (online && !signer) {
-		console.log(`  Postgres API    : SEED_SECRET_KEY not set — skipping authenticated sync`)
+		console.log(
+			`  Postgres API    : SEED_SECRET_KEY not set — skipping authenticated sync`,
+		)
 	}
 
 	const authed = async (method: string, path: string, body: unknown) => {
@@ -263,7 +265,10 @@ async function createApiSync(apiUrl: string, signer: SeedSigner | null) {
 		const bodyText = JSON.stringify(body)
 		const res = await fetch(`${apiUrl}${path}`, {
 			method,
-			headers: { "Content-Type": "application/json", ...signer.headers(method, path, bodyText) },
+			headers: {
+				"Content-Type": "application/json",
+				...signer.headers(method, path, bodyText),
+			},
 			body: bodyText,
 		})
 		if (!res.ok) {
@@ -274,8 +279,10 @@ async function createApiSync(apiUrl: string, signer: SeedSigner | null) {
 	const putJson = (path: string, body: unknown) => authed("PUT", path, body)
 
 	return {
-		saveProject: (pid: bigint, data: { name: string; client: string; description: string }) =>
-			putJson(`/api/projects/${pid.toString()}/meta`, data),
+		saveProject: (
+			pid: bigint,
+			data: { name: string; client: string; description: string },
+		) => putJson(`/api/projects/${pid.toString()}/meta`, data),
 		saveNode: (
 			pid: bigint,
 			nid: number,
@@ -426,9 +433,15 @@ async function main() {
 		return parseBigIntOutput(res.stdout, `balance(${alias})`)
 	}
 
-	console.log("═══════════════════════════════════════════════════════════════════")
-	console.log("  Adenda — Production Demo Seeder (4 Projects on Stellar Testnet) ")
-	console.log("═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"═══════════════════════════════════════════════════════════════════",
+	)
+	console.log(
+		"  Adenda — Production Demo Seeder (4 Projects on Stellar Testnet) ",
+	)
+	console.log(
+		"═══════════════════════════════════════════════════════════════════",
+	)
 	console.log(`  Network         : ${network}`)
 	console.log(`  Adenda Contract : ${adendaContractId}`)
 	console.log(`  USDC SAC        : ${usdcContractId}`)
@@ -437,9 +450,13 @@ async function main() {
 
 	const api = await createApiSync(apiUrl, loadSeedSignerFromEnv())
 
-	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 	console.log('  PROYECTO #1 — AndesTech: "Portal Minero" (End-to-End Pagado)')
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 
 	const p1BeforeBalances = {
 		datos: getUsdcBalance("datos"),
@@ -489,7 +506,8 @@ async function main() {
 		{
 			id: 1,
 			name: "Datos",
-			description: "Ingesta ETL, modelo de telemetría y API de consultas ($4,000).",
+			description:
+				"Ingesta ETL, modelo de telemetría y API de consultas ($4,000).",
 			payee: accounts.datos,
 			usd: 4000,
 			deadline: p1Deadlines.n1,
@@ -498,7 +516,8 @@ async function main() {
 		{
 			id: 2,
 			name: "Diseño UI",
-			description: "Sistema de diseño y pantallas operativas del portal ($3,000).",
+			description:
+				"Sistema de diseño y pantallas operativas del portal ($3,000).",
 			payee: accounts.diseno,
 			usd: 3000,
 			deadline: p1Deadlines.n2,
@@ -507,7 +526,8 @@ async function main() {
 		{
 			id: 3,
 			name: "Auditoría",
-			description: "Auditoría de seguridad, pruebas de carga y QA integral ($3,000).",
+			description:
+				"Auditoría de seguridad, pruebas de carga y QA integral ($3,000).",
 			payee: accounts.auditoria,
 			usd: 3000,
 			deadline: p1Deadlines.n3,
@@ -516,7 +536,8 @@ async function main() {
 		{
 			id: 4,
 			name: "Redacción",
-			description: "Manual operativo y documentación técnica independiente ($1,500).",
+			description:
+				"Manual operativo y documentación técnica independiente ($1,500).",
 			payee: accounts.redaccion,
 			usd: 1500,
 			deadline: p1Deadlines.n4,
@@ -778,9 +799,15 @@ async function main() {
 		url: `http://localhost:5173/p/${pid1.toString()}`,
 	})
 
-	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-	console.log('  PROYECTO #2 — SolarGrid: "Parque Fotovoltaico Atacama" (UI Demo)')
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
+	console.log(
+		'  PROYECTO #2 — SolarGrid: "Parque Fotovoltaico Atacama" (UI Demo)',
+	)
+	console.log(
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 
 	const p2Meta = {
 		name: "SolarGrid — Parque Fotovoltaico Atacama",
@@ -822,7 +849,8 @@ async function main() {
 		{
 			id: 1,
 			name: "Ingeniería Eléctrica",
-			description: "Diseño unilineal, estudio de cortocircuito y planos de interconexión.",
+			description:
+				"Diseño unilineal, estudio de cortocircuito y planos de interconexión.",
 			payee: accounts.ing_solar,
 			usd: 5000,
 			deadline: p2Deadlines.n1,
@@ -831,7 +859,8 @@ async function main() {
 		{
 			id: 2,
 			name: "Inversores y Montaje",
-			description: "Suministro e instalación de inversores trifásicos y tableros DC/AC.",
+			description:
+				"Suministro e instalación de inversores trifásicos y tableros DC/AC.",
 			payee: accounts.datos,
 			usd: 4000,
 			deadline: p2Deadlines.n2,
@@ -840,7 +869,8 @@ async function main() {
 		{
 			id: 3,
 			name: "Certificación SEC",
-			description: "Pruebas de puesta en servicio e inscripción TE4 ante la SEC.",
+			description:
+				"Pruebas de puesta en servicio e inscripción TE4 ante la SEC.",
 			payee: accounts.auditoria,
 			usd: 2000,
 			deadline: p2Deadlines.n3,
@@ -1042,9 +1072,15 @@ async function main() {
 		url: `http://localhost:5173/p/${pid2.toString()}`,
 	})
 
-	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-	console.log('  PROYECTO #3 — BioLab: "Plataforma Genómica" (Risk Board 🟢/🟡/🔴)')
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
+	console.log(
+		'  PROYECTO #3 — BioLab: "Plataforma Genómica" (Risk Board 🟢/🟡/🔴)',
+	)
+	console.log(
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 
 	const p3Meta = {
 		name: "BioLab — Plataforma Genómica",
@@ -1080,7 +1116,8 @@ async function main() {
 		{
 			id: 1,
 			name: "Secuenciación NGS",
-			description: "Ingesta de lecturas FASTQ, control de calidad y alineamiento de genoma.",
+			description:
+				"Ingesta de lecturas FASTQ, control de calidad y alineamiento de genoma.",
 			payee: accounts.biotech,
 			usd: 6000,
 			deadline: nowSec + 25 * DAY_SEC,
@@ -1089,7 +1126,8 @@ async function main() {
 		{
 			id: 2,
 			name: "Pipeline IA",
-			description: "Modelo de clasificación de variantes patogénicas y panel de interpretación.",
+			description:
+				"Modelo de clasificación de variantes patogénicas y panel de interpretación.",
 			payee: accounts.datos,
 			usd: 4000,
 			deadline: nowSec + 45 * DAY_SEC,
@@ -1098,7 +1136,8 @@ async function main() {
 		{
 			id: 3,
 			name: "Validación Clínica",
-			description: "Validación cruzada con cohortes de referencia y auditoría de trazabilidad.",
+			description:
+				"Validación cruzada con cohortes de referencia y auditoría de trazabilidad.",
 			payee: accounts.auditoria,
 			usd: 3000,
 			deadline: nowSec + 65 * DAY_SEC,
@@ -1198,9 +1237,13 @@ async function main() {
 		url: `http://localhost:5173/p/${pid3.toString()}`,
 	})
 
-	console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 	console.log('  PROYECTO #4 — AgroChain: "Trazabilidad Café" (Arbiter Cancel)')
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	console.log(
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	)
 
 	const p4AgroBefore = getUsdcBalance("agro_dev")
 	const p4Cliente2Before = getUsdcBalance("cliente2")
@@ -1239,7 +1282,8 @@ async function main() {
 		{
 			id: 1,
 			name: "Sensores IoT",
-			description: "Despliegue de nodos de humedad, temperatura y geolocalización de lotes.",
+			description:
+				"Despliegue de nodos de humedad, temperatura y geolocalización de lotes.",
 			payee: accounts.agro_dev,
 			usd: 3000,
 			deadline: nowSec + 20 * DAY_SEC,
@@ -1248,7 +1292,8 @@ async function main() {
 		{
 			id: 2,
 			name: "Backend Soroban",
-			description: "Indexación de eventos de cosecha, certificaciones de origen y API REST.",
+			description:
+				"Indexación de eventos de cosecha, certificaciones de origen y API REST.",
 			payee: accounts.datos,
 			usd: 2500,
 			deadline: nowSec + 35 * DAY_SEC,
@@ -1257,7 +1302,8 @@ async function main() {
 		{
 			id: 3,
 			name: "App Móvil",
-			description: "Aplicación para productores y compradores con escaneo QR de lotes.",
+			description:
+				"Aplicación para productores y compradores con escaneo QR de lotes.",
 			payee: accounts.diseno,
 			usd: 2000,
 			deadline: nowSec + 50 * DAY_SEC,
@@ -1373,15 +1419,13 @@ async function main() {
 
 	const p4Cancel = invokeAdenda(
 		"arbiter",
-		[
-			"cancel_project",
-			"--project_id",
-			pid4.toString(),
-			"--by_arbiter",
-		],
+		["cancel_project", "--project_id", pid4.toString(), "--by_arbiter"],
 		"P4.6 cancel_project(by_arbiter=true) [auth: arbiter → $3,000 paid + $4,500 refunded!]",
 	)
-	const refundedStroops = parseBigIntOutput(p4Cancel.stdout, "P4 cancel_project")
+	const refundedStroops = parseBigIntOutput(
+		p4Cancel.stdout,
+		"P4 cancel_project",
+	)
 	recordKeyTx("P4 AgroChain", "cancel_project (by_arbiter=true)", p4Cancel)
 
 	const p4AgroAfter = getUsdcBalance("agro_dev")
@@ -1404,9 +1448,13 @@ async function main() {
 		url: `http://localhost:5173/p/${pid4.toString()}`,
 	})
 
-	console.log("\n═══════════════════════════════════════════════════════════════════")
+	console.log(
+		"\n═══════════════════════════════════════════════════════════════════",
+	)
 	console.log("  ✅ ALL 4 PRODUCTION DEMO PROJECTS SEEDED ON STELLAR TESTNET!")
-	console.log("═══════════════════════════════════════════════════════════════════\n")
+	console.log(
+		"═══════════════════════════════════════════════════════════════════\n",
+	)
 
 	console.log("  PID | Project                                 | Scenario")
 	console.log(
@@ -1436,6 +1484,8 @@ async function main() {
 }
 
 main().catch((err) => {
-	console.error(`\n✖ Error: ${err instanceof Error ? err.message : String(err)}`)
+	console.error(
+		`\n✖ Error: ${err instanceof Error ? err.message : String(err)}`,
+	)
 	process.exit(1)
 })

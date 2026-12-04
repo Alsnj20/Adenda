@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
-	USDC_DECIMALS,
-	USDC_SCALE,
 	formatBps,
 	formatDeadline,
 	formatUsdc,
 	parseUsdc,
 	shortAddr,
+	USDC_DECIMALS,
+	USDC_SCALE,
 } from "../adenda-format"
 
 describe("adenda-format", () => {

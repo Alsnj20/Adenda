@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type ProyectoListado } from "../../proyectos/useProyectos"
+import type { ProyectoListado } from "../../proyectos/useProyectos"
 import {
 	calcularResumenTesoreria,
 	detectarCuelloDeBotella,
@@ -118,7 +118,7 @@ describe("modelo de perspectiva y flujos", () => {
 
 	it("filtra entregables de proveedor y detecta roles", () => {
 		const activo = crearProyectoDemo()
-		const payee2 = activo.tablero.nodes[1]!.payee
+		const payee2 = activo.tablero.nodes[1]?.payee
 		const lista = filtrarEntregablesProveedor(
 			[activo],
 			payee2,
@@ -134,16 +134,18 @@ describe("modelo de perspectiva y flujos", () => {
 
 	it("detecta el cuello de botella priorizando bloqueadores", () => {
 		const activo = crearProyectoDemo()
+		const [n0, n1] = activo.tablero.nodes
+		if (!n0 || !n1) throw new Error("demo project needs 2 nodes")
 		const nodos = [
-			{ ...activo.tablero.nodes[0]!, id: 1n, status: "Funded" as const },
+			{ ...n0, id: 1n, status: "Funded" as const },
 			{
-				...activo.tablero.nodes[1]!,
+				...n1,
 				id: 2n,
 				status: "Draft" as const,
 				dependencies: [1],
 			},
 			{
-				...activo.tablero.nodes[1]!,
+				...n1,
 				id: 3n,
 				status: "Draft" as const,
 				dependencies: [1],

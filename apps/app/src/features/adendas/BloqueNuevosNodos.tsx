@@ -1,6 +1,6 @@
-import { type NodeView } from "../../lib/adenda-client"
+import type { NodeView } from "../../lib/adenda-client"
 import { botonSecundario, campo } from "../../styles/controles"
-import { type NewNodeDraft } from "./useAsistenteAdenda"
+import type { NewNodeDraft } from "./useAsistenteAdenda"
 
 interface Props {
 	newNodes: NewNodeDraft[]

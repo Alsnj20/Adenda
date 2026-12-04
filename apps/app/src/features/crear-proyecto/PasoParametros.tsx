@@ -1,5 +1,5 @@
-import { type FormEvent, type RefObject } from "react"
-import { type PayoutMode } from "../../lib/adenda-client"
+import type { FormEvent, RefObject } from "react"
+import type { PayoutMode } from "../../lib/adenda-client"
 import { botonPrimario, campo, panel } from "../../styles/controles"
 
 const entradaBase = `${campo} w-full text-base sm:text-sm disabled:cursor-default disabled:bg-fondo disabled:text-texto-secundario read-only:bg-fondo read-only:text-texto-secundario user-invalid:border-riesgo-texto user-invalid:bg-riesgo-fondo`
@@ -69,9 +69,8 @@ export function PasoParametros({
 					className="rounded-panel border border-revision-texto/20 bg-revision-fondo px-4 py-3 text-sm font-medium text-revision-texto"
 					role="status"
 				>
-					Conecta Varial u otra wallet, o selecciona un actor Testnet para actuar
-					como Admin
-					/ PM y habilitar la firma en Stellar.
+					Conecta Varial u otra wallet, o selecciona un actor Testnet para
+					actuar como Admin / PM y habilitar la firma en Stellar.
 				</div>
 			)}
 

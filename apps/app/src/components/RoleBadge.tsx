@@ -1,5 +1,5 @@
-import { type FC } from "react"
-import { type ProjectRole } from "../hooks/useRole"
+import type { FC } from "react"
+import type { ProjectRole } from "../hooks/useRole"
 
 export interface RoleBadgeProps {
 	role: ProjectRole

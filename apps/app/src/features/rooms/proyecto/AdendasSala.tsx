@@ -7,13 +7,10 @@ import {
 	campo,
 	panel,
 } from "../../../styles/controles"
-import { type Room } from "../room-api"
+import type { Room } from "../room-api"
 import { ActionMessage } from "../room-ui"
-import {
-	describirWalletSala,
-	formatoMontoAsset,
-} from "./modeloProyectoSala"
-import { type RoomOperationsController } from "./useRoomOperations"
+import { describirWalletSala, formatoMontoAsset } from "./modeloProyectoSala"
+import type { RoomOperationsController } from "./useRoomOperations"
 
 export function AdendasSala({
 	room,
@@ -40,7 +37,9 @@ export function AdendasSala({
 	const reqSigCount = pending?.requiredSigners.length ?? 0
 	const sigCount = pending?.signatures?.length ?? 0
 	const sigPct =
-		reqSigCount > 0 ? Math.min(100, Math.round((sigCount / reqSigCount) * 100)) : 0
+		reqSigCount > 0
+			? Math.min(100, Math.round((sigCount / reqSigCount) * 100))
+			: 0
 	const canSignPending = Boolean(
 		pending &&
 			signerAddress &&

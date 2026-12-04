@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import {
 	type Amendment,
-	type Project,
-	type ProjectDashboard,
 	getAdendaConfig,
 	getAmendment,
 	getDashboard,
 	getProject,
 	getProjectCount,
+	type Project,
+	type ProjectDashboard,
 } from "../../lib/adenda-client"
 
 export interface ProyectoListado {

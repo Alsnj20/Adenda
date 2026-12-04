@@ -1,7 +1,7 @@
-import { type ProjectRole } from "../../hooks/useRole"
-import { type NodeView } from "../../lib/adenda-client"
+import type { ProjectRole } from "../../hooks/useRole"
+import type { NodeView } from "../../lib/adenda-client"
 import { formatUsdc } from "../../lib/adenda-format"
-import { type TestnetActor } from "../../lib/testnet-signer"
+import type { TestnetActor } from "../../lib/testnet-signer"
 import { botonPrimario, botonSecundario } from "../../styles/controles"
 
 const btnSm =

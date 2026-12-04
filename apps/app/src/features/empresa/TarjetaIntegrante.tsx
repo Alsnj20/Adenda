@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { panel } from "../../styles/controles"
 
 export function TarjetaIntegrante({

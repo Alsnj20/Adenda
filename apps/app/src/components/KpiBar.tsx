@@ -1,5 +1,5 @@
-import { type FC } from "react"
-import { type ProjectDashboard } from "../lib/adenda-client"
+import type { FC } from "react"
+import type { ProjectDashboard } from "../lib/adenda-client"
 import { formatBps, formatUsdc } from "../lib/adenda-format"
 import { panel } from "../styles/controles"
 

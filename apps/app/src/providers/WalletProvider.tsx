@@ -1,18 +1,18 @@
 import {
 	fetchBalances,
+	signTransaction as kitSignTransaction,
 	type MappedBalances,
 	onWalletChange,
-	signTransaction as kitSignTransaction,
 } from "@stellar-scaffold/app-lib"
 import { createContext, useCallback, useEffect, useMemo, useState } from "react"
 import { fetchUsdcBalance, getAdendaConfig } from "../lib/adenda-client"
 import {
-	type TestnetActor,
 	createAndFundTestnetActor,
 	getActiveActor,
 	getTestnetActors,
 	setActiveActorId,
 	signXdrWithSecret,
+	type TestnetActor,
 } from "../lib/testnet-signer"
 
 function deepEqual<T>(a: T, b: T): boolean {
@@ -25,8 +25,8 @@ function deepEqual<T>(a: T, b: T): boolean {
 
 	return Boolean(
 		bothAreObjects &&
-		Object.keys(a).length === Object.keys(b).length &&
-		Object.entries(a).every(([k, v]) => deepEqual(v, b[k as keyof T])),
+			Object.keys(a).length === Object.keys(b).length &&
+			Object.entries(a).every(([k, v]) => deepEqual(v, b[k as keyof T])),
 	)
 }
 
@@ -145,7 +145,7 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 
 	useEffect(() => {
 		void updateBalances()
-	}, [updateBalances, networkPassphrase])
+	}, [updateBalances])
 
 	// Use Varial and other Stellar Wallets Kit connectors when no Testnet keyring exists.
 	useEffect(() => {
