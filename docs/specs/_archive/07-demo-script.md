@@ -9,7 +9,7 @@ fallback: red local si testnet falla (ver §4).
 1. `pnpm build:adenda` con `STELLAR_NETWORK=testnet` (o `local` en fallback); anotar contract ID.
 2. 5 identidades: `cliente` (funder), `pm` (admin/AndesTech), `datos`, `diseno`, `auditoria`
    (+ `redaccion` opcional). Fondear XLM (fees) + USDC testnet al `cliente`.
-3. Seed con script TS (`scripts/seed-andes.ts`, a escribir con el cliente generado):
+3. Seed con script TS (`apps/scripts/chain/seed-andes.ts`, a escribir con el cliente generado):
    `create_project` → 4 `add_node` (Datos $4k → Diseño $3k → Auditoría $3k, Redacción $1.5k indep.)
    → `fund_node` ×4 → `approve_node` ×4. Verificar dashboard: cobertura 100 %, v1.
 4. Preparar 2 perfiles de navegador (A: pm+cliente, B: proveedores) con Freighter conectada
