@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adenda — Consola de Contrato Stellar Testnet (Bell P30)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #ffffff;
+      color: #000000;
+      font-family: monospace;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    a { color: #000000; text-decoration: underline; }
+    h1, h2 { margin: 0 0 8px 0; font-size: 15px; letter-spacing: 0.5px; }
+    p { margin: 4px 0; }
+    ul { margin: 4px 0 0 18px; padding: 0; }
+    code { border: 1px solid #000000; padding: 0 3px; word-break: break-all; }
+    .box {
+      border: 1px solid #000000;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #ffffff;
+    }
+    .impact-box {
+      border: 2px solid #000000;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #ffffff;
+    }
+    .row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .btn, button, select, input {
+      font-family: monospace;
+      font-size: 12px;
+      border: 1px solid #000000;
+      background: #ffffff;
+      color: #000000;
+      padding: 4px 8px;
+      border-radius: 0;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #000000; color: #ffffff; }
+    .btn-inv, .badge-inv {
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #000000;
+      padding: 2px 6px;
+    }
+    .btn-inv { padding: 4px 8px; font-weight: bold; }
+    .badge {
+      border: 1px solid #000000;
+      padding: 1px 5px;
+      font-size: 11px;
+    }
+    .kpi-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 6px 0;
+      border-top: 1px solid #000000;
+      border-bottom: 1px solid #000000;
+    }
+    .small { font-size: 11px; }
+    .mt-4 { margin-top: 4px; }
+    .mt-8 { margin-top: 8px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #000000;
+      padding: 4px 6px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .lanes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .lane-card {
+      border: 1px solid #000000;
+      padding: 10px;
+      background: #ffffff;
+    }
+    .lane-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #000000;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+    }
+    .lane-bal {
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #000000;
+    }
+    .action-box {
+      border: 1px solid #000000;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+    .action-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .action-desc {
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+    .form-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    input[type="number"] { width: 90px; }
+    input[type="text"] { min-width: 110px; flex: 1; }
+    #status-bar {
+      border: 1px solid #000000;
+      padding: 6px 10px;
+      margin-bottom: 12px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <header class="box">
+    <div class="row-between">
+      <h1>ADENDA — CONSOLA SOROBAN PROTOCOL 30 (BELL) · STELLAR TESTNET</h1>
+      <button id="btn-refresh">[Recargar estado]</button>
+    </div>
+    <div class="small mt-4">
+      Contrato Adenda: <a id="contract-link" target="_blank" rel="noreferrer">cargando...</a>
+      &nbsp;|&nbsp;
+      USDC SAC: <a id="usdc-link" target="_blank" rel="noreferrer">cargando...</a>
+    </div>
+  </header>
+
+  <div id="status-bar">Inicializando consola...</div>
+
+  <section class="box">
+    <h2>GESTOR DE ACTORES (TESTNET REAL)</h2>
+    <div class="bar">
+      <button id="btn-add-pm">[+ Agregar PM]</button>
+      <button id="btn-add-client">[+ Agregar Cliente]</button>
+      <button id="btn-add-provider">[+ Agregar Proveedor]</button>
+      <button id="btn-add-arbiter">[+ Agregar Arbitro]</button>
+      <button id="btn-demo-set" class="btn-inv">[Cargar Set Demo Rapido (5 actores)]</button>
+      <button id="btn-clear-actors">[Limpiar actores]</button>
+    </div>
+  </section>
+
+  <section id="overview-panel" class="box"></section>
+
+  <section id="impact-panel" class="impact-box"></section>
+
+  <section class="box">
+    <h2>CARRILES POR ACTOR (SWIMLANES)</h2>
+    <div id="swimlanes-grid" class="lanes-grid"></div>
+  </section>
+
+  <section class="box">
+    <h2>BITACORA DE TRANSACCIONES STELLAR</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hora</th>
+          <th>Actor</th>
+          <th>Funcion</th>
+          <th>Impacto</th>
+          <th>TX stellar.expert ↗</th>
+        </tr>
+      </thead>
+      <tbody id="tx-log-body"></tbody>
+    </table>
+  </section>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
