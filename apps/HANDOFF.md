@@ -21,7 +21,7 @@ pnpm --dir apps --filter @stellar-scaffold/ui-react dev
 - **API Base URL**: `http://localhost:3001` (frontend proxies `/api` automatically; both `http://localhost:5173` and `http://127.0.0.1:5173` are trusted in dev, plus extra origins in `CORS_ORIGIN`)
 - **Frontend**: `http://localhost:5173`
 - **Bell Indexer**: Configure the Bell contract, token, and Testnet RPC. If `BELL_START_LEDGER` is blank, the worker starts at the current Testnet ledger and indexes new demo activity; set it only when replaying recent history.
-- **Local fixtures / demo scripts**: `apps/scripts/seed-production-demo.ts` and `apps/scripts/new-flow.ts` are local Testnet fixture scripts; room-scoped API writes require an authenticated Better Auth session, active room membership/role, and a SEP-53 linked wallet.
+- **Local fixtures / demo scripts**: `apps/scripts/chain/seed-production-demo.ts` and `apps/scripts/new-flow.ts` are local Testnet fixture scripts; room-scoped API writes require an authenticated Better Auth session, active room membership/role, and a SEP-53 linked wallet.
 
 ---
 
@@ -91,6 +91,19 @@ Client wrapper: `apps/app/src/lib/adenda-client.ts`. Contract source: `apps/cont
 | `GET /api/rooms/:id/bell`, `POST /api/rooms/:id/bell/{claim,refund,complete}` | `business`/`client` (read), `platform_admin` (actions) | Bell deposit status & exact receipt actions |
 | `GET /api/admin/bell/rooms` | `platform_admin` wallet | List active rooms on configured Bell contract |
 
+### Room pid mapping (`chain_project_id` ↔ `metadata_pid`)
+
+- Each room carries two ids: `chain_project_id` (on-chain Bell project id) and `metadata_pid` (negative off-chain metadata namespace). Wiring: `rooms-actions.ts` (`numericPid = Number(room.chain_project_id)`).
+- Off-chain metadata tables (`projects_meta`, `nodes_meta`, `amendments_meta`, `dispute_logs`) are keyed by `metadata_pid`; chain-facing reads (`bell_deposits`, on-chain snapshots) use `chain_project_id`. API responses always expose the chain pid.
+
+| Endpoint | Reads by | Repo call |
+|---|---|---|
+| `GET .../bundle` | `metadata_pid`, relabeled to chain pid | `getBundle(sql, metadata_pid, numericPid)` (`repo-projects.ts`) |
+| `GET .../deposits` | chain pid | `listBellDeposits(sql, numericPid, contract)` (`repo-disputes.ts`) |
+| `GET/POST .../report.pdf` | both | `handleReportPdf(sql, c, numericPid, contract, metadataPid)` |
+| `POST .../nodes/:nid/disputes`, `PUT .../meta`, `PUT .../nodes/:nid`, `PUT .../amendments/:aid` | `metadata_pid` write, chain pid in response | `insertDispute` / `upsertProject` / `upsertNode` / `upsertAmendment` with `pid: metadataPid` |
+| `GET/POST .../bell*` | chain pid | `bell_deposits WHERE pid = chain_project_id` + `bellRead(config, …)` (`routes/bell.ts`) |
+
 ### Migrations (`apps/api/migrations/001–005`)
 
 Run once via `migrate` service (`bun src/entries/migrate.ts`). Uses `pg_advisory_xact_lock` and `schema_migrations` to apply `001_init.sql` through `005_room_metadata_namespace.sql` idempotently on fresh or existing databases.
@@ -103,6 +116,12 @@ Run once via `migrate` service (`bun src/entries/migrate.ts`). Uses `pg_advisory
 - **Event-keyed exact receipts**: Indexes SAC `transfer` events into `bell_deposits` keyed by `(network, contract_id, event_id)` with deterministic `receipt_id = sha256(network:contractId:eventId)` — multiple transfers in the same transaction are preserved distinctly.
 - **Deposit states**: `detected` (funder matches active room), `review` (unknown project/inactive room/unexpected sender), `claimed` (`deposit_claimed` event), `refunded` (`deposit_refunded` event), `failed`.
 - **Cursor safety**: Event writes and `relayer_cursors.latest_ledger` updates execute inside a single PostgreSQL transaction; any failure rolls back without advancing the cursor. Retention gaps (`start < health.oldestLedger`) abort explicitly.
+
+### Manual Bell-claim flow (platform admin)
+
+- **Read**: `GET /api/rooms/:id/bell` returns `{ deposits, canClose, canOperate, inSync }` (`business`/`client` or operator wallet). Actions require `inSync` plus the linked operator wallet matching on-chain `platform_admin` (`routes/bell.ts`).
+- **Claim**: `POST /api/rooms/:id/bell/claim` with `{ eventId, allocations }` returns the exact contract call to submit from the admin wallet — `{ method: "claim_node_deposit_receipt", projectId, receiptId, amountStroops, allocations }` for funding deposits, or `{ method: "claim_amendment_deposit_receipt", …, amendmentId }` when the deposit's `aid != 0` (must match `pending_amendment_id` and fit the outstanding balance). Node allocations (1–20) must sum to the deposit and fit each `Draft` node's unfunded balance.
+- **Refund / complete**: `POST .../bell/refund` returns `{ method: "refund_deposit_receipt", projectId, receiptId, sender, amountStroops }` for `detected`/`review` deposits; `POST .../bell/complete` returns `{ method: "complete_project", projectId }` once every node is `Released`, nothing remains allocated, and all deposits are `claimed`/`refunded`. The indexer flips deposit state on the matching chain event.
 
 ---
 
