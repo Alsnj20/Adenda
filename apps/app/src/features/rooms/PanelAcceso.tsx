@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
 import { LogoAdenda } from "../../components/LogoAdenda"
+import { TextoAnimado } from "../publico/TextoAnimado"
 
 const roles = [
 	{
@@ -35,7 +36,7 @@ export function PanelAcceso({
 	const mostrarRoles = pasoCodigo || invitacion
 
 	return (
-		<aside className="flex flex-col justify-between gap-10 bg-navegacion px-6 py-8 text-texto-inverso sm:px-10 md:min-h-dvh md:px-10 md:py-10 lg:px-12">
+		<aside className="adenda-grid-sutil flex flex-col justify-between gap-10 bg-navegacion px-6 py-8 text-texto-inverso sm:px-10 md:min-h-dvh md:px-10 md:py-10 lg:px-12">
 			<div className="flex items-center justify-between gap-4">
 				<Link
 					to="/"
@@ -61,13 +62,24 @@ export function PanelAcceso({
 							: "translate-y-0 opacity-100"
 					}`}
 				>
-					<span className="font-etiqueta text-[11px] tracking-[0.14em] text-accion uppercase">
+					<span className="adenda-entrar inline-flex w-fit items-center gap-2 font-etiqueta text-[11px] tracking-[0.14em] text-accion uppercase">
+						<span
+							aria-hidden="true"
+							className="adenda-pulso-vivo size-1.5 rounded-full bg-accion"
+						/>
 						Acceso seguro
 					</span>
-					<h2 className="m-0 font-marca text-3xl leading-[1.12] font-normal text-texto-inverso sm:text-4xl lg:text-[2.6rem]">
-						Tu plata, respaldada por firmas.
+					<h2
+						aria-label="Tu plata, respaldada por firmas."
+						className="m-0 font-marca text-3xl leading-[1.12] font-normal text-texto-inverso sm:text-4xl lg:text-[2.6rem]"
+					>
+						<TextoAnimado
+							texto="Tu plata, respaldada por firmas."
+							pasoMs={22}
+							inicioMs={60}
+						/>
 					</h2>
-					<ul className="m-0 mt-1 grid list-none gap-3 p-0 text-sm text-texto-inverso/85 sm:text-[15px]">
+					<ul className="adenda-entrar-2 m-0 mt-1 grid list-none gap-3 p-0 text-sm text-texto-inverso/85 sm:text-[15px]">
 						{garantias.map((linea) => (
 							<li key={linea} className="flex items-start gap-2.5">
 								<span aria-hidden="true" className="font-etiqueta text-accion">

@@ -200,7 +200,7 @@ export function TourBienvenida({ userId }: { userId: string }) {
 					</button>
 				</div>
 
-				<div className="grid gap-2">
+				<div key={indice} className="adenda-entrar grid gap-2">
 					<h2
 						id="tour-bienvenida-titulo"
 						className="m-0 font-marca text-xl leading-snug font-normal text-texto-inverso sm:text-2xl"

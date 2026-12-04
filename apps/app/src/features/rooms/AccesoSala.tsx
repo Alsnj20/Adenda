@@ -64,7 +64,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 				className="flex items-center justify-center px-5 py-10 sm:px-10 md:px-12 lg:px-16"
 				aria-labelledby="titulo-acceso"
 			>
-				<div className="grid w-full max-w-[460px] gap-6 bg-superficie-menta p-7 sm:p-10">
+				<div className="adenda-entrar-1 grid w-full max-w-[460px] gap-6 bg-superficie-menta p-7 sm:p-10">
 					<header className="grid gap-1.5">
 						<span className="font-etiqueta text-[11px] tracking-[0.14em] text-texto-secundario uppercase">
 							{token ? "Invitación directa" : "Acceso sin contraseña"}
@@ -87,7 +87,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 						aria-label="Pasos de acceso"
 					>
 						<span
-							className={`py-2.5 font-normal ${
+							className={`py-2.5 font-normal transition-colors duration-200 ${
 								!sent
 									? "bg-navegacion text-texto-inverso"
 									: "text-texto-secundario"
@@ -96,7 +96,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 							1. Tu correo
 						</span>
 						<span
-							className={`py-2.5 font-normal ${
+							className={`py-2.5 font-normal transition-colors duration-200 ${
 								sent
 									? "bg-navegacion text-texto-inverso"
 									: "text-texto-secundario"
@@ -172,7 +172,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 							</label>
 
 							{sent && (
-								<label className="grid gap-1.5 text-xs font-normal text-texto-secundario">
+								<label className="adenda-entrar grid gap-1.5 text-xs font-normal text-texto-secundario">
 									<span>Código</span>
 									<input
 										className="min-h-12 w-full rounded-control border-0 bg-fondo-niebla px-4 font-etiqueta text-base tracking-[0.25em] text-texto placeholder:tracking-normal placeholder:text-texto-secundario/70"
