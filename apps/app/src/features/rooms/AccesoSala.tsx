@@ -58,7 +58,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 	}
 
 	return (
-		<main className="min-h-dvh bg-fondo-niebla text-texto md:grid md:grid-cols-[minmax(320px,38%)_minmax(0,1fr)]">
+		<main className="min-h-dvh bg-fondo-niebla text-texto md:grid md:grid-cols-[minmax(360px,45%)_minmax(0,1fr)]">
 			<PanelAcceso invitacion={Boolean(token)} pasoCodigo={sent} />
 			<section
 				className="flex items-center justify-center px-5 py-10 sm:px-10 md:px-12 lg:px-16"
