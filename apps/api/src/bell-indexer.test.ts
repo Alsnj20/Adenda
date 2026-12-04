@@ -121,13 +121,13 @@ test.skipIf(!dbUrl)("Bell indexing replays events idempotently and stops at a re
 		const claimed = {
 			...events[0]!, id: "receipt_claimed", contractId, ledger: latestLedger,
 			topic: [
-				xdr.ScVal.scvSymbol("deposit_claimed"),
+				xdr.ScVal.scvSymbol("bell_deposit_credited"),
 				nativeToScVal(7n, { type: "u64" }),
 				xdr.ScVal.scvBytes(Buffer.from(bellReceiptId(contractId, "first"), "hex")),
 			].map((topic) => topic.toXDR("base64")),
 			value: xdr.ScVal.scvMap([
 				new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amendment_id"), val: nativeToScVal(8n, { type: "u64" }) }),
-				new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(15n, { type: "i128" }) }),
+				new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount_usdc"), val: nativeToScVal(15n, { type: "i128" }) }),
 			]).toXDR("base64"),
 		}
 		events.push(claimed)

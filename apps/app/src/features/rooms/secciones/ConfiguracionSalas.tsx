@@ -1,4 +1,3 @@
-import { connectWallet, disconnectWallet } from "@stellar-scaffold/app-lib"
 import { Networks } from "@stellar-scaffold/app-lib/sdk"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
@@ -7,6 +6,7 @@ import { shortAddr } from "../../../lib/adenda-format"
 import { botonPrimario, panel } from "../../../styles/controles"
 import { AccesoEmpresa, type useEstadoEmpresa } from "../AccesoEmpresa"
 import { ActionMessage, useRoomAction } from "../room-ui"
+import { SelectorWalletInline } from "../SelectorWalletHibrida"
 import { reiniciarTourBienvenida } from "../TourBienvenida"
 import { rolesProyecto, useProyectosSala } from "./ProyectosSala"
 
@@ -33,7 +33,14 @@ export function ConfiguracionSalas({
 	correo: string
 	solicitud: ReturnType<typeof useEstadoEmpresa>
 }) {
-	const { address, networkPassphrase } = useWallet()
+	const {
+		address,
+		networkPassphrase,
+		activeActor,
+		isTestnetKeyring,
+		connectRealWallet,
+		disconnect,
+	} = useWallet()
 	const navigate = useNavigate()
 	const proyectos = useProyectosSala(userId).data?.projects
 	const wallet = useRoomAction()
@@ -150,7 +157,11 @@ export function ConfiguracionSalas({
 
 						<div className="flex flex-wrap items-center justify-between gap-3 text-sm">
 							<div className="flex min-w-0 items-center gap-2">
-								<span className="text-texto-secundario">Varial / Freighter</span>
+								<span className="text-texto-secundario">
+									{isTestnetKeyring
+										? `Keyring · ${activeActor?.label ?? "Demo"}`
+										: "Varial / Freighter"}
+								</span>
 								<span
 									aria-hidden="true"
 									className={`size-2 shrink-0 rounded-full ${address ? "bg-accion" : "bg-borde"}`}
@@ -169,6 +180,11 @@ export function ConfiguracionSalas({
 								</button>
 							)}
 						</div>
+
+						<SelectorWalletInline
+							busy={wallet.busy}
+							onRun={(work, notice) => void wallet.run(work, notice)}
+						/>
 
 						<div className="flex flex-wrap items-center gap-2.5 text-sm">
 							<span className="text-texto-secundario">Red</span>
@@ -194,14 +210,20 @@ export function ConfiguracionSalas({
 								type="button"
 								className={address ? botonSuave : botonPrimario}
 								disabled={wallet.busy}
-								onClick={() =>
-									void wallet.run(() =>
-										address ? disconnectWallet() : connectWallet(),
-									)
-								}
+								onClick={() => void wallet.run(() => connectRealWallet())}
 							>
-								{address ? "Desconectar" : "Conectar wallet"}
+								{address ? "Usar Freighter / Varial" : "Conectar wallet"}
 							</button>
+							{address && (
+								<button
+									type="button"
+									className={botonSuave}
+									disabled={wallet.busy}
+									onClick={() => void wallet.run(() => disconnect())}
+								>
+									Desconectar
+								</button>
+							)}
 						</div>
 
 						<p className="m-0 font-etiqueta text-[11px] text-texto-secundario">

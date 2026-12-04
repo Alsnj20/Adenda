@@ -69,7 +69,7 @@ export async function handleRoomActions(
 		if (!node) return c.json({ error: "Deliverable not found" }, 404)
 		const actor = action === "deliver" ? node.payee : action === "dispute" ? snapshot.project.funder : snapshot.project.arbiter
 		if (!actor || !user.wallets.includes(actor)) return c.json({ error: "A linked wallet for this Stellar role is required" }, 403)
-		const eventType = { deliver: "delivery_submitted", dispute: "node_disputed", resolve: "dispute_resolved" }[action]
+		const eventType = { deliver: "delivery_submitted", dispute: "dispute_opened", resolve: "dispute_resolved" }[action]
 		let event: Record<string, unknown> | null
 		try {
 			event = await confirmedNodeEvent(txHash, contract, pid, nid, eventType)

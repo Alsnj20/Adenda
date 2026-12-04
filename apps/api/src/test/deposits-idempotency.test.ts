@@ -53,13 +53,13 @@ function makeClaimedEvent(id: string, receiptId: string, amount: bigint, ledger:
 		operationIndex: 0,
 		inSuccessfulContractCall: true,
 		topic: [
-			xdr.ScVal.scvSymbol("deposit_claimed"),
+			xdr.ScVal.scvSymbol("bell_deposit_credited"),
 			nativeToScVal(7n, { type: "u64" }),
 			xdr.ScVal.scvBytes(Buffer.from(receiptId, "hex")),
 		].map((t) => t.toXDR("base64")),
 		value: xdr.ScVal.scvMap([
 			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amendment_id"), val: nativeToScVal(8n, { type: "u64" }) }),
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(amount, { type: "i128" }) }),
+			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount_usdc"), val: nativeToScVal(amount, { type: "i128" }) }),
 		]).toXDR("base64"),
 	}
 }
@@ -76,13 +76,13 @@ function makeRefundedEvent(id: string, receiptId: string, amount: bigint, ledger
 		operationIndex: 0,
 		inSuccessfulContractCall: true,
 		topic: [
-			xdr.ScVal.scvSymbol("deposit_refunded"),
+			xdr.ScVal.scvSymbol("bell_deposit_refunded"),
 			nativeToScVal(7n, { type: "u64" }),
 			xdr.ScVal.scvBytes(Buffer.from(receiptId, "hex")),
 		].map((t) => t.toXDR("base64")),
 		value: xdr.ScVal.scvMap([
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("sender"), val: Address.fromString(sender).toScVal() }),
-			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: nativeToScVal(amount, { type: "i128" }) }),
+			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("sender_address"), val: Address.fromString(sender).toScVal() }),
+			new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount_usdc"), val: nativeToScVal(amount, { type: "i128" }) }),
 		]).toXDR("base64"),
 	}
 }

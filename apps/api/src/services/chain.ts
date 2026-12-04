@@ -134,8 +134,8 @@ export async function fetchOnChainSnapshot(
 	const url = rpcUrl()
 	try {
 		const [projRaw, dashRaw] = await Promise.all([
-			simulateCall(url, contractId, "get_project", pid),
-			simulateCall(url, contractId, "get_dashboard", pid),
+			simulateCall(url, contractId, "get_project_details", pid),
+			simulateCall(url, contractId, "get_project_dashboard", pid),
 		])
 		if (!projRaw && !dashRaw) return null
 		return {
@@ -152,7 +152,7 @@ export async function fetchOnChainSnapshot(
 
 export async function fetchAmendment(pid: string, aid: string, contractId: string): Promise<OnChainAmendmentSnapshot | null> {
 	try {
-		const raw = await simulateCall(rpcUrl(), contractId, "get_amendment", pid, aid) as Record<string, unknown> | null
+		const raw = await simulateCall(rpcUrl(), contractId, "get_amendment_details", pid, aid) as Record<string, unknown> | null
 		if (!raw || String(raw.id) !== aid) return null
 		return {
 			id: aid,

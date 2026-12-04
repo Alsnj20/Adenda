@@ -36,7 +36,7 @@ test("confirms dispute evidence against the exact event, project, node, and cont
 		expect(Buffer.from(matched?.evidence_hash as Uint8Array)).toEqual(evidenceHash)
 		expect(await confirmedNodeEvent("hash", contractId, "42", "2", "delivery_submitted")).toBeNull()
 		expect(await confirmedNodeEvent("hash", StrKey.encodeContract(Buffer.alloc(32)), "42", "1", "delivery_submitted")).toBeNull()
-		expect(await confirmedNodeEvent("hash", contractId, "42", "1", "node_disputed")).toBeNull()
+		expect(await confirmedNodeEvent("hash", contractId, "42", "1", "dispute_opened")).toBeNull()
 	} finally {
 		globalThis.fetch = fetch
 	}

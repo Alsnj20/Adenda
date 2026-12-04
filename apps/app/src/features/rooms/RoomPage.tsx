@@ -1,4 +1,3 @@
-import { getWalletNetwork, signMessage } from "@stellar-scaffold/app-lib"
 import { Networks } from "@stellar-scaffold/app-lib/sdk"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
@@ -60,7 +59,7 @@ function RoomContent({
 	path: string
 	refetch: () => Promise<unknown>
 }) {
-	const { address, networkPassphrase, signTransaction } = useWallet()
+	const { address, networkPassphrase, signTransaction, signMessage } = useWallet()
 	const action = useRoomAction(refetch)
 	const [pestana, setPestana] = useState<PestanaSala>("hitos")
 	const [draftId, setDraftId] = useState(
@@ -133,18 +132,11 @@ function RoomContent({
 
 	const linkWallet = async () => {
 		if (!address) throw new Error("Conecta la wallet que quieres vincular.")
-		const network = await getWalletNetwork()
-		if (network.supported && network.networkPassphrase !== Networks.TESTNET) {
-			throw new Error("Selecciona Testnet en la wallet.")
-		}
 		const { challengeId, message } = await roomApi<{
 			challengeId: string
 			message: string
 		}>("/api/wallets/challenge", { address })
-		const result = await signMessage(message, {
-			address,
-			networkPassphrase: Networks.TESTNET,
-		})
+		const result = await signMessage(message)
 		if (result.signerAddress && result.signerAddress !== address) {
 			throw new Error("La wallet cambió de cuenta. Vuelve a intentarlo.")
 		}

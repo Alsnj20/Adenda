@@ -49,7 +49,7 @@ export async function handleBellAction(
 	}
 
 	try {
-		const { platform_admin: admin, usdc } = (await bellRead(config, "get_config")) as { platform_admin: string; usdc: string }
+		const { platform_admin: admin, usdc } = (await bellRead(config, "get_contract_config")) as { platform_admin: string; usdc: string }
 		if (usdc !== config.tokenId) throw new Error("Bell token does not match the contract configuration")
 		const canOperate = identity.wallets.includes(admin)
 		if (action ? !canOperate : !canOperate && room.role !== "business" && room.role !== "client") {
@@ -62,8 +62,8 @@ export async function handleBellAction(
 					amount_stroops::text AS "amountStroops", aid::text AS "amendmentId", status FROM bell_deposits
 				WHERE network = 'testnet' AND contract_id = ${config.contractId} AND pid = ${projectId} AND verified
 				ORDER BY ledger, event_id`,
-			bellRead(config, "get_project", projectId) as Promise<ChainProject>,
-			bellRead(config, "get_dashboard", projectId) as Promise<{ nodes: ChainNode[]; project_allocated: bigint }>,
+			bellRead(config, "get_project_details", projectId) as Promise<ChainProject>,
+			bellRead(config, "get_project_dashboard", projectId) as Promise<{ nodes: ChainNode[]; project_allocated: bigint }>,
 		])
 		const active = room.status === "active" && !project.cancelled && !project.completed
 		const canClose = inSync && active && !project.pending_amendment_id && dashboard.project_allocated === 0n
@@ -86,7 +86,7 @@ export async function handleBellAction(
 				return c.json({ error: "Deposit is unavailable for refund" }, 409)
 			}
 			const { receiptId, sender, amountStroops } = deposit
-			return c.json({ method: "refund_deposit_receipt", projectId, receiptId, sender, amountStroops })
+			return c.json({ method: "refund_bell_deposit_receipt", projectId, receiptId, sender, amountStroops })
 		}
 		if (!deposit || deposit.status !== "detected" || deposit.sender !== project.funder || !deposit.receiptId) {
 			return c.json({ error: "Deposit is unavailable for claim" }, 409)
@@ -96,11 +96,11 @@ export async function handleBellAction(
 			if (String(project.pending_amendment_id) !== amendmentId) {
 				return c.json({ error: "Deposit requires operator review" }, 409)
 			}
-			const amendment = (await bellRead(config, "get_amendment", projectId, amendmentId)) as { required_funding: bigint; funded_so_far: bigint }
+			const amendment = (await bellRead(config, "get_amendment_details", projectId, amendmentId)) as { required_funding: bigint; funded_so_far: bigint }
 			if (BigInt(amountStroops) > amendment.required_funding - amendment.funded_so_far) {
 				return c.json({ error: "Deposit exceeds the outstanding amendment balance" }, 409)
 			}
-			return c.json({ method: "claim_amendment_deposit_receipt", projectId, receiptId, amendmentId, amountStroops, allocations: [] })
+			return c.json({ method: "credit_bell_deposit_receipt", projectId, receiptId, amendmentId, amountStroops, allocations: [] })
 		}
 		const allocations = data.allocations
 		if (!Array.isArray(allocations) || allocations.length === 0 || allocations.length > 20) {
@@ -123,7 +123,7 @@ export async function handleBellAction(
 		if (total !== BigInt(amountStroops)) {
 			return c.json({ error: "Allocations must match the verified deposit" }, 400)
 		}
-		return c.json({ method: "claim_node_deposit_receipt", projectId, receiptId, amendmentId, amountStroops, allocations })
+		return c.json({ method: "credit_bell_deposit_receipt", projectId, receiptId, amendmentId, amountStroops, allocations })
 	} catch (error) {
 		console.error("Bell action:", error)
 		return c.json({ error: "Stellar verification temporarily unavailable" }, 503)

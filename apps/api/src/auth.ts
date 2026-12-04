@@ -44,7 +44,7 @@ export const auth = betterAuth({
 	trustedOrigins: getTrustedOrigins,
 	secret: secret || "development-only-change-me-before-deploy",
 	advanced: { useSecureCookies: production },
-	rateLimit: { enabled: true },
+	rateLimit: { enabled: production },
 	database: pool,
 	emailAndPassword: { enabled: false },
 	plugins: [emailOTP({

@@ -45,7 +45,7 @@ export async function isPlatformOperator(user: Identity, roomContract?: string |
 	const config = bellConfig()
 	if (!config || (roomContract && roomContract !== config.contractId)) return false
 	try {
-		const { platform_admin: admin } = (await bellRead(config, "get_config")) as { platform_admin: string }
+		const { platform_admin: admin } = (await bellRead(config, "get_contract_config")) as { platform_admin: string }
 		return user.wallets.includes(admin)
 	} catch {
 		return false

@@ -11,6 +11,11 @@ type Session = { user: { id: string; email: string } } | null
 export function AccesoSala({ session }: { session?: Session }) {
 	const [search] = useSearchParams()
 	const token = search.get("token")
+	const rawNext = search.get("next")
+	const nextPath =
+		rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+			? rawNext
+			: "/overview"
 	const [typedEmail, setEmail] = useState("")
 	const [otp, setOtp] = useState("")
 	const [sent, setSent] = useState(false)
@@ -53,7 +58,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 			await roomApi("/api/auth/sign-in/email-otp", { email, otp })
 			await queryClient.invalidateQueries({ queryKey: ["session"] })
 			if (token) await join()
-			else await navigate("/overview", { replace: true })
+			else await navigate(nextPath, { replace: true })
 		})
 	}
 
@@ -126,7 +131,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 								</p>
 							</div>
 							{!token ? (
-								<Link to="/overview" className={`${botonPrimario} w-full`}>
+								<Link to={nextPath} className={`${botonPrimario} w-full`}>
 									Ir al resumen →
 								</Link>
 							) : session.user.email.toLowerCase() === email.toLowerCase() ? (

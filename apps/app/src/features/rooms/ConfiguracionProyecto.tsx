@@ -1,6 +1,6 @@
-import { connectWallet, disconnectWallet } from "@stellar-scaffold/app-lib"
 import { useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { useWallet } from "../../hooks/useWallet"
 import {
 	botonPrimario,
 	botonSecundario,
@@ -15,6 +15,7 @@ import {
 } from "./GuiaConfiguracionProyecto"
 import { type Role, type Room, roomApi } from "./room-api"
 import { type useRoomAction } from "./room-ui"
+import { SelectorWalletInline } from "./SelectorWalletHibrida"
 
 type AccionProyecto = ReturnType<typeof useRoomAction>
 
@@ -255,19 +256,34 @@ export function WalletProyecto({
 	action: AccionProyecto
 	linkWallet: () => Promise<void>
 }) {
+	const {
+		activeActor,
+		isTestnetKeyring,
+		connectRealWallet,
+		disconnect,
+	} = useWallet()
 	return (
 		<section className={`${panel} grid min-w-0 gap-3 text-sm`}>
-			<h2 className="m-0 font-marca text-lg font-normal text-texto">
-				Wallet Stellar · Testnet
-			</h2>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<h2 className="m-0 font-marca text-lg font-normal text-texto">
+					Wallet Stellar · Testnet
+				</h2>
+				{address && (
+					<span className="rounded-control bg-info-fondo px-2 py-0.5 font-etiqueta text-[10px] text-info-texto">
+						{isTestnetKeyring
+							? `Keyring · ${activeActor?.label ?? "Demo"}`
+							: "Wallet real"}
+					</span>
+				)}
+			</div>
 			{address ? (
 				<p className="m-0 font-etiqueta text-xs break-all text-texto">
 					{address} {linked && "· Vinculada"}
 				</p>
 			) : (
 				<p className="m-0 text-texto-secundario">
-					Conecta Varial u otra wallet Stellar y selecciona Testnet. Solo se
-					pedirá tu firma cuando realices una acción.
+					Elige una cuenta Testnet en 1 clic o conecta Varial / Freighter. Solo
+					se pedirá tu firma cuando realices una acción.
 				</p>
 			)}
 			{wrongNetwork && (
@@ -278,35 +294,37 @@ export function WalletProyecto({
 					Selecciona Testnet antes de firmar.
 				</p>
 			)}
+			<SelectorWalletInline
+				busy={action.busy}
+				onRun={(work, notice) => void action.run(work, notice)}
+			/>
 			<div className="flex flex-wrap gap-2">
-				{!address ? (
+				{address && !linked && (
 					<button
 						className={botonPrimario}
-						disabled={action.busy}
-						onClick={() => void action.run(() => connectWallet())}
+						disabled={action.busy || wrongNetwork}
+						onClick={() => void action.run(linkWallet, "Wallet vinculada.")}
 					>
-						Conectar wallet Stellar
+						Vincular wallet
 					</button>
-				) : (
-					<>
-						{!linked && (
-							<button
-								className={botonPrimario}
-								disabled={action.busy || wrongNetwork}
-								onClick={() => void action.run(linkWallet, "Wallet vinculada.")}
-							>
-								Vincular wallet
-							</button>
-						)}
-						<button
-							className={botonSecundario}
-							type="button"
-							disabled={action.busy}
-							onClick={() => void action.run(() => disconnectWallet())}
-						>
-							Desconectar wallet
-						</button>
-					</>
+				)}
+				<button
+					className={address ? botonSecundario : botonPrimario}
+					type="button"
+					disabled={action.busy}
+					onClick={() => void action.run(() => connectRealWallet())}
+				>
+					{address ? "Usar Freighter / Varial" : "Conectar wallet Stellar"}
+				</button>
+				{address && (
+					<button
+						className={botonSecundario}
+						type="button"
+						disabled={action.busy}
+						onClick={() => void action.run(() => disconnect())}
+					>
+						Desconectar wallet
+					</button>
 				)}
 			</div>
 		</section>

@@ -28,6 +28,7 @@ export type PayoutMode = "ByDeliverable" | "AllOrNothing"
 
 export interface ContractConfig {
 	platform_admin: string
+	bell_operator: string
 	usdc: string
 	treasury: string
 	fee_bps: number
@@ -46,6 +47,7 @@ export interface Project {
 	pending_amendment_id?: bigint | null
 	meta_hash?: string | null
 	cancelled?: boolean
+	completed?: boolean
 	usdc?: string
 }
 
@@ -285,6 +287,7 @@ function normalizeProject(raw: Record<string, unknown>): Project {
 			: {}),
 		meta_hash: bytesToHex(raw.meta_hash),
 		cancelled: Boolean(raw.cancelled),
+		completed: Boolean(raw.completed),
 		...(raw.usdc ? { usdc: String(raw.usdc) } : {}),
 	}
 }
@@ -379,6 +382,13 @@ function encodeU64Vec(ids: readonly (bigint | number)[]): xdr.ScVal {
 
 function encodeVoid(): xdr.ScVal {
 	return xdr.ScVal.scvVoid()
+}
+
+export function bytes32ToScVal(hex: string): xdr.ScVal {
+	if (!hex || !hex.trim()) {
+		throw new Error("Missing 32-byte hex hash: expected 64 hex chars")
+	}
+	return optBytes32ToScVal(hex)
 }
 
 export function optBytes32ToScVal(hex?: string | null): xdr.ScVal {
@@ -566,7 +576,10 @@ async function invokeWrite<T>(
 }
 
 export interface BellClaim {
-	method: "claim_node_deposit_receipt" | "claim_amendment_deposit_receipt"
+	method?:
+		| "credit_bell_deposit_receipt"
+		| "claim_node_deposit_receipt"
+		| "claim_amendment_deposit_receipt"
 	projectId: string
 	amendmentId: string
 	receiptId: string
@@ -579,26 +592,29 @@ export function claimBellReceipt(
 	contractId: string,
 	claim: BellClaim,
 ) {
-	const args = [encodeU64(BigInt(claim.projectId))]
-	if (claim.method === "claim_amendment_deposit_receipt")
-		args.push(encodeU64(BigInt(claim.amendmentId)))
-	args.push(
-		optBytes32ToScVal(claim.receiptId),
-		encodeI128(BigInt(claim.amountStroops)),
-	)
-	if (claim.method === "claim_node_deposit_receipt") {
-		args.push(
-			xdr.ScVal.scvVec(
-				claim.allocations.map(({ nodeId, amountStroops }) =>
+	const amendmentId = BigInt(claim.amendmentId || "0")
+	const allocations =
+		amendmentId === 0n
+			? claim.allocations.map(({ nodeId, amountStroops }) =>
 					xdr.ScVal.scvVec([
 						encodeU64(BigInt(nodeId)),
 						encodeI128(BigInt(amountStroops)),
 					]),
-				),
-			),
-		)
-	}
-	return invokeWrite(getAdendaConfig(), signer, contractId, claim.method, args)
+				)
+			: []
+	return invokeWrite<boolean>(
+		getAdendaConfig(),
+		signer,
+		contractId,
+		"credit_bell_deposit_receipt",
+		[
+			encodeU64(BigInt(claim.projectId)),
+			encodeU64(amendmentId),
+			bytes32ToScVal(claim.receiptId),
+			encodeI128(BigInt(claim.amountStroops)),
+			xdr.ScVal.scvVec(allocations),
+		],
+	)
 }
 
 export function completeRoomProject(
@@ -629,10 +645,10 @@ export function refundBellReceipt(
 		getAdendaConfig(),
 		signer,
 		contractId,
-		"refund_deposit_receipt",
+		"refund_bell_deposit_receipt",
 		[
 			encodeU64(BigInt(refund.projectId)),
-			optBytes32ToScVal(refund.receiptId),
+			bytes32ToScVal(refund.receiptId),
 			encodeAddress(refund.sender),
 			encodeI128(BigInt(refund.amountStroops)),
 		],
@@ -650,11 +666,13 @@ export async function getConfig(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_config",
+		"get_contract_config",
 		[],
 	)
+	const operator = String(raw.bell_operator ?? raw.platform_admin ?? "")
 	return {
-		platform_admin: String(raw.platform_admin ?? ""),
+		platform_admin: operator,
+		bell_operator: operator,
 		usdc: String(raw.usdc ?? cfg.usdcContractId ?? ""),
 		treasury: String(raw.treasury ?? ""),
 		fee_bps: Number(raw.fee_bps ?? 0),
@@ -690,7 +708,7 @@ export async function getDashboard(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_dashboard",
+		"get_project_dashboard",
 		[encodeU64(pid)],
 	)
 	return {
@@ -727,7 +745,7 @@ export async function getProject(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_project",
+		"get_project_details",
 		[encodeU64(pid)],
 	)
 	return normalizeProject(raw)
@@ -746,7 +764,7 @@ export async function getNode(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_node",
+		"get_deliverable_details",
 		[encodeU64(projectId), encodeU64(nodeId)],
 	)
 	return normalizeNode(raw)
@@ -765,7 +783,7 @@ export async function getVersion(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_version",
+		"get_project_version",
 		[encodeU64(projectId), encodeU64(version)],
 	)
 	return normalizeProjectVersion(raw)
@@ -783,7 +801,7 @@ export async function getProjectAllocated(
 	const raw = await simulateRead<unknown>(
 		cfg,
 		contractId,
-		"get_project_allocated",
+		"get_project_allocated_balance",
 		[encodeU64(projectId)],
 	)
 	return toBigInt(raw)
@@ -802,7 +820,7 @@ export async function getAmendment(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"get_amendment",
+		"get_amendment_details",
 		[encodeU64(pid), encodeU64(aid)],
 	)
 	return normalizeAmendment(raw)
@@ -821,7 +839,7 @@ export async function previewImpact(
 	const raw = await simulateRead<Record<string, unknown>>(
 		cfg,
 		contractId,
-		"preview_impact",
+		"preview_amendment_impact",
 		[encodeU64(pid), encodeNodeChanges(changes)],
 	)
 	return normalizeImpact(raw)
@@ -897,7 +915,7 @@ export async function addNode(
 		cfg,
 		{ publicKey: params.admin, signTransaction: params.signTransaction },
 		contractId,
-		"add_node",
+		"add_project_deliverable",
 		[
 			encodeU64(params.projectId),
 			encodeAddress(params.payee),
@@ -910,26 +928,17 @@ export async function addNode(
 	return { nodeId: toBigInt(result), txHash }
 }
 
+/** @deprecated Replaced by `claimBellReceipt` (`credit_bell_deposit_receipt`). */
 export async function claimNodeDeposit(
-	signer: TxSigner,
-	pid: bigint | number,
-	nid: bigint | number,
-	amount: bigint,
-	cfgOverride?: Partial<AdendaClientConfig>,
+	_signer: TxSigner,
+	_pid: bigint | number,
+	_nid: bigint | number,
+	_amount: bigint,
+	_cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ status: NodeStatus; txHash: string }> {
-	const cfg = { ...getAdendaConfig(), ...cfgOverride }
-	const contractId = requireContractId(
-		cfg.adendaContractId,
-		"PUBLIC_ADENDA_CONTRACT_ID",
+	throw new Error(
+		"Direct claim_node_deposit is removed; use claimBellReceipt (credit_bell_deposit_receipt) with a verified Bell deposit receipt.",
 	)
-	const { result, txHash } = await invokeWrite<unknown>(
-		cfg,
-		signer,
-		contractId,
-		"claim_node_deposit",
-		[encodeU64(pid), encodeU64(nid), encodeI128(amount)],
-	)
-	return { status: normalizeNodeStatus(result), txHash }
 }
 
 export async function approveNode(
@@ -950,7 +959,7 @@ export async function approveNode(
 		cfg,
 		{ publicKey: params.approver, signTransaction: params.signTransaction },
 		contractId,
-		"approve_node",
+		"approve_deliverable_work",
 		[
 			encodeU64(params.projectId),
 			encodeU64(params.nodeId),
@@ -979,7 +988,7 @@ export async function createAmendment(
 		cfg,
 		{ publicKey: params.admin, signTransaction: params.signTransaction },
 		contractId,
-		"create_amendment",
+		"propose_scope_amendment",
 		[
 			encodeU64(params.projectId),
 			encodeNodeChanges(params.changes),
@@ -1005,32 +1014,23 @@ export async function signAmendment(
 		cfg,
 		signer,
 		contractId,
-		"sign_amendment",
+		"sign_scope_amendment",
 		[encodeU64(pid), encodeU64(aid), encodeAddress(signerAddress)],
 	)
 	return { executed: Boolean(result), txHash }
 }
 
+/** @deprecated Replaced by `claimBellReceipt` (`credit_bell_deposit_receipt`). */
 export async function claimPushDeposit(
-	signer: TxSigner,
-	pid: bigint | number,
-	aid: bigint | number,
-	amount: bigint,
-	cfgOverride?: Partial<AdendaClientConfig>,
+	_signer: TxSigner,
+	_pid: bigint | number,
+	_aid: bigint | number,
+	_amount: bigint,
+	_cfgOverride?: Partial<AdendaClientConfig>,
 ): Promise<{ executed: boolean; txHash: string }> {
-	const cfg = { ...getAdendaConfig(), ...cfgOverride }
-	const contractId = requireContractId(
-		cfg.adendaContractId,
-		"PUBLIC_ADENDA_CONTRACT_ID",
+	throw new Error(
+		"Direct claim_push_deposit is removed; use claimBellReceipt (credit_bell_deposit_receipt) with a verified Bell deposit receipt.",
 	)
-	const { result, txHash } = await invokeWrite<boolean>(
-		cfg,
-		signer,
-		contractId,
-		"claim_push_deposit",
-		[encodeU64(pid), encodeU64(aid), encodeI128(amount)],
-	)
-	return { executed: Boolean(result), txHash }
 }
 
 export async function cancelAmendment(
@@ -1051,7 +1051,7 @@ export async function cancelAmendment(
 		cfg,
 		{ publicKey: params.caller, signTransaction: params.signTransaction },
 		contractId,
-		"cancel_amendment",
+		"cancel_scope_amendment",
 		[
 			encodeU64(params.projectId),
 			encodeU64(params.amendmentId),
@@ -1082,7 +1082,7 @@ export async function releaseBatch(
 			signTransaction: params.signTransaction,
 		},
 		contractId,
-		"release_batch",
+		"release_approved_payments",
 		[encodeU64(params.projectId), encodeU64Vec(params.nodeIds)],
 	)
 	return { txHash }
@@ -1110,7 +1110,7 @@ export async function cancelProject(
 			signTransaction: params.signTransaction,
 		},
 		contractId,
-		"cancel_project",
+		"cancel_project_and_settle",
 		[encodeU64(params.projectId), encodeBool(params.byArbiter)],
 		!params.byArbiter ? params.extraSignerSecrets : undefined,
 	)
@@ -1136,7 +1136,7 @@ export async function submitDelivery(
 		cfg,
 		{ publicKey: params.payee, signTransaction: params.signTransaction },
 		contractId,
-		"submit_delivery",
+		"submit_deliverable_work",
 		[
 			encodeU64(params.projectId),
 			encodeU64(params.nodeId),
@@ -1167,7 +1167,7 @@ export async function finalizeDelivery(
 			signTransaction: params.signTransaction,
 		},
 		contractId,
-		"finalize_delivery",
+		"finalize_deliverable_review",
 		[encodeU64(params.projectId), encodeU64(params.nodeId)],
 	)
 }
@@ -1191,7 +1191,7 @@ export async function disputeNode(
 		cfg,
 		{ publicKey: params.funder, signTransaction: params.signTransaction },
 		contractId,
-		"dispute_node",
+		"open_deliverable_dispute",
 		[
 			encodeU64(params.projectId),
 			encodeU64(params.nodeId),
@@ -1219,7 +1219,7 @@ export async function resolveDispute(
 		cfg,
 		{ publicKey: params.arbiter, signTransaction: params.signTransaction },
 		contractId,
-		"resolve_dispute",
+		"resolve_deliverable_dispute",
 		[
 			encodeU64(params.projectId),
 			encodeU64(params.nodeId),

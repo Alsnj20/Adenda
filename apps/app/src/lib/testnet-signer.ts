@@ -207,6 +207,24 @@ export function signXdrWithSecret(
 	return { signedTxXdr: tx.toXDR() }
 }
 
+export async function signSep53MessageWithSecret(
+	message: string,
+	secret: string,
+): Promise<{ signedMessage: string; signerAddress: string }> {
+	const kp = Keypair.fromSecret(secret)
+	const bytes = new TextEncoder().encode(`Stellar Signed Message:\n${message}`)
+	const digest = await sha256Bytes(bytes)
+	const sig = kp.sign(digest)
+	let binary = ""
+	for (let i = 0; i < sig.length; i++) {
+		binary += String.fromCharCode(sig[i]!)
+	}
+	return {
+		signedMessage: btoa(binary),
+		signerAddress: kp.publicKey(),
+	}
+}
+
 /**
  * Signs a Stellar transaction XDR with multiple secret keys (e.g. 2-of-2
  * `cancel_project` when both `admin` and `funder` are in the Testnet keyring).

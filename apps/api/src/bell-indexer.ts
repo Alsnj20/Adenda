@@ -106,7 +106,7 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 		if (funders.has(deposit.projectId)) continue
 		const [room] = await sql`SELECT 1 FROM projects WHERE chain_network = ${network} AND contract_id = ${config.contractId} AND chain_project_id = ${deposit.projectId}`
 		if (room) {
-			const project = await bellRead(config, "get_project", deposit.projectId) as { funder: string; token: string }
+			const project = await bellRead(config, "get_project_details", deposit.projectId) as { funder: string; token: string }
 			if (project.token !== config.tokenId) throw new Error("Project token does not match the indexed SAC")
 			funders.set(deposit.projectId, project.funder)
 		} else funders.set(deposit.projectId, null)
@@ -135,16 +135,16 @@ export async function indexBellOnce(sql: SQL, config: BellConfig) {
 							WHERE chain_network = ${network} AND contract_id = ${config.contractId}
 							AND chain_project_id = ${deposit.projectId} AND status = 'active') THEN 'detected' ELSE 'review' END)
 					ON CONFLICT DO NOTHING`
-			} else if (kind === "deposit_claimed" && typeof pid === "bigint" && receipt instanceof Uint8Array) {
+			} else if (kind === "bell_deposit_credited" && typeof pid === "bigint" && receipt instanceof Uint8Array) {
 				await tx`UPDATE bell_deposits SET status = 'claimed', claimed_at = now()
 					WHERE network = ${network} AND contract_id = ${config.contractId}
 					AND receipt_id = ${Buffer.from(receipt).toString("hex")} AND pid = ${String(pid)}
-					AND aid = ${String(data.amendment_id)} AND amount_stroops = ${String(data.amount)} AND verified`
-			} else if (kind === "deposit_refunded" && typeof pid === "bigint" && receipt instanceof Uint8Array) {
+					AND aid = ${String(data.amendment_id)} AND amount_stroops = ${String(data.amount_usdc)} AND verified`
+			} else if (kind === "bell_deposit_refunded" && typeof pid === "bigint" && receipt instanceof Uint8Array) {
 				await tx`UPDATE bell_deposits SET status = 'refunded'
 					WHERE network = ${network} AND contract_id = ${config.contractId}
 					AND receipt_id = ${Buffer.from(receipt).toString("hex")} AND pid = ${String(pid)}
-					AND sender = ${String(data.sender)} AND amount_stroops = ${String(data.amount)} AND verified`
+					AND sender = ${String(data.sender_address)} AND amount_stroops = ${String(data.amount_usdc)} AND verified`
 			} else if ((kind === "project_completed" || kind === "project_cancelled") && typeof pid === "bigint") {
 				const status = kind === "project_completed" ? "completed" : "cancelled"
 				await tx`UPDATE projects SET status = ${status}, completed_at = CASE WHEN ${status} = 'completed'

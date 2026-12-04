@@ -75,6 +75,7 @@ export async function connectFakeFreighter(
 		const signMessage = (window as unknown as { __fakeFreighterMessage: (message: string) => Promise<object> })
 			.__fakeFreighterMessage
 
+		localStorage.setItem("adenda:wallet-mode:v1", "kit")
 		localStorage.setItem("@StellarWalletsKit/selectedModuleId", "varial")
 		localStorage.setItem("@StellarWalletsKit/activeAddress", address)
 		Object.assign(window, { freighter: true })

@@ -1,4 +1,3 @@
-import { connectWallet, disconnectWallet } from "@stellar-scaffold/app-lib"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import {
@@ -22,7 +21,6 @@ import {
 } from "../../components/IconosNav"
 import { MarcoAdenda, estadoNav } from "../../components/MarcoAdenda"
 import { useWallet } from "../../hooks/useWallet"
-import { shortAddr } from "../../lib/adenda-format"
 import LandingPage from "../../pages/LandingPage"
 import { useEstadoEmpresa } from "./AccesoEmpresa"
 import { AccesoSala } from "./AccesoSala"
@@ -30,6 +28,7 @@ import { MisProyectos } from "./MisProyectos"
 import { roomApi } from "./room-api"
 import { ActionMessage, useRoomAction } from "./room-ui"
 import { RoomPage } from "./RoomPage"
+import { SelectorWalletTopbar } from "./SelectorWalletHibrida"
 import { ConfiguracionSalas } from "./secciones/ConfiguracionSalas"
 import { ResumenSalas } from "./secciones/ResumenSalas"
 import { SquadsSalas } from "./secciones/SquadsSalas"
@@ -59,27 +58,79 @@ function nombreDeCorreo(email: string): string {
 }
 
 export function RoomApp() {
+	const location = useLocation()
 	const session = useQuery({
 		queryKey: ["session"],
 		queryFn: () => roomApi<Session>("/api/auth/get-session"),
 	})
+	const destinoPendiente = `${location.pathname}${location.search}`
+	const authDestino =
+		destinoPendiente &&
+		destinoPendiente !== "/" &&
+		destinoPendiente !== "/auth" &&
+		destinoPendiente !== "/registro"
+			? `/auth?next=${encodeURIComponent(destinoPendiente)}`
+			: "/auth"
+
 	return (
 		<Routes>
 			<Route path="/" element={<LandingPage roomWorkflow />} />
 			<Route path="/auth" element={<AccesoSala session={session.data} />} />
 			<Route path="/invite" element={<AccesoSala session={session.data} />} />
-			<Route path="/registro" element={<Navigate to="/auth" replace />} />
+			<Route
+				path="/registro"
+				element={
+					<Navigate
+						to={session.data ? "/proyectos" : "/auth?next=%2Fproyectos"}
+						replace
+					/>
+				}
+			/>
 			<Route
 				path="*"
 				element={
 					session.isPending ? (
-						<p role="status">Cargando sesión…</p>
+						<div className="flex min-h-dvh items-center justify-center bg-fondo-niebla p-6">
+							<p
+								role="status"
+								className="m-0 font-etiqueta text-sm text-texto-secundario"
+							>
+								Cargando sesión…
+							</p>
+						</div>
 					) : session.isError ? (
-						<p role="alert">{session.error.message}</p>
+						<div className="flex min-h-dvh items-center justify-center bg-fondo-niebla p-6">
+							<div
+								role="alert"
+								className="grid max-w-md gap-4 bg-superficie p-6 text-texto"
+							>
+								<h1 className="m-0 font-marca text-xl font-normal">
+									No pudimos conectar con Adenda
+								</h1>
+								<p className="m-0 text-sm text-texto-secundario">
+									{session.error.message}
+								</p>
+								<div className="flex flex-wrap gap-3">
+									<button
+										type="button"
+										onClick={() => void session.refetch()}
+										className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-control border-0 bg-accion px-4 py-2 text-sm font-medium text-accion-texto"
+									>
+										Reintentar
+									</button>
+									<Link
+										to="/"
+										className="inline-flex min-h-10 items-center justify-center rounded-control bg-fondo-niebla px-4 py-2 text-sm text-texto no-underline"
+									>
+										Volver al inicio
+									</Link>
+								</div>
+							</div>
+						</div>
 					) : session.data ? (
 						<Workspace session={session.data} />
 					) : (
-						<Navigate to="/auth" replace />
+						<Navigate to={authDestino} replace />
 					)
 				}
 			/>
@@ -92,7 +143,7 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 	const action = useRoomAction()
 	const navigate = useNavigate()
 	const location = useLocation()
-	const { address } = useWallet()
+	const { disconnect } = useWallet()
 	const [busquedaTop, setBusquedaTop] = useState("")
 	const enProyecto = Boolean(useMatch("/rooms/:id"))
 	const solicitud = useEstadoEmpresa(session.user.id)
@@ -116,7 +167,7 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 	const cerrarSesion = () =>
 		void action.run(async () => {
 			await roomApi("/api/auth/sign-out", {})
-			await disconnectWallet().catch(() => {})
+			await disconnect().catch(() => {})
 			queryClient.clear()
 			window.location.replace("/auth")
 		})
@@ -221,25 +272,10 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 			)}
 			cuenta={
 				<div className="flex min-w-0 flex-wrap items-center justify-end gap-2.5">
-					<button
-						type="button"
-						data-tour="wallet-topbar"
-						disabled={action.busy}
-						onClick={() => {
-							if (address) {
-								void navigate("/configuracion")
-								return
-							}
-							void action.run(() => connectWallet())
-						}}
-						className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-control border-0 bg-navegacion px-3 font-etiqueta text-xs font-normal text-texto-inverso hover:bg-panel"
-					>
-						<span
-							aria-hidden="true"
-							className={`size-2 shrink-0 ${address ? "bg-accion" : "bg-texto-inverso-suave"}`}
-						/>
-						<span>{address ? shortAddr(address) : "Conectar wallet"}</span>
-					</button>
+					<SelectorWalletTopbar
+						busy={action.busy}
+						onRun={(work, notice) => void action.run(work, notice)}
+					/>
 					<Link
 						to="/proyectos"
 						title="Ir a proyectos"

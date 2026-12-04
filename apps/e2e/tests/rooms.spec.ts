@@ -6,7 +6,7 @@ import { connectFakeFreighter } from "../util/fake-freighter"
 test("an anonymous visitor is redirected to email sign-in", async ({ page }) => {
 	await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: null }))
 	await page.goto("/proyectos")
-	await expect(page).toHaveURL(/\/auth$/)
+	await expect(page).toHaveURL(/\/auth(?:\?next=%2Fproyectos)?$/)
 	await expect(page.getByRole("heading", { name: "Entrar a Adenda" })).toBeVisible()
 	await expect(page.getByLabel("Correo electrónico")).toBeEditable()
 })
