@@ -91,6 +91,12 @@ export function clearRoomCache(): void {
 	roomIdCache.clear()
 }
 
+/**
+ * Fetches the room bundle for a chain project. On success the server payload
+ * overwrites the local TTL cache (server wins on read — see THE RULE in
+ * `adenda-meta.ts`); on failure it returns null and readers fall back to
+ * local data (offline fallback).
+ */
 export async function fetchRoomBundle(
 	pid: number,
 ): Promise<ApiProjectBundle | null> {
@@ -104,13 +110,17 @@ export async function fetchRoomBundle(
 		if (!res.ok) return null
 		const data = (await res.json()) as Partial<ApiProjectBundle>
 		if (!data || typeof data !== "object") return null
-		return {
+		const bundle: ApiProjectBundle = {
 			version: 1,
 			project: data.project ?? null,
 			nodes: Array.isArray(data.nodes) ? data.nodes : [],
 			amendments: Array.isArray(data.amendments) ? data.amendments : [],
 			disputes: Array.isArray(data.disputes) ? data.disputes : [],
 		}
+		if (bundle.project) setProjectMeta(bundle.project)
+		for (const node of bundle.nodes) setNodeMeta(node)
+		for (const amendment of bundle.amendments) setAmendmentMeta(amendment)
+		return bundle
 	} catch {
 		return null
 	}
