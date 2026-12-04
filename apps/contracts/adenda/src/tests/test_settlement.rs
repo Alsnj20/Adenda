@@ -67,8 +67,10 @@ fn verified_genesis_receipt_is_atomic_and_closeout_freezes_a_settled_project() {
     ctx.client.approve_deliverable_work(&pid, &2, &ctx.funder);
     ctx.client
         .release_approved_payments(&pid, &ids(&env, &[1, 2]));
+    env.set_auths(&[]);
     ctx.client.complete_project(&pid);
-    assert_eq!(env.auths()[0].0, ctx.platform_admin);
+    assert!(env.auths().is_empty());
+    env.mock_all_auths();
     assert!(ctx.client.get_project_details(&pid).completed);
     assert_eq!(
         ctx.client.try_cancel_project_and_settle(&pid, &false),

@@ -73,6 +73,9 @@ pub fn add_node(
     if proj.cancelled {
         return Err(AdendaError::InvalidChange);
     }
+    if proj.arbiter.as_ref() == Some(&payee) {
+        return Err(AdendaError::InvalidChange);
+    }
     if proj.version != 1 || proj.amendment_count != 0 {
         return Err(AdendaError::GenesisLocked);
     }

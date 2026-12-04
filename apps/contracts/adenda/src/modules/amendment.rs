@@ -29,7 +29,7 @@ pub fn create_amendment(
         return Err(AdendaError::InvalidChange);
     }
     let nodes = node::load_all(env, project_id, proj.node_count)?;
-    validate_changes(env, &nodes, &changes)?;
+    validate_changes(env, &nodes, &changes, &proj.arbiter)?;
 
     let report = impact::simulate(env, &nodes, &changes)?;
     let mut signers = propagation::required_signers(env, &proj.funder, &nodes, &report.affected)?;

@@ -1,6 +1,8 @@
 use soroban_sdk::{Env, Map, Vec};
 
+use crate::core::propagation;
 use crate::core::types::{Amendment, Node, NodeStatus, Project, ProjectVersion};
+use crate::core::utils::contains_u64;
 use crate::error::AdendaError;
 use crate::events;
 use crate::modules::amendment_validate::validate_changes;
@@ -23,12 +25,33 @@ pub(crate) fn try_execute(
     }
 
     let mut nodes = node::load_all(env, proj.id, proj.node_count)?;
-    validate_changes(env, &nodes, &prop.changes)?;
+    validate_changes(env, &nodes, &prop.changes, &proj.arbiter)?;
 
-    let (changed, total_refund) = apply(env, proj, &mut nodes, prop)?;
+    let (changed, direct_targets, total_refund) = apply(env, proj, &mut nodes, prop)?;
     for id in changed.iter() {
         let n = nodes.get(id).ok_or(AdendaError::NodeNotFound)?;
         node::set(env, proj.id, &n);
+    }
+    let affected = propagation::collect_affected(env, &nodes, &direct_targets);
+    for id in affected.iter() {
+        if contains_u64(&changed, id) {
+            continue;
+        }
+        let mut d = nodes.get(id).ok_or(AdendaError::NodeNotFound)?;
+        if matches!(
+            d.status,
+            NodeStatus::Approved | NodeStatus::Delivered | NodeStatus::Disputed
+        ) {
+            d.status = if d.funded_amount >= d.amount {
+                NodeStatus::Funded
+            } else {
+                NodeStatus::Draft
+            };
+            d.delivered_at = 0;
+            d.evidence_hash = None;
+            nodes.set(id, d.clone());
+            node::set(env, proj.id, &d);
+        }
     }
     proj.version += 1;
     proj.pending_amendment_id = None;
@@ -79,8 +102,9 @@ fn apply(
     proj: &mut Project,
     nodes: &mut Map<u64, Node>,
     prop: &Amendment,
-) -> Result<(Vec<u64>, i128), AdendaError> {
+) -> Result<(Vec<u64>, Vec<u64>, i128), AdendaError> {
     let mut changed: Vec<u64> = Vec::new(env);
+    let mut direct_targets: Vec<u64> = Vec::new(env);
     let mut total_refund: i128 = 0;
     for change in prop.changes.iter() {
         match change.target {
@@ -144,8 +168,9 @@ fn apply(
                 };
                 nodes.set(t, n);
                 changed.push_back(t);
+                direct_targets.push_back(t);
             }
         }
     }
-    Ok((changed, total_refund))
+    Ok((changed, direct_targets, total_refund))
 }

@@ -85,13 +85,14 @@ pub fn refund_bell_deposit_receipt(
 ) -> Result<(), AdendaError> {
     let cfg = config::get_config(env);
     cfg.platform_admin.require_auth();
+    project::get(env, project_id)?;
     if amount_usdc <= 0 || sender_address == env.current_contract_address() {
         return Err(AdendaError::InvalidAmount);
     }
+    reserve_receipt(env, &deposit_receipt_tx)?;
     if vault_adapter::unallocated(env, &cfg.usdc) < amount_usdc {
         return Err(AdendaError::VaultUnderfunded);
     }
-    reserve_receipt(env, &deposit_receipt_tx)?;
     token::Client::new(env, &cfg.usdc).transfer(
         &env.current_contract_address(),
         &sender_address,
@@ -108,7 +109,6 @@ pub fn refund_bell_deposit_receipt(
 }
 
 pub fn complete_project(env: &Env, project_id: u64) -> Result<(), AdendaError> {
-    config::get_platform_admin(env).require_auth();
     let mut project = project::get_active(env, project_id)?;
     if project.cancelled
         || project.node_count == 0
@@ -170,6 +170,7 @@ pub fn release_batch(env: &Env, project_id: u64, node_ids: Vec<u64>) -> Result<(
         if !matches!(n.status, NodeStatus::Approved) || n.funded_amount < n.amount {
             return Err(AdendaError::NotApprovable);
         }
+        project_actions::assert_dependencies_approved(env, project_id, &n.dependencies)?;
         total_amount = total_amount
             .checked_add(n.amount)
             .ok_or(AdendaError::InvalidAmount)?;
