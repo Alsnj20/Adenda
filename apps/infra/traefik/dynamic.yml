@@ -1,0 +1,39 @@
+http:
+  routers:
+    api:
+      rule: "PathPrefix(`/api`)"
+      service: api
+      entryPoints:
+        - web
+      priority: 100
+
+    frontend:
+      rule: "PathPrefix(`/`)"
+      service: frontend
+      entryPoints:
+        - web
+      priority: 10
+
+    catchall:
+      rule: "PathPrefix(`/`)"
+      service: unavailable
+      entryPoints:
+        - web
+      priority: 1
+
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://api:3001"
+
+    frontend:
+      loadBalancer:
+        servers:
+          - url: "http://frontend:5173"
+
+    # No servers on purpose: Traefik answers 503 when this
+    # lowest-priority router is the only match (nothing else claimed it).
+    unavailable:
+      loadBalancer:
+        servers: []
