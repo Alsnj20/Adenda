@@ -4,16 +4,16 @@
  * with a real Bell CAP-84 (W…) Push + Claim genesis deposit ($11,500 USDC).
  *
  * Usage:
- *   bun run apps/scripts/seed-andes.ts
+ *   bun run apps/scripts/chain/seed-andes.ts
  */
 
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { StrKey } from "../app-lib/sdk.ts"
+import { StrKey } from "../../app-lib/sdk.ts"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const APPS_DIR = resolve(__dirname, "..")
+const APPS_DIR = resolve(__dirname, "../..")
 const ENV_PATH = resolve(APPS_DIR, "app/.env")
 const CONTRACT_JSON_PATH = resolve(APPS_DIR, "target/adenda.contract.json")
 
@@ -39,6 +39,14 @@ function parseEnvFile(path: string): Record<string, string> {
 	return out
 }
 
+// Live Testnet contracts. Env (or target/adenda.contract.json) wins; these
+// defaults keep a bare run pointed at the current deployment. Update both
+// here AND the compose defaults when contracts are re-deployed.
+const LIVE_ADENDA_CONTRACT_ID =
+	"CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL"
+const LIVE_USDC_CONTRACT_ID =
+	"CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ"
+
 function loadConfig() {
 	const fileEnv = parseEnvFile(ENV_PATH)
 	const contractJson: {
@@ -58,11 +66,11 @@ function loadConfig() {
 
 	const adendaContractId = get(
 		"PUBLIC_ADENDA_CONTRACT_ID",
-		contractJson.contractId || "",
+		contractJson.contractId || LIVE_ADENDA_CONTRACT_ID,
 	)
 	const usdcContractId = get(
 		"PUBLIC_USDC_CONTRACT_ID",
-		contractJson.usdcContractId || "",
+		contractJson.usdcContractId || LIVE_USDC_CONTRACT_ID,
 	)
 	const network = get(
 		"PUBLIC_STELLAR_NETWORK",

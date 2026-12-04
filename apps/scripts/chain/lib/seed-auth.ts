@@ -3,8 +3,8 @@
 // ed25519 over canonicalJson({account, body, method, path, timestamp}).
 // Uses relative imports only (scripts/ has no package of its own).
 
-import { canonicalJson } from "../../api/src/lib/hash.ts"
-import { Keypair } from "../../app-lib/sdk.ts"
+import { canonicalJson } from "../../../api/src/lib/hash.ts"
+import { Keypair } from "../../../app-lib/sdk.ts"
 
 export interface SeedSigner {
 	account: string

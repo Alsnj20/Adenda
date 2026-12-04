@@ -3,12 +3,12 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { sha256Hex } from "../api/src/lib/hash.ts"
-import { StrKey } from "../app-lib/sdk.ts"
+import { sha256Hex } from "../../api/src/lib/hash.ts"
+import { StrKey } from "../../app-lib/sdk.ts"
 import { loadSeedSignerFromEnv, type SeedSigner } from "./lib/seed-auth.ts"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const APPS_DIR = resolve(__dirname, "..")
+const APPS_DIR = resolve(__dirname, "../..")
 const ENV_PATH = resolve(APPS_DIR, "app/.env")
 const CONTRACT_JSON_PATH = resolve(APPS_DIR, "target/adenda.contract.json")
 
@@ -87,6 +87,14 @@ function resolveKeyAddress(alias: string): string {
 	return new TextDecoder().decode(proc.stdout).trim()
 }
 
+// Live Testnet contracts. Env (or target/adenda.contract.json) wins; these
+// defaults keep a bare run pointed at the current deployment. Update both
+// here AND the compose defaults when contracts are re-deployed.
+const LIVE_ADENDA_CONTRACT_ID =
+	"CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL"
+const LIVE_USDC_CONTRACT_ID =
+	"CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ"
+
 function loadConfig() {
 	const fileEnv = parseEnvFile(ENV_PATH)
 	const contractJson: {
@@ -106,11 +114,11 @@ function loadConfig() {
 
 	const adendaContractId = get(
 		"PUBLIC_ADENDA_CONTRACT_ID",
-		contractJson.contractId || "",
+		contractJson.contractId || LIVE_ADENDA_CONTRACT_ID,
 	)
 	const usdcContractId = get(
 		"PUBLIC_USDC_CONTRACT_ID",
-		contractJson.usdcContractId || "",
+		contractJson.usdcContractId || LIVE_USDC_CONTRACT_ID,
 	)
 	const network = get(
 		"PUBLIC_STELLAR_NETWORK",
