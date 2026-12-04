@@ -49,6 +49,15 @@ export interface Room {
 		accepted: boolean
 		scope: Scope
 	} | null
+	dashboard?: { budget?: string; funded?: string; coverage_bps: number }
+	project?: {
+		admin?: string
+		funder?: string
+		arbiter?: string | null
+		payout_mode?: string
+		status?: string
+		pending_amendment_id?: string | null
+	}
 	deliverables: {
 		id: string
 		title: string
@@ -58,8 +67,17 @@ export interface Room {
 		deadline?: string
 		payee?: string
 		fundedAmount?: string
+		dependencies?: string[]
+		blocked?: boolean
+		deliveredAt?: string
 		reviewDeadline?: string
-		disputes?: { action: string; note: string; evidenceUri?: string }[]
+		disputes?: {
+			actor?: string
+			action: string
+			note: string
+			evidenceUri?: string
+			createdAt?: string
+		}[]
 	}[]
 	pendingAmendment?: {
 		id: string
@@ -92,9 +110,12 @@ const errorMessages: Record<string, string> = {
 	"Business account approval required":
 		"Necesitas que aprueben tu cuenta de empresa antes de crear proyectos.",
 	"Active room membership required": "No tienes acceso a este proyecto.",
-	"Business membership required": "Esta acción es exclusiva de la empresa del proyecto.",
-	"Client membership required": "Esta acción es exclusiva del cliente del proyecto.",
-	"Platform admin required": "Necesitas una cuenta administradora de la plataforma.",
+	"Business membership required":
+		"Esta acción es exclusiva de la empresa del proyecto.",
+	"Client membership required":
+		"Esta acción es exclusiva del cliente del proyecto.",
+	"Platform admin required":
+		"Necesitas una cuenta administradora de la plataforma.",
 	"Platform operator wallet required":
 		"Necesitas una wallet de operador de la plataforma para usar Bell.",
 	"Bell is not configured": "La conexión de Bell todavía no está configurada.",

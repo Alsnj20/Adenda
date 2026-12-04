@@ -1,8 +1,13 @@
-import { useState } from "react"
 import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
+import { useState } from "react"
 import { parseUsdc } from "../../lib/adenda-format"
+import {
+	botonPrimario,
+	botonSecundario,
+	campo,
+	panel,
+} from "../../styles/controles"
 import { type Room, type Scope, roomApi } from "./room-api"
-import { buttonClass, cardClass, fieldClass } from "./room-ui"
 
 type DraftNode = {
 	title: string
@@ -80,7 +85,7 @@ export function ScopeEditor({
 	}
 	return (
 		<form
-			className={cardClass}
+			className={`${panel} grid min-w-0 gap-5 sm:p-6`}
 			onSubmit={(event) => {
 				event.preventDefault()
 				void run(async () => {
@@ -106,11 +111,18 @@ export function ScopeEditor({
 				}, "Alcance enviado para aprobación.")
 			}}
 		>
-			<h2>Proponer alcance</h2>
-			<label>
+			<header className="grid gap-1.5">
+				<h2 className="m-0 text-xl font-semibold tracking-tight">
+					Propuesta para el cliente
+				</h2>
+				<p className="m-0 text-sm text-texto-secundario">
+					El cliente revisará esta versión dentro del proyecto.
+				</p>
+			</header>
+			<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 				Descripción
 				<textarea
-					className={fieldClass}
+					className={`${campo} w-full`}
 					value={description}
 					onChange={(event) => setDescription(event.target.value)}
 				/>
@@ -134,10 +146,10 @@ export function ScopeEditor({
 					value={arbiter}
 					onChange={setArbiter}
 				/>
-				<label>
+				<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 					Modo de pago
 					<select
-						className={fieldClass}
+						className={`${campo} w-full`}
 						value={payoutMode}
 						onChange={(event) =>
 							setPayoutMode(event.target.value as Scope["payoutMode"])
@@ -151,22 +163,24 @@ export function ScopeEditor({
 			{rows.map((row, index) => (
 				<fieldset
 					key={index}
-					className="grid gap-2 rounded-control border border-borde p-3 md:grid-cols-2"
+					className="grid min-w-0 gap-3 rounded-control border border-borde bg-fondo p-3 sm:grid-cols-2 sm:p-4"
 				>
-					<legend>Entregable {index + 1}</legend>
-					<label>
+					<legend className="px-1 text-sm font-semibold">
+						Entregable {index + 1}
+					</legend>
+					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 						Título
 						<input
-							className={fieldClass}
+							className={`${campo} w-full`}
 							value={row.title}
 							onChange={(event) => update(index, "title", event.target.value)}
 							required
 						/>
 					</label>
-					<label>
+					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 						Descripción
 						<input
-							className={fieldClass}
+							className={`${campo} w-full`}
 							value={row.description}
 							onChange={(event) =>
 								update(index, "description", event.target.value)
@@ -179,10 +193,10 @@ export function ScopeEditor({
 						value={row.payee}
 						onChange={(value) => update(index, "payee", value)}
 					/>
-					<label>
+					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 						Monto ({paymentAssetSymbol})
 						<input
-							className={fieldClass}
+							className={`${campo} w-full`}
 							type="number"
 							min="0.0000001"
 							step="0.0000001"
@@ -191,10 +205,10 @@ export function ScopeEditor({
 							required
 						/>
 					</label>
-					<label>
+					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 						Fecha límite
 						<input
-							className={fieldClass}
+							className={`${campo} w-full`}
 							type="datetime-local"
 							value={row.deadline}
 							onChange={(event) =>
@@ -204,10 +218,10 @@ export function ScopeEditor({
 						/>
 					</label>
 					{index > 0 && (
-						<label>
+						<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 							Dependencias (números separados por comas)
 							<input
-								className={fieldClass}
+								className={`${campo} w-full`}
 								value={row.dependencies}
 								onChange={(event) =>
 									update(index, "dependencies", event.target.value)
@@ -217,21 +231,25 @@ export function ScopeEditor({
 					)}
 				</fieldset>
 			))}
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2 border-t border-borde pt-4">
 				<button
-					className={buttonClass}
+					className={botonSecundario}
 					type="button"
 					onClick={() => setRows([...rows, emptyNode()])}
 				>
 					Añadir entregable
 				</button>
 				{rows.length > 1 && (
-					<button type="button" onClick={() => setRows(rows.slice(0, -1))}>
+					<button
+						className={botonSecundario}
+						type="button"
+						onClick={() => setRows(rows.slice(0, -1))}
+					>
 						Quitar último
 					</button>
 				)}
-				<button className={buttonClass} disabled={busy}>
-					Guardar alcance
+				<button className={botonPrimario} disabled={busy}>
+					Enviar alcance al cliente
 				</button>
 			</div>
 		</form>
@@ -250,10 +268,10 @@ function WalletSelect({
 	onChange: (value: string) => void
 }) {
 	return (
-		<label>
+		<label className="grid min-w-0 gap-1.5 text-sm font-medium">
 			{label}
 			<select
-				className={fieldClass}
+				className={`${campo} w-full`}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
 				required

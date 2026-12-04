@@ -2,6 +2,7 @@ import {
 	KitEventType,
 	type Networks,
 	StellarWalletsKit,
+	type SwkAppTheme,
 } from "@creit.tech/stellar-wallets-kit"
 import { defaultModules } from "@creit.tech/stellar-wallets-kit/modules/utils"
 import { Keypair, rpc, xdr } from "@stellar/stellar-sdk"
@@ -11,8 +12,29 @@ import { allowHttp, networkPassphrase, rpcUrl, stellarNetwork } from "./env"
 // any networks beside Testnet and Mainnet. Varial uses Freighter's API.
 const CUSTOM_NETWORK_WALLETS = new Set(["varial", "xbull", "hana"])
 
+const adendaWalletTheme: SwkAppTheme = {
+	background: "#0B0D0B",
+	"background-secondary": "#171A17",
+	"foreground-strong": "#FFFFFF",
+	foreground: "#F3F5F0",
+	"foreground-secondary": "#A3A8A3",
+	primary: "#99F17B",
+	"primary-foreground": "#0B0D0B",
+	transparent: "rgba(0, 0, 0, 0)",
+	lighter: "#171A17",
+	light: "#1E221E",
+	"light-gray": "#99F17B",
+	gray: "#A3A8A3",
+	danger: "#E02424",
+	border: "rgba(255, 255, 255, 0.14)",
+	shadow: "0 24px 48px -12px rgba(0, 0, 0, 0.55)",
+	"border-radius": "0px",
+	"font-family": '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+}
+
 StellarWalletsKit.init({
 	network: networkPassphrase as Networks,
+	theme: adendaWalletTheme,
 	modules:
 		stellarNetwork === "LOCAL" || stellarNetwork === "FUTURENET"
 			? defaultModules({

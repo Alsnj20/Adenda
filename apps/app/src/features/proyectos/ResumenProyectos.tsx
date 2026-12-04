@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom"
 import { formatBps, formatUsdc } from "../../lib/adenda-format"
-import { enlaceAccion, panel } from "../../styles/controles"
+import { enlaceAccion } from "../../styles/controles"
 import {
 	estadoProyecto,
 	fechaBreve,
@@ -50,38 +50,76 @@ export function ResumenProyectos({ proyectos, nombreProyecto, ahora }: Props) {
 					</Link>
 				</section>
 			)}
-			<dl
-				className="m-0 grid grid-cols-2 gap-3 tabular-nums md:grid-cols-3 md:gap-4 [&_dd]:m-0 [&_dd]:font-marca [&_dd]:text-xl [&_dd]:font-bold [&_dd]:wrap-anywhere [&_dt]:text-sm [&_small]:block [&_small]:font-app [&_small]:text-xs [&_small]:font-normal [&_dt]:text-texto-secundario [&_small]:text-texto-secundario"
-				aria-label="Resumen de fondos y plazos"
-			>
-				<div className={panel}>
-					<dt>Total asegurado</dt>
-					<dd>
-						{formatUsdc(asegurado, { compact: true })}
-						<small>
-							De {formatUsdc(presupuesto, { compact: true })} comprometidos
-						</small>
-					</dd>
-				</div>
-				<div className={panel}>
-					<dt>Cobertura total</dt>
-					<dd>
-						{presupuesto > 0n ? formatBps(cobertura) : "—"}
-						<small>Sobre el monto comprometido</small>
-					</dd>
-				</div>
-				<div className={`${panel} col-span-2 md:col-span-1`}>
-					<dt>Próximo vencimiento</dt>
-					<dd>
-						{vencimiento ? fechaBreve(vencimiento.fecha) : "—"}
-						<small>
-							{vencimiento
-								? nombreProyecto(vencimiento.id)
-								: "Sin entregas próximas"}
-						</small>
-					</dd>
-				</div>
-			</dl>
+			<IndicadoresProyectos
+				etiqueta="Resumen de fondos y plazos"
+				indicadores={[
+					{
+						titulo: "Total asegurado",
+						valor: formatUsdc(asegurado, { compact: true }),
+						detalle: `De ${formatUsdc(presupuesto, { compact: true })} comprometidos`,
+					},
+					{
+						titulo: "Cobertura total",
+						valor: presupuesto > 0n ? formatBps(cobertura) : "—",
+						detalle: "Sobre el monto comprometido",
+					},
+					{
+						titulo: "Próximo vencimiento",
+						valor: vencimiento ? fechaBreve(vencimiento.fecha) : "—",
+						detalle: vencimiento
+							? nombreProyecto(vencimiento.id)
+							: "Sin entregas próximas",
+					},
+				]}
+			/>
 		</>
+	)
+}
+
+const tintesKpi = [
+	{ fondo: "bg-[#F7FDF8]", punto: "bg-accion" },
+	{ fondo: "bg-[#FAF8FF]", punto: "bg-uva" },
+	{ fondo: "bg-[#F6FBFF]", punto: "bg-aqua" },
+	{ fondo: "bg-[#FFFCF5]", punto: "bg-sol" },
+] as const
+
+export function IndicadoresProyectos({
+	etiqueta,
+	indicadores,
+}: {
+	etiqueta: string
+	indicadores: readonly {
+		titulo: string
+		valor: string | number
+		detalle: string
+	}[]
+}) {
+	return (
+		<dl
+			aria-label={etiqueta}
+			className={`m-0 grid grid-cols-2 gap-4 tabular-nums ${indicadores.length === 4 ? "xl:grid-cols-4" : "md:grid-cols-3"} [&_dd]:m-0 [&_dd]:grid [&_dd]:gap-1 [&_dd]:font-marca [&_dd]:text-[1.75rem] [&_dd]:leading-tight [&_dd]:font-normal [&_dd]:wrap-anywhere [&_dd]:text-texto [&_dt]:flex [&_dt]:items-center [&_dt]:gap-2 [&_dt]:font-etiqueta [&_dt]:text-[11px] [&_dt]:tracking-wider [&_dt]:text-texto-secundario [&_dt]:uppercase [&_small]:font-app [&_small]:text-xs [&_small]:leading-snug [&_small]:font-normal [&_small]:text-texto-secundario`}
+		>
+			{indicadores.map(({ titulo, valor, detalle }, indice) => {
+				const tinte = tintesKpi[indice % tintesKpi.length]!
+				return (
+					<div
+						key={titulo}
+						className={`grid min-w-0 content-start gap-2 rounded-panel border-0 p-5 sm:p-6 ${tinte.fondo} ${indicadores.length === 3 && indice === 2 ? "col-span-2 md:col-span-1" : ""}`}
+					>
+						<dt>
+							<span
+								aria-hidden="true"
+								className={`size-1.5 shrink-0 ${tinte.punto}`}
+							/>
+							{titulo}
+						</dt>
+						<dd>
+							{valor}
+							<small>{detalle}</small>
+						</dd>
+					</div>
+				)
+			})}
+		</dl>
 	)
 }

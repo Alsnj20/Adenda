@@ -1,21 +1,15 @@
 import { labPrefix } from "@stellar-scaffold/app-lib"
-import { useState } from "react"
-import {
-	Link,
-	NavLink,
-	Outlet,
-	Route,
-	Routes,
-	useMatch,
-} from "react-router-dom"
+import { NavLink, Outlet, Route, Routes, useMatch } from "react-router-dom"
 import { ActorSwitcher } from "./components/ActorSwitcher"
 import ConnectAccount from "./components/ConnectAccount"
+import { MarcoAdenda, estadoNav } from "./components/MarcoAdenda"
 import { ROLES_PERSPECTIVA } from "./features/perspectiva/modelo"
 import { SwitchPerspectiva } from "./features/perspectiva/SwitchPerspectiva"
 import {
 	PerspectivaProvider,
 	usePerspectiva,
 } from "./features/perspectiva/usePerspectiva"
+import { RoomApp } from "./features/rooms/RoomApp"
 import { AmendmentPage } from "./pages/AmendmentPage"
 import AuthPage from "./pages/AuthPage"
 import ClienteProyectoPage from "./pages/ClienteProyectoPage"
@@ -36,7 +30,6 @@ import RegistroWizardPage from "./pages/RegistroWizardPage"
 import SetupPage from "./pages/SetupPage"
 import SquadsPage from "./pages/SquadsPage"
 import TesoreriaPage from "./pages/TesoreriaPage"
-import { RoomApp } from "./features/rooms/RoomApp"
 import { demoMode } from "./providers/WalletProvider"
 
 function App() {
@@ -85,11 +78,6 @@ function App() {
 		</PerspectivaProvider>
 	)
 }
-
-const enlaceNav =
-	"flex min-h-11 items-center rounded-control border-s-[3px] px-3 py-2 text-sm font-semibold no-underline hover:bg-panel hover:text-texto-inverso"
-const estadoNav = (activo: boolean) =>
-	`${enlaceNav} ${activo ? "border-accion bg-panel text-texto-inverso" : "border-transparent text-texto-inverso-suave"}`
 
 function Navegacion({ cerrar }: { cerrar?: () => void }) {
 	const { rol } = usePerspectiva()
@@ -232,96 +220,18 @@ function Navegacion({ cerrar }: { cerrar?: () => void }) {
 	)
 }
 
-function Marca({ cerrar }: { cerrar?: () => void }) {
-	return (
-		<Link
-			to="/"
-			className="inline-flex items-center gap-2 font-marca text-xl font-medium text-texto-inverso no-underline lateral:mx-2"
-			onClick={cerrar}
-		>
-			<span
-				className="grid size-8 place-items-center rounded-control bg-accion text-accion-texto"
-				aria-hidden="true"
-			>
-				A
-			</span>
-			Adenda
-		</Link>
-	)
-}
-
 function AppLayout() {
-	const [menu, setMenu] = useState(false)
 	const { rol } = usePerspectiva()
-	const cerrar = () => setMenu(false)
 	const rolInfo = ROLES_PERSPECTIVA[rol]
-
 	return (
-		<div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-fondo font-app text-texto lateral:grid-cols-[248px_minmax(0,1fr)] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-foco">
-			<a
-				className="sr-only z-[301] rounded-control bg-superficie px-4 py-2 text-texto focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-				href="#contenido"
-			>
-				Saltar al contenido
-			</a>
-			<aside className="sticky top-0 hidden h-dvh overflow-auto bg-navegacion px-3 py-6 lateral:block">
-				<Marca />
-				<Navegacion />
-			</aside>
-			<div className="flex min-w-0 flex-col">
-				<header
-					className="min-h-16 bg-superficie lateral:flex lateral:items-center lateral:justify-between lateral:gap-2 lateral:px-8 lateral:py-2"
-					onKeyDown={(evento) => {
-						if (evento.key === "Escape" && menu) {
-							cerrar()
-							evento.currentTarget
-								.querySelector<HTMLButtonElement>(
-									"[aria-controls='menu-adenda']",
-								)
-								?.focus()
-						}
-					}}
-				>
-					<span className="hidden text-sm font-semibold text-texto-secundario lateral:block">
-						Espacio de trabajo · {rolInfo.etiqueta} ({rolInfo.descripcion})
-					</span>
-					<div className="flex min-h-16 items-center justify-between bg-navegacion px-4 py-2 lateral:hidden">
-						<Marca cerrar={cerrar} />
-						<button
-							type="button"
-							className="min-h-11 rounded-control border-panel bg-panel text-texto-inverso hover:bg-navegacion"
-							aria-expanded={menu}
-							aria-controls="menu-adenda"
-							onClick={() => setMenu(!menu)}
-						>
-							Menú
-						</button>
-					</div>
-					<div
-						id="menu-adenda"
-						className="bg-navegacion px-3 pb-3 lateral:hidden"
-						hidden={!menu}
-					>
-						<Navegacion cerrar={cerrar} />
-					</div>
-					<div className="flex min-w-0 justify-end px-4 py-2 lateral:p-0 [&_.connect-account]:flex-wrap [&_[role=listbox]]:max-w-[calc(100vw-2rem)]">
-						<ConnectAccount />
-					</div>
-				</header>
-				<main
-					id="contenido"
-					className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-8 lateral:py-8"
-					tabIndex={-1}
-				>
-					<Outlet />
-				</main>
-				{import.meta.env.DEV && (
-					<footer className="p-4">
-						<ActorSwitcher />
-					</footer>
-				)}
-			</div>
-		</div>
+		<MarcoAdenda
+			titulo={`Espacio de trabajo · ${rolInfo.etiqueta} (${rolInfo.descripcion})`}
+			navegacion={(cerrar) => <Navegacion cerrar={cerrar} />}
+			cuenta={<ConnectAccount />}
+			pie={import.meta.env.DEV ? <ActorSwitcher /> : undefined}
+		>
+			<Outlet />
+		</MarcoAdenda>
 	)
 }
 

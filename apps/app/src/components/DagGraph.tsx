@@ -14,6 +14,9 @@ export interface DagGraphProps {
 	nodes: readonly NodeView[]
 	selectedNodeId?: bigint | null
 	onSelectNode: (nodeId: bigint) => void
+	titles?: Record<string, string>
+	assetSymbol?: string
+	subtitle?: string
 }
 
 const SEMAPHORE_HEX: Record<
@@ -46,7 +49,14 @@ export const DagGraph: FC<DagGraphProps> = ({
 	nodes,
 	selectedNodeId,
 	onSelectNode,
+	titles,
+	assetSymbol,
+	subtitle,
 }) => {
+	const formatAmount = (amount: bigint) =>
+		assetSymbol
+			? `${formatUsdc(amount, { compact: true }).replace("$", "")} ${assetSymbol}`
+			: formatUsdc(amount, { compact: true })
 	const layoutResult = useMemo(() => {
 		try {
 			return {
@@ -107,12 +117,12 @@ export const DagGraph: FC<DagGraphProps> = ({
 		<section className={`${panel} grid min-w-0 gap-4 md:p-6`}>
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div>
-					<h2 className="m-0 font-marca text-lg font-bold text-texto">
-						Mapa de entregables (DAG)
+					<h2 className="m-0 font-marca text-lg font-normal text-texto">
+						Mapa de entregables
 					</h2>
-					<p className="mt-1 mb-0 text-sm text-texto-secundario">
-						Haz clic en cualquier nodo para ver historial o editar sus metadatos
-						locales.
+					<p className="mt-1 mb-0 text-xs text-texto-secundario">
+						{subtitle ??
+							"Haz clic en cualquier nodo para ver historial o editar sus metadatos locales."}
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-3 text-xs text-texto-secundario">
@@ -135,7 +145,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 				</div>
 			</div>
 
-			<div className="overflow-x-auto rounded-control border border-borde bg-fondo p-2">
+			<div className="overflow-x-auto bg-fondo-niebla/60 p-3">
 				<svg
 					width={width}
 					height={height}
@@ -179,7 +189,10 @@ export const DagGraph: FC<DagGraphProps> = ({
 						const sem = getNodeSemaphore(node)
 						const palette = SEMAPHORE_HEX[sem]
 						const meta = getNodeMeta(projectId, node.id)
-						const title = meta?.title || `Entregable #${node.id.toString()}`
+						const title =
+							titles?.[node.id.toString()] ||
+							meta?.title ||
+							`Entregable #${node.id.toString()}`
 						const isSelected =
 							selectedNodeId != null && selectedNodeId === node.id
 						const statusLabel = STATUS_ES[node.status] ?? node.status
@@ -192,7 +205,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 								onClick={() => onSelectNode(node.id)}
 								role="button"
 								tabIndex={0}
-								aria-label={`Nodo ${gNode.id}: ${title}, ${formatUsdc(node.amount, { compact: true })}, ${statusLabel}`}
+								aria-label={`Nodo ${gNode.id}: ${title}, ${formatAmount(node.amount)}, ${statusLabel}`}
 								onKeyDown={(e) => {
 									if (e.key === "Enter" || e.key === " ") {
 										e.preventDefault()
@@ -204,7 +217,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 									width={gNode.width}
 									height={gNode.height}
 									rx={0}
-									ry={10}
+									ry={0}
 									fill={palette.bg}
 									stroke={isSelected ? "#6746bd" : palette.border}
 									strokeWidth={isSelected ? 2.5 : 1.5}
@@ -252,7 +265,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 									fill="#171625"
 									fontFamily="Azeret Mono, ui-monospace, monospace"
 								>
-									{formatUsdc(node.amount, { compact: true })}
+									{formatAmount(node.amount)}
 								</text>
 								<text
 									x={gNode.width - 12}
@@ -265,7 +278,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 									{node.blocked
 										? "Bloqueado"
 										: node.status === "Draft" && node.funded_amount > 0n
-											? `${formatUsdc(node.funded_amount, { compact: true })} fond.`
+											? `${formatAmount(node.funded_amount)} fond.`
 											: node.status === "Released"
 												? "Liberado"
 												: ""}

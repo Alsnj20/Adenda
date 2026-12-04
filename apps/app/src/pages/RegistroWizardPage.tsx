@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import { LogoAdenda } from "../components/LogoAdenda"
 import { PasoBoveda } from "../features/crear-proyecto/PasoBoveda"
 import { PasoEntregables } from "../features/crear-proyecto/PasoEntregables"
 import { PasoParametros } from "../features/crear-proyecto/PasoParametros"
@@ -37,11 +38,8 @@ export default function RegistroWizardPage() {
 							to="/"
 							className="inline-flex items-center gap-2 font-marca text-lg font-medium text-texto no-underline"
 						>
-							<span
-								className="grid size-8 place-items-center rounded-control bg-accion text-accion-texto"
-								aria-hidden="true"
-							>
-								A
+							<span className="grid size-8 place-items-center bg-navegacion">
+								<LogoAdenda className="h-5" />
 							</span>
 							Adenda
 						</Link>

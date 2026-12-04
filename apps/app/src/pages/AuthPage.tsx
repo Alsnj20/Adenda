@@ -1,6 +1,7 @@
 import { connectWallet, stellarNetwork } from "@stellar-scaffold/app-lib"
 import { type FormEvent, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import { LogoAdenda } from "../components/LogoAdenda"
 import {
 	ROLES_PERSPECTIVA,
 	type RolPerspectiva,
@@ -86,12 +87,7 @@ export default function AuthPage() {
 					to="/"
 					className="inline-flex w-fit items-center gap-2 font-marca text-xl font-medium text-texto-inverso no-underline"
 				>
-					<span
-						className="grid size-8 place-items-center rounded-control bg-accion text-accion-texto"
-						aria-hidden="true"
-					>
-						A
-					</span>
+					<LogoAdenda />
 					Adenda
 				</Link>
 

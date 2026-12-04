@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom"
+import { LogoAdenda } from "../components/LogoAdenda"
 import { SeccionesLanding } from "../features/publico/SeccionesLanding"
 import { botonPrimario } from "../styles/controles"
 
@@ -15,12 +16,7 @@ export default function LandingPage({
 						to="/"
 						className="inline-flex items-center gap-2 font-marca text-lg font-medium text-texto-inverso no-underline"
 					>
-						<span
-							className="grid size-8 place-items-center rounded-control bg-accion font-semibold text-accion-texto"
-							aria-hidden="true"
-						>
-							A
-						</span>
+						<LogoAdenda />
 						Adenda
 					</Link>
 
@@ -178,12 +174,7 @@ export default function LandingPage({
 							to="/"
 							className="inline-flex items-center gap-2 font-marca text-lg font-medium text-texto-inverso no-underline"
 						>
-							<span
-								className="grid size-8 place-items-center bg-accion font-semibold text-accion-texto"
-								aria-hidden="true"
-							>
-								A
-							</span>
+							<LogoAdenda />
 							Adenda
 						</Link>
 						<span className="font-etiqueta text-[10px] tracking-wider text-accion">

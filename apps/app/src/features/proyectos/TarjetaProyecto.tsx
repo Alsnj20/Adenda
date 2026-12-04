@@ -1,3 +1,4 @@
+import { type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { formatBps, formatUsdc, shortAddr } from "../../lib/adenda-format"
 import { enlaceAccion, panel } from "../../styles/controles"
@@ -32,23 +33,37 @@ export function TarjetaProyecto({ item, nombre, cliente, ahora }: Props) {
 	const vence = proximoVencimiento(item, ahora)
 	const cobertura = Math.min(10_000, Math.max(0, tablero.coverage_bps))
 	return (
-		<article className={`${panel} flex min-w-0 flex-col gap-4`}>
-			<header className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h3 className="m-0 font-marca text-lg font-bold wrap-anywhere">
-						{nombre}
-					</h3>
-					<p className="m-0 text-sm text-texto-secundario">
-						#{id.toString()} · v{tablero.version.toString()} ·{" "}
-						{cliente || shortAddr(proyecto.funder)}
-					</p>
+		<MarcoTarjetaProyecto
+			nombre={nombre}
+			detalle={`#${id.toString()} · v${tablero.version.toString()} · ${cliente || shortAddr(proyecto.funder)}`}
+			estado={ESTADOS[estado]}
+			claseEstado={coloresEstado[estado]}
+			pie={
+				vence && (
+					<span className="text-sm text-texto-secundario">
+						Vence el {fechaBreve(vence.deadline)}
+					</span>
+				)
+			}
+			acciones={
+				<div className="ms-auto flex flex-wrap gap-x-4 text-texto">
+					{item.adenda && estado !== "cancelado" && (
+						<Link
+							className={`${enlaceAccion} text-texto no-underline`}
+							to={rutaAdenda(id, item.adenda.id)}
+						>
+							Ver adenda
+						</Link>
+					)}
+					<Link
+						className={`${enlaceAccion} text-texto no-underline`}
+						to={rutaProyecto(id)}
+					>
+						Ver proyecto <span aria-hidden="true">→</span>
+					</Link>
 				</div>
-				<span
-					className={`rounded-control px-2 py-1 text-xs font-semibold ${coloresEstado[estado]}`}
-				>
-					{ESTADOS[estado]}
-				</span>
-			</header>
+			}
+		>
 			{estado !== "cancelado" && (
 				<>
 					<dl className="m-0 grid grid-cols-2 gap-4 text-sm tabular-nums [&_dd]:m-0 [&_dd]:font-marca [&_dd]:text-lg [&_dd]:font-bold [&_dd]:wrap-anywhere [&_dt]:text-texto-secundario">
@@ -77,28 +92,53 @@ export function TarjetaProyecto({ item, nombre, cliente, ahora }: Props) {
 					)}
 				</>
 			)}
-			<footer className="mt-auto flex flex-wrap items-center justify-between gap-1 border-t border-borde">
-				{vence && (
-					<span className="m-0 text-sm text-texto-secundario">
-						Vence el {fechaBreve(vence.deadline)}
-					</span>
-				)}
-				<div className="ms-auto flex flex-wrap gap-x-4 text-texto">
-					{item.adenda && estado !== "cancelado" && (
-						<Link
-							className={`${enlaceAccion} text-texto no-underline`}
-							to={rutaAdenda(id, item.adenda.id)}
-						>
-							Ver adenda
-						</Link>
+		</MarcoTarjetaProyecto>
+	)
+}
+
+export function MarcoTarjetaProyecto({
+	nombre,
+	detalle,
+	estado,
+	claseEstado,
+	insignia,
+	pie,
+	acciones,
+	children,
+}: {
+	nombre: string
+	detalle?: string
+	estado: string
+	claseEstado: string
+	insignia?: ReactNode
+	pie?: ReactNode
+	acciones: ReactNode
+	children?: ReactNode
+}) {
+	return (
+		<article className={`${panel} flex h-full min-w-0 flex-col gap-4`}>
+			<header className="flex flex-wrap items-start justify-between gap-3">
+				<div className="min-w-0">
+					<h3 className="m-0 font-marca text-lg font-bold wrap-anywhere">
+						{nombre}
+					</h3>
+					{detalle && (
+						<p className="m-0 text-sm text-texto-secundario">{detalle}</p>
 					)}
-					<Link
-						className={`${enlaceAccion} text-texto no-underline`}
-						to={rutaProyecto(id)}
-					>
-						Ver proyecto <span aria-hidden="true">→</span>
-					</Link>
 				</div>
+				<div className="flex flex-wrap items-center gap-1.5">
+					{insignia}
+					<span
+						className={`rounded-control px-2 py-1 text-xs font-semibold ${claseEstado}`}
+					>
+						{estado}
+					</span>
+				</div>
+			</header>
+			{children}
+			<footer className="mt-auto flex flex-wrap items-center justify-between gap-1 border-t border-borde">
+				{pie}
+				{acciones}
 			</footer>
 		</article>
 	)
