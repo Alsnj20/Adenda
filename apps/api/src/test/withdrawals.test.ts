@@ -1,4 +1,10 @@
 import { describe, expect, test } from "bun:test"
+import {
+	Account,
+	Keypair,
+	Operation,
+	TransactionBuilder,
+} from "@stellar/stellar-sdk"
 import { Hono } from "hono"
 import { appOrigin } from "../auth"
 import { requireSession } from "../http/auth-middleware"
@@ -35,11 +41,41 @@ function sessions(): Map<string, FakeSession> {
 	])
 }
 
+const anchorServerKeys = Keypair.random()
+
 /** Mutable Polaris-like stub: status advances as the test drives it. */
-function makeAnchorStub(initial: { status?: string } = {}) {
+function makeAnchorStub(
+	initial: { status?: string; badChallenge?: boolean } = {},
+) {
 	const state = {
 		status: initial.status ?? "incomplete",
 		interactiveCalls: 0,
+		authPosts: 0,
+		authSeen: false,
+	}
+	const buildChallenge = (expired: boolean): string => {
+		const tx = new TransactionBuilder(
+			new Account(anchorServerKeys.publicKey(), "-1"),
+			{ fee: "100", networkPassphrase: TESTNET },
+		)
+			.addOperation(
+				Operation.manageData({
+					name: "testanchor.stellar.org auth",
+					value: "",
+					source: anchorServerKeys.publicKey(),
+				}),
+			)
+			.addOperation(
+				Operation.manageData({
+					name: "web_auth_domain",
+					value: "testanchor.stellar.org",
+					source: anchorServerKeys.publicKey(),
+				}),
+			)
+			.setTimeout(expired ? -3600 : 300)
+			.build()
+		tx.sign(anchorServerKeys)
+		return String(tx.toEnvelope().toXDR("base64"))
 	}
 	const stub = async (input: string, init?: RequestInit): Promise<Response> => {
 		const url = String(input)
@@ -48,12 +84,31 @@ function makeAnchorStub(initial: { status?: string } = {}) {
 				status,
 				headers: { "Content-Type": "application/json" },
 			})
+		const bearerOk = (): boolean => {
+			const headers = (init?.headers ?? {}) as Record<string, string>
+			return headers.Authorization === "Bearer stub-sep10-jwt"
+		}
 		if (url.endsWith("/.well-known/stellar.toml")) {
 			return new Response(
 				`TRANSFER_SERVER_SEP0024 = "https://anchor.demo/sep24"\n` +
+					`WEB_AUTH_ENDPOINT = "https://testanchor.stellar.org/auth"\n` +
+					`SIGNING_KEY = "${anchorServerKeys.publicKey()}"\n` +
 					`NETWORK_PASSPHRASE = "${TESTNET}"\n`,
 				{ status: 200 },
 			)
+		}
+		if (url.startsWith("https://testanchor.stellar.org/auth?account=")) {
+			return json({
+				transaction: buildChallenge(initial.badChallenge === true),
+				network_passphrase: TESTNET,
+			})
+		}
+		if (
+			url === "https://testanchor.stellar.org/auth" &&
+			init?.method === "POST"
+		) {
+			state.authPosts += 1
+			return json({ token: "stub-sep10-jwt" })
 		}
 		if (url.endsWith("/sep24/info")) {
 			return json({
@@ -63,6 +118,10 @@ function makeAnchorStub(initial: { status?: string } = {}) {
 		}
 		if (url.endsWith("/sep24/transactions/withdraw/interactive")) {
 			state.interactiveCalls += 1
+			if (!bearerOk()) {
+				return json({ type: "authentication_required" }, 401)
+			}
+			state.authSeen = true
 			const assetCode =
 				init?.body instanceof FormData
 					? init.body.get("asset_code")
@@ -79,6 +138,10 @@ function makeAnchorStub(initial: { status?: string } = {}) {
 			})
 		}
 		if (url.includes("/sep24/transaction")) {
+			if (!bearerOk()) {
+				return json({ type: "authentication_required" }, 401)
+			}
+			state.authSeen = true
 			return json({
 				transaction: {
 					id: "tx-demo-1",
@@ -366,6 +429,42 @@ describe("withdrawals routes (stub anchor hermético)", () => {
 				}),
 			)
 			expect(res.status).toBe(404)
+		})
+	})
+
+	test("initiate realiza SEP-10 y envía Bearer al anchor", async () => {
+		await withTestDb(async ({ sql }) => {
+			const { stub, state } = makeAnchorStub()
+			const app = mount(sql, { anchorFetch: stub })
+			const res = await app.request(
+				req("/api/withdrawals", {
+					session: "user",
+					body: { amount: "5", asset_code: "USDC" },
+				}),
+			)
+			expect(res.status).toBe(201)
+			expect(state.authPosts).toBe(1)
+			expect(state.authSeen).toBe(true)
+			const rows = await sql<{ details: unknown }[]>`
+				SELECT details FROM anchor_withdrawals`
+			expect(JSON.stringify(rows[0]?.details)).toContain("stub-sep10-jwt")
+		})
+	})
+
+	test("challenge expirado mapea a 502 y marca failed", async () => {
+		await withTestDb(async ({ sql }) => {
+			const { stub } = makeAnchorStub({ badChallenge: true })
+			const app = mount(sql, { anchorFetch: stub })
+			const res = await app.request(
+				req("/api/withdrawals", {
+					session: "user",
+					body: { amount: "5" },
+				}),
+			)
+			expect(res.status).toBe(502)
+			const rows = await sql<{ status: string }[]>`
+				SELECT status FROM anchor_withdrawals`
+			expect(rows[0]?.status).toBe("failed")
 		})
 	})
 })

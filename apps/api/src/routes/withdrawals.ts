@@ -4,6 +4,7 @@ import { type AppEnv, isUuid, readJsonBody, str } from "../http/context"
 import { AdendaApiError } from "../http/errors"
 import type { ApiEnv } from "../lib/env"
 import {
+	AnchorAuthError,
 	type AnchorFetch,
 	type AnchorWithdrawalStatus,
 	assertAnchorDomainAllowed,
@@ -12,6 +13,7 @@ import {
 	discoverSep24Server,
 	fetchAnchorInfo,
 	fetchAnchorTransaction,
+	fetchSep10Token,
 	mapSep24Status,
 	parseAmountToStroops,
 	postInteractiveWithdraw,
@@ -120,6 +122,11 @@ export function createWithdrawalRoutes(
 			const info = await fetchAnchorInfo(server, deps?.anchorFetch)
 			const amountDecimal = Number(stroops) / 10_000_000
 			assertWithdrawRange(info, assetCode, amountDecimal)
+			const { token } = await fetchSep10Token(
+				domain,
+				guardEnv.NETWORK_PASSPHRASE,
+				deps?.anchorFetch,
+			)
 			const interactive = await postInteractiveWithdraw(
 				server,
 				{
@@ -127,14 +134,14 @@ export function createWithdrawalRoutes(
 					amount: stroopsToAmount(stroops),
 					...(account ? { account } : {}),
 				},
-				{ fetchFn: deps?.anchorFetch },
+				{ fetchFn: deps?.anchorFetch, authToken: token },
 			)
 			const [updated] = await sql<WithdrawalRow[]>`
 				UPDATE anchor_withdrawals
 				SET anchor_transaction_id = ${interactive.id},
 					interactive_url = ${interactive.url},
 					status = 'incomplete',
-					details = ${JSON.stringify({ server })}::jsonb,
+					details = ${JSON.stringify({ server, sep10Token: token })}::text::jsonb,
 					updated_at = now()
 				WHERE withdrawal_id = ${created.withdrawal_id} AND user_id = ${user.userId}
 				RETURNING *`
@@ -146,6 +153,9 @@ export function createWithdrawalRoutes(
 			await sql`
 				UPDATE anchor_withdrawals SET status = 'failed', updated_at = now()
 				WHERE withdrawal_id = ${created.withdrawal_id} AND user_id = ${user.userId}`
+			if (err instanceof AnchorAuthError) {
+				throw new AdendaApiError(502, err.message)
+			}
 			throw err
 		}
 	})
@@ -179,11 +189,30 @@ export function createWithdrawalRoutes(
 		if (!row.anchor_transaction_id || row.status === "failed") {
 			return c.json({ withdrawal: toJson(row) })
 		}
+		const details = (row.details ?? {}) as {
+			server?: string
+			sep10Token?: string
+		}
 		const server =
-			(row.details as { server?: string } | null)?.server ??
+			details.server ??
 			(await discoverSep24Server(row.anchor_domain, deps?.anchorFetch))
+		const authToken =
+			details.sep10Token ||
+			(
+				await fetchSep10Token(
+					row.anchor_domain,
+					guardEnv.NETWORK_PASSPHRASE,
+					deps?.anchorFetch,
+				)
+			).token
 		const tx = await fetchAnchorTransaction(server, row.anchor_transaction_id, {
 			fetchFn: deps?.anchorFetch,
+			authToken,
+		}).catch((err: unknown) => {
+			if (err instanceof AnchorAuthError) {
+				throw new AdendaApiError(502, err.message)
+			}
+			throw err
 		})
 		const mapped = mapSep24Status(tx.status)
 		const [updated] = await sql<WithdrawalRow[]>`
@@ -194,7 +223,7 @@ export function createWithdrawalRoutes(
 					anchorStatus: tx.status,
 					withdrawAnchorAccount: tx.withdrawAnchorAccount,
 					amountIn: tx.amountIn,
-				})}::jsonb,
+				})}::text::jsonb,
 				updated_at = now()
 			WHERE withdrawal_id = ${row.withdrawal_id} AND user_id = ${user.userId}
 			RETURNING *`

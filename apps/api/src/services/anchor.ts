@@ -1,4 +1,9 @@
-import { StrKey } from "@stellar/stellar-sdk"
+import {
+	Keypair,
+	StrKey,
+	type Transaction,
+	TransactionBuilder,
+} from "@stellar/stellar-sdk"
 import { AdendaApiError } from "../http/errors"
 import type { ApiEnv } from "../lib/env"
 
@@ -98,8 +103,8 @@ export function parseTransferServerSep24(toml: string): string | null {
 	return server?.startsWith("https://") ? server : null
 }
 
-/** SEP-1 discovery: resolves the SEP-24 transfer server for an anchor domain. */
-export async function discoverSep24Server(
+/** Fetches the raw stellar.toml for an allowlisted anchor domain. */
+export async function fetchAnchorToml(
 	domain: string,
 	fetchFn: AnchorFetch = defaultFetch,
 ): Promise<string> {
@@ -118,7 +123,17 @@ export async function discoverSep24Server(
 			`El anchor ${domain} no publicó stellar.toml (${res.status}).`,
 		)
 	}
-	const server = parseTransferServerSep24(await res.text())
+	return res.text()
+}
+
+/** SEP-1 discovery: resolves the SEP-24 transfer server for an anchor domain. */
+export async function discoverSep24Server(
+	domain: string,
+	fetchFn: AnchorFetch = defaultFetch,
+): Promise<string> {
+	const server = parseTransferServerSep24(
+		await fetchAnchorToml(domain, fetchFn),
+	)
 	if (!server) {
 		throw new AdendaApiError(
 			502,
@@ -126,6 +141,163 @@ export async function discoverSep24Server(
 		)
 	}
 	return server
+}
+
+/** Extracts WEB_AUTH_ENDPOINT from a stellar.toml document. */
+export function parseWebAuthEndpoint(toml: string): string | null {
+	const match = toml.match(/^\s*WEB_AUTH_ENDPOINT\s*=\s*"([^"]+)"/m)
+	const endpoint = match?.[1]?.trim()?.replace(/\/+$/, "")
+	return endpoint?.startsWith("https://") ? endpoint : null
+}
+
+/** Extracts the first SIGNING_KEY from a stellar.toml document. */
+export function parseAnchorSigningKey(toml: string): string | null {
+	const match = toml.match(/^\s*SIGNING_KEY\s*=\s*"([^"]+)"/m)
+	const key = match?.[1]?.trim() ?? ""
+	return /^G[A-Z2-7]{55}$/.test(key) ? key : null
+}
+
+export interface Sep10Token {
+	token: string
+	clientAccount: string
+}
+
+/**
+ * SEP-10 Web Authentication against the anchor.
+ * Demo-grade: the challenge is signed with an ephemeral keypair (the anchor
+ * binds the interactive session to it; the user's real wallet pays inside the
+ * popup). Production must SEP-10 with the user's own wallet instead.
+ */
+export async function fetchSep10Token(
+	domain: string,
+	networkPassphrase: string,
+	fetchFn: AnchorFetch = defaultFetch,
+): Promise<Sep10Token> {
+	const toml = await fetchAnchorToml(domain, fetchFn)
+	const endpoint = parseWebAuthEndpoint(toml)
+	const serverKey = parseAnchorSigningKey(toml)
+	if (!endpoint || !serverKey) {
+		throw new AdendaApiError(
+			502,
+			`El anchor ${domain} no anuncia SEP-10 (WEB_AUTH_ENDPOINT/SIGNING_KEY).`,
+		)
+	}
+	if (new URL(endpoint).hostname !== domain) {
+		throw new AdendaApiError(
+			502,
+			`WEB_AUTH_ENDPOINT fuera del dominio ${domain}.`,
+		)
+	}
+	const client = Keypair.random()
+	const clientAccount = client.publicKey()
+	let res: Response
+	try {
+		res = await fetchFn(
+			`${endpoint}?account=${encodeURIComponent(clientAccount)}`,
+			{ headers: { Accept: "application/json" } },
+		)
+	} catch {
+		throw new AdendaApiError(502, `SEP-10 sin respuesta de ${domain}.`)
+	}
+	if (!res.ok) {
+		throw new AdendaApiError(502, `SEP-10 challenge rechazado (${res.status}).`)
+	}
+	const challenge = asRecord(await res.json().catch(() => null))
+	const challengeXdr =
+		typeof challenge?.transaction === "string" ? challenge.transaction : ""
+	const tx = readChallengeTx(challengeXdr, networkPassphrase, serverKey)
+	tx.sign(client)
+	const envelope = String(tx.toEnvelope().toXDR("base64"))
+	let tokenRes: Response
+	try {
+		tokenRes = await fetchFn(endpoint, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json",
+			},
+			body: JSON.stringify({ transaction: envelope }),
+		})
+	} catch {
+		throw new AdendaApiError(502, `SEP-10 sin respuesta de ${domain}.`)
+	}
+	if (!tokenRes.ok) {
+		throw new AdendaApiError(
+			502,
+			`SEP-10 token rechazado (${tokenRes.status}).`,
+		)
+	}
+	const payload = asRecord(await tokenRes.json().catch(() => null))
+	const token = typeof payload?.token === "string" ? payload.token : ""
+	if (!token) {
+		throw new AdendaApiError(502, "SEP-10: el anchor no devolvió token.")
+	}
+	return { token, clientAccount }
+}
+
+/** Parses and validates a SEP-10 challenge transaction (demo scope). */
+function readChallengeTx(
+	challengeXdr: string,
+	networkPassphrase: string,
+	serverKey: string,
+): Transaction {
+	if (!challengeXdr) {
+		throw new AdendaApiError(502, "SEP-10: challenge vacío.")
+	}
+	let tx: Transaction
+	try {
+		tx = TransactionBuilder.fromXDR(
+			challengeXdr,
+			networkPassphrase,
+		) as Transaction
+	} catch {
+		throw new AdendaApiError(502, "SEP-10: challenge inválido.")
+	}
+	if (tx.source !== serverKey) {
+		throw new AdendaApiError(502, "SEP-10: challenge no emitido por el anchor.")
+	}
+	if (tx.sequence !== "0") {
+		throw new AdendaApiError(502, "SEP-10: secuencia de challenge inválida.")
+	}
+	const now = Math.floor(Date.now() / 1000)
+	const minTime = Number(tx.timeBounds?.minTime ?? 0)
+	const maxTime = Number(tx.timeBounds?.maxTime ?? 0)
+	if (!(minTime <= now && now <= maxTime)) {
+		throw new AdendaApiError(502, "SEP-10: challenge expirado.")
+	}
+	const ops = tx.operations as unknown as {
+		type?: unknown
+		name?: unknown
+		source?: unknown
+	}[]
+	const [firstOp, secondOp] = ops
+	if (
+		!firstOp ||
+		firstOp.type !== "manageData" ||
+		typeof firstOp.name !== "string" ||
+		!firstOp.name.endsWith(" auth")
+	) {
+		throw new AdendaApiError(502, "SEP-10: challenge con formato inesperado.")
+	}
+	if (
+		!secondOp ||
+		secondOp.type !== "manageData" ||
+		secondOp.name !== "web_auth_domain" ||
+		secondOp.source !== serverKey
+	) {
+		throw new AdendaApiError(
+			502,
+			"SEP-10: challenge sin web_auth_domain del anchor.",
+		)
+	}
+	const signature = tx.signatures[0]?.signature
+	if (
+		!signature ||
+		!Keypair.fromPublicKey(serverKey).verify(tx.hash(), signature)
+	) {
+		throw new AdendaApiError(502, "SEP-10: firma del anchor inválida.")
+	}
+	return tx
 }
 
 /** GET {server}/info — validates the asset is enabled for SEP-24 withdrawal. */
