@@ -18,3 +18,17 @@
 # Pinned image traefik:v3.4 in docker-compose.yml; depends_on api+frontend (started).
  # Preflight: `docker compose config` must show traefik with 127.0.0.1:8080:8080.
  # WS/HMR: no extra config — Traefik passes Connection: Upgrade through by default.
+
+# Dev vs prod (do not mix them).
+# Dev (traefik.yml + dynamic.yml, file provider): entrypoint web :8080 on
+# 127.0.0.1, routes hardcoded to service URLs in dynamic.yml (hot-reload via
+# watch: true). Compose file cannot inject env into the file provider, which is
+# fine for dev (fixed ports, no TLS).
+# Prod (traefik.prod.yml, DOCKER provider): entrypoints web :80 (redirects to
+# websecure) + websecure :443 with `--entrypoints.websecure.http.tls.certresolver=le`
+# default; routers come from compose LABELS so the Host rule is env-driven
+# (Host(`${APP_HOST}`)) — impossible with the file provider. Routers:
+# adenda-api (Host + PathPrefix(`/api`), priority 100 -> api:3001) beats
+# adenda-app (Host only, priority 10 -> frontend:80); /api is NOT stripped
+# (api already serves /api*). LE account email arrives via compose command
+# flag; LE state persists in the adenda_prod_letsencrypt volume.

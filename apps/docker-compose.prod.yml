@@ -1,0 +1,144 @@
+# Adenda PROD stack (single VPS): traefik (TLS) -> frontend (:80) + api (/api*).
+# Single origin https://${APP_HOST}. No dev servers, no published db ports,
+# no mailpit/pgadmin. Backend env comes ONLY from .env.prod (REQUIRED, no dev
+# defaults): always pass --env-file .env.prod so compose interpolation
+# (Host rule, DATABASE_URL) reads the same file the containers receive.
+# Frontend PUBLIC_* arrive as build.args (baked by vite at build).
+# Up: `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build`.
+name: adenda-prod
+
+services:
+  traefik:
+    image: traefik:v3.4
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/traefik/traefik.prod.yml:/etc/traefik/traefik.yml:ro
+      - adenda_prod_letsencrypt:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+      - "--certificatesresolvers.le.acme.email=${ACME_EMAIL}"
+      - "--entrypoints.websecure.http.tls.certresolver=le"
+    depends_on:
+      api:
+        condition: service_started
+      frontend:
+        condition: service_started
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # NO ports published: reachable only inside the compose network.
+    env_file:
+      - path: .env.prod
+        required: true
+    volumes:
+      - adenda_prod_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:prod
+    env_file:
+      - path: .env.prod
+        required: true
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["bun", "src/entries/migrate.ts"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:prod
+    restart: unless-stopped
+    # NO ports: ingress only through Traefik.
+    env_file:
+      - path: .env.prod
+        required: true
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.adenda-api.rule=Host(`${APP_HOST}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.adenda-api.entrypoints=websecure"
+      - "traefik.http.routers.adenda-api.tls.certresolver=le"
+      - "traefik.http.routers.adenda-api.priority=100"
+      - "traefik.http.services.adenda-api.loadbalancer.server.port=3001"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3001/api/health').then((r) => { if (!r.ok) process.exit(1) })"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  bell-relayer:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: adenda-api:prod
+    restart: unless-stopped
+    # NO ports: indexer only, talks to Stellar RPC + postgres.
+    env_file:
+      - path: .env.prod
+        required: true
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      BELL_START_LEDGER: ${BELL_START_LEDGER:-}
+      BELL_BATCH_LIMIT: ${BELL_BATCH_LIMIT:-100}
+      BELL_POLL_INTERVAL_MS: ${BELL_POLL_INTERVAL_MS:-5000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["bun", "src/worker/index.ts"]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+      args:
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-}
+        PUBLIC_STELLAR_NETWORK: ${PUBLIC_STELLAR_NETWORK:-TESTNET}
+        PUBLIC_STELLAR_RPC_URL: ${PUBLIC_STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
+        PUBLIC_STELLAR_NETWORK_PASSPHRASE: ${PUBLIC_STELLAR_NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}
+        PUBLIC_ADENDA_CONTRACT_ID: ${PUBLIC_ADENDA_CONTRACT_ID:-CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL}
+        PUBLIC_USDC_CONTRACT_ID: ${PUBLIC_USDC_CONTRACT_ID:-CCVLCJ5EGACGETHTLR6QXXGQMJIRYDWHDYIY6WOHOBQE23EBR2KWHSPQ}
+        PUBLIC_PAYMENT_ASSET_SYMBOL: ${PUBLIC_PAYMENT_ASSET_SYMBOL:-XLM}
+    image: adenda-app:prod
+    restart: unless-stopped
+    # NO ports: ingress only through Traefik (static nginx, no runtime env).
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.adenda-app.rule=Host(`${APP_HOST}`)"
+      - "traefik.http.routers.adenda-app.entrypoints=websecure"
+      - "traefik.http.routers.adenda-app.tls.certresolver=le"
+      - "traefik.http.routers.adenda-app.priority=10"
+      - "traefik.http.services.adenda-app.loadbalancer.server.port=80"
+
+volumes:
+  adenda_prod_pgdata:
+  adenda_prod_letsencrypt:

@@ -1,0 +1,28 @@
+# Adenda PROD static config: Let's Encrypt (HTTP-01 on :80), everything on :443.
+# Docker provider (compose labels) — NO file provider here, unlike dev.
+# ACME account email is injected by the compose command
+# (--certificatesresolvers.le.acme.email=${ACME_EMAIL}); LE state persists in
+# the adenda_prod_letsencrypt volume mounted at /letsencrypt.
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+
+providers:
+  docker:
+    exposedByDefault: false
+
+certificatesResolvers:
+  le:
+    acme:
+      # Placeholder: overridden by the compose command flag above.
+      email: acme@example.com
+      storage: /letsencrypt/acme.json
+      httpChallenge:
+        entryPoint: web
