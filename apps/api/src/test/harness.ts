@@ -101,7 +101,7 @@ export async function bootPgliteSql(): Promise<TestDb> {
 	return { db, sql: toTestSql(db) }
 }
 
-/** Boots an empty in-process Postgres WITH all migrations (001-005) applied. */
+/** Boots an empty in-process Postgres WITH all migrations (001-006) applied. */
 export async function bootTestDb(): Promise<TestDb> {
 	const testDb = await bootPgliteSql()
 	await runMigrations(testDb.sql)

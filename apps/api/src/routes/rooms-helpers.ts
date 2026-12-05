@@ -115,12 +115,20 @@ export async function getRoom(
 
 export async function membersOf(sql: SQL, room: Room) {
 	return sql<
-		{ userId: string; email: string; role: Role; wallets: string[] }[]
+		{
+			userId: string
+			email: string
+			role: Role
+			wallets: string[]
+			invitedWallet: string | null
+		}[]
 	>`
 		SELECT m.user_id AS "userId", u.email, m.role,
-			COALESCE(array_agg(w.public_key ORDER BY w.public_key) FILTER (WHERE w.public_key IS NOT NULL), ARRAY[]::text[]) AS wallets
+			COALESCE(array_agg(w.public_key ORDER BY w.public_key) FILTER (WHERE w.public_key IS NOT NULL), ARRAY[]::text[]) AS wallets,
+			MAX(i.wallet) AS "invitedWallet"
 		FROM project_memberships m JOIN app_users u USING (user_id)
 		LEFT JOIN wallet_links w ON w.user_id = m.user_id AND w.network = 'testnet'
+		LEFT JOIN project_invitations i ON i.project_id = m.project_id AND lower(i.email) = lower(u.email)
 		WHERE m.project_id = ${room.project_id} AND m.status = 'active'
 		GROUP BY m.user_id, u.email, m.role ORDER BY m.role, u.email`
 }

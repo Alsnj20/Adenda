@@ -1,6 +1,7 @@
 import { connectWallet, disconnectWallet } from "@stellar-scaffold/app-lib"
 import { type ReactNode, useRef, useState } from "react"
 import { Link } from "react-router-dom"
+import { shortAddr } from "../../lib/adenda-format"
 import {
 	botonPrimario,
 	botonSecundario,
@@ -326,14 +327,20 @@ export function InvitarProyecto({
 }) {
 	const [email, setEmail] = useState("")
 	const [inviteRole, setInviteRole] = useState<Role>("client")
+	const [wallet, setWallet] = useState("")
 	return (
 		<form
 			className={`${panel} grid min-w-0 gap-4 sm:p-6`}
 			onSubmit={(event) => {
 				event.preventDefault()
 				void action.run(async () => {
-					await roomApi(`${path}/invitations`, { email, role: inviteRole })
+					await roomApi(`${path}/invitations`, {
+						email,
+						role: inviteRole,
+						wallet: wallet.trim(),
+					})
 					setEmail("")
+					setWallet("")
 				}, "Invitación enviada.")
 			}}
 		>
@@ -349,6 +356,21 @@ export function InvitarProyecto({
 					onChange={(event) => setEmail(event.target.value)}
 					required
 				/>
+			</label>
+			<label className="grid gap-1.5 text-xs text-texto-secundario">
+				Wallet invitada (opcional)
+				<input
+					className={`${campo} w-full font-mono`}
+					value={wallet}
+					spellCheck={false}
+					autoComplete="off"
+					placeholder="G…"
+					onChange={(event) => setWallet(event.target.value)}
+				/>
+				<span>
+					Opcional · Dirección Stellar G… de 56 caracteres. Solo identifica al
+					invitado y pre-rellena el cobro; el pago siempre va al payee del nodo.
+				</span>
 			</label>
 			<label className="grid gap-1.5 text-xs text-texto-secundario">
 				Rol
@@ -392,44 +414,106 @@ export function MiembrosProyecto({
 				Miembros del proyecto
 			</h2>
 			<ul className="m-0 grid list-none divide-y divide-borde/50 p-0">
-				{room.members.map((member) => (
-					<li
-						key={member.userId}
-						className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
-					>
-						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							<span className="min-w-0 wrap-anywhere text-texto">
-								{member.email}
-							</span>
-							<span className="rounded-control bg-info-fondo px-2 py-0.5 text-xs text-info-texto">
-								{roles[member.role] || member.role}
-							</span>
-						</div>
-						{room.role === "business" && member.role !== "business" && (
-							<button
-								type="button"
-								className={botonSecundario}
-								disabled={action.busy}
-								onClick={() => {
-									if (window.confirm(`¿Quitar el acceso a ${member.email}?`)) {
-										void action.run(
-											() =>
-												roomApi(
-													`${path}/members/${member.userId}`,
-													undefined,
-													"DELETE",
-												),
-											"Acceso revocado.",
-										)
-									}
-								}}
-							>
-								Quitar acceso
-							</button>
-						)}
-					</li>
-				))}
+				{room.members.map((member) => {
+					const coincide =
+						member.invitedWallet != null &&
+						member.wallets.includes(member.invitedWallet)
+					const distinta =
+						member.invitedWallet != null &&
+						member.wallets.length > 0 &&
+						!coincide
+					return (
+						<li
+							key={member.userId}
+							className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+						>
+							<div className="grid min-w-0 gap-1">
+								<div className="flex min-w-0 flex-wrap items-center gap-2">
+									<span className="min-w-0 wrap-anywhere text-texto">
+										{member.email}
+									</span>
+									<span className="rounded-control bg-info-fondo px-2 py-0.5 text-xs text-info-texto">
+										{roles[member.role] || member.role}
+									</span>
+									{coincide && (
+										<span className="rounded-control bg-exito-fondo px-2 py-0.5 text-xs text-exito-texto">
+											Coincide con la wallet invitada
+										</span>
+									)}
+									{distinta && (
+										<span
+											role="alert"
+											className="rounded-control bg-riesgo-fondo px-2 py-0.5 text-xs font-semibold text-riesgo-texto"
+										>
+											No coincide con la wallet invitada
+										</span>
+									)}
+								</div>
+								{member.invitedWallet && (
+									<span className="font-mono text-xs text-texto-secundario">
+										Wallet invitada: {shortAddr(member.invitedWallet)}
+									</span>
+								)}
+							</div>
+							{room.role === "business" && member.role !== "business" && (
+								<button
+									type="button"
+									className={botonSecundario}
+									disabled={action.busy}
+									onClick={() => {
+										if (
+											window.confirm(`¿Quitar el acceso a ${member.email}?`)
+										) {
+											void action.run(
+												() =>
+													roomApi(
+														`${path}/members/${member.userId}`,
+														undefined,
+														"DELETE",
+													),
+												"Acceso revocado.",
+											)
+										}
+									}}
+								>
+									Quitar acceso
+								</button>
+							)}
+						</li>
+					)
+				})}
 			</ul>
+			{(room.pendingInvitations?.length ?? 0) > 0 && (
+				<div className="grid gap-2 border-0 border-t border-solid border-borde/50 pt-3">
+					<h3 className="m-0 font-etiqueta text-xs text-texto-secundario uppercase">
+						Invitaciones pendientes ({room.pendingInvitations?.length})
+					</h3>
+					<ul className="m-0 grid list-none gap-1.5 p-0">
+						{room.pendingInvitations?.map((invitacion) => (
+							<li
+								key={`${invitacion.email}-${invitacion.role}`}
+								className="flex min-w-0 flex-wrap items-center gap-2 text-xs"
+							>
+								<span className="min-w-0 wrap-anywhere font-semibold text-texto">
+									{invitacion.email}
+								</span>
+								<span className="rounded-control bg-info-fondo px-2 py-0.5 text-info-texto">
+									{roles[invitacion.role] || invitacion.role}
+								</span>
+								{invitacion.wallet ? (
+									<span className="font-mono text-texto-secundario">
+										Wallet invitada: {shortAddr(invitacion.wallet)}
+									</span>
+								) : (
+									<span className="text-texto-secundario">
+										Sin wallet invitada
+									</span>
+								)}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 		</section>
 	)
 }

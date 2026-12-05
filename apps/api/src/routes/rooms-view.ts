@@ -7,30 +7,41 @@ import { latestScope, membersOf, type Room } from "./rooms-helpers"
 export async function buildRoomView(sql: SQL, room: Room, user: Identity) {
 	const full = room.role === "business" || room.role === "client"
 	const active = Boolean(room.chain_project_id && room.contract_id)
-	const [scope, members, snapshot, assignments, metadata] = await Promise.all([
-		full ? latestScope(sql, room.project_id) : null,
-		full ? membersOf(sql, room) : [],
-		room.chain_project_id && room.contract_id
-			? fetchOnChainSnapshot(room.chain_project_id, room.contract_id)
-			: null,
-		sql<
-			{
-				id: string
-				provider_user_id: string
-				title: string
-				description: string
-				status: string
-				amount: string
-				deadline: string
-			}[]
-		>`
-			SELECT chain_node_id::text AS id, provider_user_id, title, description, status, amount_stroops::text AS amount,
-				extract(epoch from deadline_at)::bigint::text AS deadline
-			FROM project_deliverables WHERE project_id = ${room.project_id} ORDER BY chain_node_id`,
-		active
-			? getBundle(sql, Number(room.metadata_pid), Number(room.chain_project_id))
-			: null,
-	])
+	const [scope, members, pendingInvitations, snapshot, assignments, metadata] =
+		await Promise.all([
+			full ? latestScope(sql, room.project_id) : null,
+			full ? membersOf(sql, room) : [],
+			full
+				? sql<{ email: string; role: string; wallet: string | null }[]>`
+					SELECT email, role, wallet FROM project_invitations
+					WHERE project_id = ${room.project_id} AND accepted_at IS NULL
+						AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at`
+				: [],
+			room.chain_project_id && room.contract_id
+				? fetchOnChainSnapshot(room.chain_project_id, room.contract_id)
+				: null,
+			sql<
+				{
+					id: string
+					provider_user_id: string
+					title: string
+					description: string
+					status: string
+					amount: string
+					deadline: string
+				}[]
+			>`
+				SELECT chain_node_id::text AS id, provider_user_id, title, description, status, amount_stroops::text AS amount,
+					extract(epoch from deadline_at)::bigint::text AS deadline
+				FROM project_deliverables WHERE project_id = ${room.project_id} ORDER BY chain_node_id`,
+			active
+				? getBundle(
+						sql,
+						Number(room.metadata_pid),
+						Number(room.chain_project_id),
+					)
+				: null,
+		])
 	const byId = new Map(assignments.map((node) => [node.id, node]))
 	const dashboard = snapshot?.dashboard
 	const chainNodes = new Map(
@@ -105,6 +116,7 @@ export async function buildRoomView(sql: SQL, room: Room, user: Identity) {
 		contractId: room.contract_id,
 		wallets: user.wallets,
 		members,
+		pendingInvitations,
 		scope,
 		deliverables,
 		pendingAmendment,

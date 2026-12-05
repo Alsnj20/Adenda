@@ -104,6 +104,30 @@ async function handleRoom(
 	if (part === "invitations" && c.req.method === "POST") {
 		const email = str(input.email).toLowerCase()
 		const role = input.role
+		// Wallet is OPTIONAL enrichment (identity binding + payee prefill only).
+		// It never blocks the invite flow and never redirects payment: payout
+		// always goes to the deliverable payee set by the business.
+		const rawWallet = input.wallet
+		let wallet: string | null = null
+		if (typeof rawWallet === "string" && rawWallet.trim() !== "") {
+			const candidate = rawWallet.trim()
+			if (!/^G[A-Z2-7]{55}$/.test(candidate)) {
+				return c.json(
+					{ error: "Optional wallet must be a valid Stellar address (G…)" },
+					400,
+				)
+			}
+			wallet = candidate
+		} else if (
+			rawWallet !== undefined &&
+			rawWallet !== null &&
+			!(typeof rawWallet === "string" && rawWallet.trim() === "")
+		) {
+			return c.json(
+				{ error: "Optional wallet must be a valid Stellar address (G…)" },
+				400,
+			)
+		}
 		if (
 			!/^[^@\s]+@[^@\s]+$/.test(email) ||
 			email.length > 254 ||
@@ -119,11 +143,11 @@ async function handleRoom(
 			)
 		const token = randomBytes(32).toString("base64url")
 		const [invite] = await sql<{ invitation_id: string }[]>`
-			INSERT INTO project_invitations (project_id, email, role, token_hash, expires_at)
-			VALUES (${id}, ${email}, ${role}, ${sha256Hex(token)}, now() + interval '7 days')
-			ON CONFLICT (project_id, email, role) DO UPDATE SET token_hash = EXCLUDED.token_hash,
-				expires_at = EXCLUDED.expires_at, revoked_at = NULL
-			WHERE project_invitations.accepted_at IS NULL RETURNING invitation_id`
+		INSERT INTO project_invitations (project_id, email, role, wallet, token_hash, expires_at)
+		VALUES (${id}, ${email}, ${role}, ${wallet}, ${sha256Hex(token)}, now() + interval '7 days')
+		ON CONFLICT (project_id, email, role) DO UPDATE SET token_hash = EXCLUDED.token_hash,
+			expires_at = EXCLUDED.expires_at, revoked_at = NULL, wallet = EXCLUDED.wallet
+		WHERE project_invitations.accepted_at IS NULL RETURNING invitation_id`
 		if (!invite)
 			return c.json({ error: "This invitation was already accepted" }, 409)
 		try {
