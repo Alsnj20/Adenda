@@ -118,8 +118,16 @@ jobs:
       # which deploys and needs SOURCE/NETWORK secrets).
       - name: Install stellar CLI
         run: |
-          if ! command -v stellar >/dev/null; then
-            cargo install stellar-cli --version 30.0.1 --locked
-          fi
-          stellar --version
+          version=30.0.1
+          asset="stellar-cli-${version}-x86_64-unknown-linux-gnu.tar.gz"
+          dir="$(mktemp -d "${RUNNER_TEMP}/stellar-cli.XXXXXX")"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/stellar/stellar-cli/releases/download/v${version}/${asset}" \
+            --output "${dir}/${asset}"
+          printf '%s  %s\n' 48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f "${dir}/${asset}" | sha256sum --check
+          tar -xzf "${dir}/${asset}" -C "${dir}"
+          stellar_bin="$(find "${dir}" -type f -name stellar -print -quit)"
+          install -Dm755 "${stellar_bin}" "${dir}/bin/stellar"
+          echo "${dir}/bin" >> "${GITHUB_PATH}"
+          "${dir}/bin/stellar" --version
       - run: stellar contract build --manifest-path contracts/adenda/Cargo.toml
