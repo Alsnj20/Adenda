@@ -1,30 +1,42 @@
 import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
 import { useState } from "react"
 import { parseUsdc } from "../../lib/adenda-format"
+import { botonPrimario, panel } from "../../styles/controles"
+import { ReglasAcuerdoForm } from "./ReglasAcuerdoForm"
+import { type Role, type Room, roomApi, type Scope } from "./room-api"
 import {
-	botonPrimario,
-	botonSecundario,
-	campo,
-	panel,
-} from "../../styles/controles"
-import { type Room, roomApi, type Scope } from "./room-api"
+	type DraftNode,
+	type OpcionWallet,
+	TarjetaEntregableForm,
+} from "./TarjetaEntregableForm"
 
-type DraftNode = {
-	title: string
-	description: string
-	payee: string
-	amount: string
-	deadline: string
-	dependencies: string
-}
 const emptyNode = (): DraftNode => ({
 	title: "",
 	description: "",
 	payee: "",
 	amount: "",
 	deadline: "",
-	dependencies: "",
+	dependencies: [],
 })
+
+function walletsPorRol(room: Room, rolesPermitidos: Role[]): OpcionWallet[] {
+	const mapa = new Map<string, string>()
+	for (const member of room.members) {
+		if (!rolesPermitidos.includes(member.role)) continue
+		for (const address of member.wallets) {
+			if (!mapa.has(address)) mapa.set(address, member.email)
+		}
+	}
+	if (rolesPermitidos.includes("business")) {
+		for (const address of room.wallets) {
+			if (!mapa.has(address)) mapa.set(address, "Tu empresa")
+		}
+	}
+	return [...mapa.entries()].map(([address, etiqueta]) => ({
+		address,
+		etiqueta,
+	}))
+}
 
 export function ScopeEditor({
 	room,
@@ -38,7 +50,7 @@ export function ScopeEditor({
 	run: (work: () => Promise<unknown>, success?: string) => Promise<void>
 }) {
 	const previous = room.scope?.scope
-	const [rows, setRows] = useState(
+	const [rows, setRows] = useState<DraftNode[]>(
 		() =>
 			previous?.deliverables.map((node) => {
 				const units = BigInt(node.amount)
@@ -49,9 +61,12 @@ export function ScopeEditor({
 					deadline: new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
 						.toISOString()
 						.slice(0, 16),
-					dependencies: node.dependencies.join(", "),
+					dependencies: [...node.dependencies],
 				}
 			}) ?? [emptyNode()],
+	)
+	const [abiertos, setAbiertos] = useState<number[]>(() =>
+		rows.map((_, idx) => idx),
 	)
 	const [payoutMode, setPayoutMode] = useState<Scope["payoutMode"]>(
 		previous?.payoutMode ?? "ByDeliverable",
@@ -62,30 +77,88 @@ export function ScopeEditor({
 	)
 	const [funder, setFunder] = useState(room.scope?.scope.funder ?? "")
 	const [arbiter, setArbiter] = useState(room.scope?.scope.arbiter ?? "")
-	const clientWallets = room.members
-		.filter((member) => member.role === "client")
-		.flatMap((member) => member.wallets)
-	const arbiterWallets = room.members
-		.filter((member) => member.role === "arbiter")
-		.flatMap((member) => member.wallets)
-	const payees = [
-		...new Set([
-			...room.wallets,
-			...room.members
-				.filter((member) => member.role === "provider")
-				.flatMap((member) => member.wallets),
-		]),
-	]
-	const update = (index: number, field: keyof DraftNode, value: string) => {
-		setRows((previous) =>
-			previous.map((row, position) =>
-				position === index ? { ...row, [field]: value } : row,
-			),
+
+	const businessWallets = walletsPorRol(room, ["business"])
+	const clientWallets = walletsPorRol(room, ["client"])
+	const arbiterWallets = walletsPorRol(room, ["arbiter"])
+	const payees = walletsPorRol(room, ["business", "provider"])
+
+	const totalMonto = rows.reduce((sum, row) => {
+		const n = Number(row.amount)
+		return Number.isFinite(n) && n > 0 ? sum + n : sum
+	}, 0)
+
+	const update = (
+		index: number,
+		field: Exclude<keyof DraftNode, "dependencies">,
+		value: string,
+	) => {
+		setRows((prev) =>
+			prev.map((row, pos) => (pos === index ? { ...row, [field]: value } : row)),
 		)
 	}
+
+	const toggleDep = (index: number, depId: string) => {
+		setRows((prev) =>
+			prev.map((row, pos) => {
+				if (pos !== index) return row
+				const existe = row.dependencies.includes(depId)
+				const next = existe
+					? row.dependencies.filter((id) => id !== depId)
+					: [...row.dependencies, depId].sort((a, b) => Number(a) - Number(b))
+				return { ...row, dependencies: next }
+			}),
+		)
+	}
+
+	const agregarEntregable = () => {
+		const nuevoIdx = rows.length
+		setRows((prev) => [...prev, emptyNode()])
+		setAbiertos((prev) => [...prev, nuevoIdx])
+	}
+
+	const quitarEntregable = (delIdx: number) => {
+		const delId = delIdx + 1
+		setRows((prev) =>
+			prev
+				.filter((_, pos) => pos !== delIdx)
+				.map((row) => ({
+					...row,
+					dependencies: row.dependencies
+						.map(Number)
+						.filter((id) => id !== delId)
+						.map((id) => String(id > delId ? id - 1 : id)),
+				})),
+		)
+		setAbiertos((prev) =>
+			prev
+				.filter((i) => i !== delIdx)
+				.map((i) => (i > delIdx ? i - 1 : i)),
+		)
+	}
+
+	const alternarAbierto = (idx: number) => {
+		setAbiertos((prev) =>
+			prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx],
+		)
+	}
+
+	const asegurarIncompletosAbiertos = () => {
+		const faltantes = rows
+			.map((row, idx) =>
+				!row.title.trim() || !row.payee || !row.amount || !row.deadline
+					? idx
+					: -1,
+			)
+			.filter((idx) => idx >= 0)
+		if (faltantes.length > 0) {
+			setAbiertos((prev) => [...new Set([...prev, ...faltantes])])
+		}
+	}
+
 	return (
 		<form
-			className={`${panel} grid min-w-0 gap-5 sm:p-6`}
+			className={`${panel} grid min-w-0 gap-6 sm:p-6`}
 			onSubmit={(event) => {
 				event.preventDefault()
 				void run(async () => {
@@ -101,190 +174,132 @@ export function ScopeEditor({
 							deadline: String(
 								Math.floor(new Date(row.deadline).getTime() / 1000),
 							),
-							dependencies: row.dependencies
-								.split(",")
-								.map((x) => x.trim())
-								.filter(Boolean),
 						})),
 					}
 					await roomApi(`${path}/scope`, { scope })
 				}, "Alcance enviado para aprobación.")
 			}}
 		>
-			<header className="grid gap-1.5">
-				<h2 className="m-0 text-xl font-semibold tracking-tight">
+			<header className="grid gap-1">
+				<span className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-secundario uppercase">
+					Reglas del acuerdo
+				</span>
+				<h2 className="m-0 font-marca text-xl font-normal tracking-tight text-texto">
 					Propuesta para el cliente
 				</h2>
 				<p className="m-0 text-sm text-texto-secundario">
-					El cliente revisará esta versión dentro del proyecto.
+					Define el objetivo, el modo de liberación y los entregables que
+					revisará el cliente.
 				</p>
 			</header>
-			<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-				Descripción
-				<textarea
-					className={`${campo} w-full`}
-					value={description}
-					onChange={(event) => setDescription(event.target.value)}
-				/>
-			</label>
-			<div className="grid gap-3 md:grid-cols-2">
-				<WalletSelect
-					label="Wallet de la empresa"
-					wallets={room.wallets}
-					value={admin}
-					onChange={setAdmin}
-				/>
-				<WalletSelect
-					label="Wallet del cliente"
-					wallets={clientWallets}
-					value={funder}
-					onChange={setFunder}
-				/>
-				<WalletSelect
-					label="Wallet del árbitro"
-					wallets={arbiterWallets}
-					value={arbiter}
-					onChange={setArbiter}
-				/>
-				<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-					Modo de pago
-					<select
-						className={`${campo} w-full`}
-						value={payoutMode}
-						onChange={(event) =>
-							setPayoutMode(event.target.value as Scope["payoutMode"])
-						}
-					>
-						<option value="ByDeliverable">Por entregable</option>
-						<option value="AllOrNothing">Al final</option>
-					</select>
-				</label>
-			</div>
-			{rows.map((row, index) => (
-				<fieldset
-					key={index}
-					className="grid min-w-0 gap-3 rounded-control border border-borde bg-fondo p-3 sm:grid-cols-2 sm:p-4"
-				>
-					<legend className="px-1 text-sm font-semibold">
-						Entregable {index + 1}
-					</legend>
-					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-						Título
-						<input
-							className={`${campo} w-full`}
-							value={row.title}
-							onChange={(event) => update(index, "title", event.target.value)}
-							required
-						/>
-					</label>
-					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-						Descripción
-						<input
-							className={`${campo} w-full`}
-							value={row.description}
-							onChange={(event) =>
-								update(index, "description", event.target.value)
+
+			<ReglasAcuerdoForm
+				description={description}
+				payoutMode={payoutMode}
+				admin={admin}
+				funder={funder}
+				arbiter={arbiter}
+				businessWallets={businessWallets}
+				clientWallets={clientWallets}
+				arbiterWallets={arbiterWallets}
+				onDescriptionChange={setDescription}
+				onPayoutModeChange={setPayoutMode}
+				onAdminChange={setAdmin}
+				onFunderChange={setFunder}
+				onArbiterChange={setArbiter}
+			/>
+
+			<dl className="m-0 grid grid-cols-1 gap-4 border-0 border-y border-solid border-borde py-4 sm:grid-cols-3">
+				<div className="grid gap-1">
+					<dt className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-secundario uppercase">
+						Entregables
+					</dt>
+					<dd className="m-0 font-marca text-xl font-normal text-texto">
+						{rows.length}
+					</dd>
+				</div>
+				<div className="grid gap-1">
+					<dt className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-secundario uppercase">
+						Total del acuerdo
+					</dt>
+					<dd className="m-0 font-marca text-xl font-normal text-texto tabular-nums">
+						{totalMonto.toLocaleString("en-US", { maximumFractionDigits: 4 })}{" "}
+						<span className="font-etiqueta text-xs text-texto-secundario">
+							{paymentAssetSymbol}
+						</span>
+					</dd>
+				</div>
+				<div className="grid gap-1">
+					<dt className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-secundario uppercase">
+						Liberación
+					</dt>
+					<dd className="m-0 text-sm font-medium text-texto">
+						{payoutMode === "AllOrNothing"
+							? "Al aprobar el 100%"
+							: "Por cada hito aprobado"}
+					</dd>
+				</div>
+			</dl>
+
+			<div className="grid gap-3">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<span className="font-etiqueta text-[11px] tracking-[0.14em] text-texto-secundario uppercase">
+						Entregables ({rows.length})
+					</span>
+					{rows.length > 1 && (
+						<button
+							type="button"
+							onClick={() =>
+								setAbiertos(
+									abiertos.length === rows.length
+										? []
+										: rows.map((_, i) => i),
+								)
 							}
-						/>
-					</label>
-					<WalletSelect
-						label="Responsable"
-						wallets={payees}
-						value={row.payee}
-						onChange={(value) => update(index, "payee", value)}
-					/>
-					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-						Monto ({paymentAssetSymbol})
-						<input
-							className={`${campo} w-full`}
-							type="number"
-							min="0.0000001"
-							step="0.0000001"
-							value={row.amount}
-							onChange={(event) => update(index, "amount", event.target.value)}
-							required
-						/>
-					</label>
-					<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-						Fecha límite
-						<input
-							className={`${campo} w-full`}
-							type="datetime-local"
-							value={row.deadline}
-							onChange={(event) =>
-								update(index, "deadline", event.target.value)
-							}
-							required
-						/>
-					</label>
-					{index > 0 && (
-						<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-							Dependencias (números separados por comas)
-							<input
-								className={`${campo} w-full`}
-								value={row.dependencies}
-								onChange={(event) =>
-									update(index, "dependencies", event.target.value)
-								}
-							/>
-						</label>
+							className="cursor-pointer border-0 bg-transparent p-0 font-etiqueta text-[11px] text-texto-secundario underline underline-offset-4 hover:text-texto"
+						>
+							{abiertos.length === rows.length
+								? "Colapsar todos"
+								: "Expandir todos"}
+						</button>
 					)}
-				</fieldset>
-			))}
-			<div className="flex flex-wrap gap-2 border-t border-borde pt-4">
+				</div>
+
+				{rows.map((row, index) => (
+					<TarjetaEntregableForm
+						key={index}
+						row={row}
+						index={index}
+						previos={rows.slice(0, index)}
+						payees={payees}
+						abierto={abiertos.includes(index)}
+						puedeQuitar={rows.length > 1}
+						alAlternar={() => alternarAbierto(index)}
+						alActualizar={(field, value) => update(index, field, value)}
+						alAlternarDep={(depId) => toggleDep(index, depId)}
+						alQuitar={() => quitarEntregable(index)}
+					/>
+				))}
+
 				<button
-					className={botonSecundario}
 					type="button"
-					onClick={() => setRows([...rows, emptyNode()])}
+					onClick={agregarEntregable}
+					className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 border border-dashed border-texto-secundario/40 bg-transparent px-4 py-2.5 font-etiqueta text-xs tracking-wider text-texto uppercase transition-colors hover:border-navegacion hover:bg-fondo-niebla"
 				>
-					Añadir entregable
+					+ Añadir entregable
 				</button>
-				{rows.length > 1 && (
-					<button
-						className={botonSecundario}
-						type="button"
-						onClick={() => setRows(rows.slice(0, -1))}
-					>
-						Quitar último
-					</button>
-				)}
-				<button type="submit" className={botonPrimario} disabled={busy}>
-					Enviar alcance al cliente
+			</div>
+
+			<div className="flex flex-wrap items-center justify-end gap-3 border-0 border-t border-solid border-borde pt-4">
+				<button
+					type="submit"
+					onClick={asegurarIncompletosAbiertos}
+					className={`${botonPrimario} min-h-11 px-6`}
+					disabled={busy}
+				>
+					Enviar alcance al cliente →
 				</button>
 			</div>
 		</form>
-	)
-}
-
-function WalletSelect({
-	label,
-	wallets,
-	value,
-	onChange,
-}: {
-	label: string
-	wallets: string[]
-	value: string
-	onChange: (value: string) => void
-}) {
-	return (
-		<label className="grid min-w-0 gap-1.5 text-sm font-medium">
-			{label}
-			<select
-				className={`${campo} w-full`}
-				value={value}
-				onChange={(event) => onChange(event.target.value)}
-				required
-			>
-				<option value="">
-					{wallets.length ? "Selecciona una wallet" : "Sin wallets vinculadas"}
-				</option>
-				{wallets.map((wallet) => (
-					<option key={wallet} value={wallet}>
-						{wallet}
-					</option>
-				))}
-			</select>
-		</label>
 	)
 }
