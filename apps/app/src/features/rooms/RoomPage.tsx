@@ -11,6 +11,7 @@ import {
 	getProject,
 } from "../../lib/adenda-client"
 import { panel } from "../../styles/controles"
+import { AgreementPanel } from "./AgreementPanel"
 import {
 	ConfiguracionProyecto,
 	InvitarProyecto,
@@ -192,33 +193,40 @@ function RoomContent({
 
 	if (room.role === "business" && room.status === "draft") {
 		return (
-			<ConfiguracionProyecto
-				nombre={room.name}
-				aviso={aviso}
-				hayCliente={room.members.some((miembro) => miembro.role === "client")}
-				walletLista={Boolean(signer)}
-				walletDeActivacionLista={walletDeActivacionLista}
-				estadoAlcance={
-					scope ? (scope.accepted ? "Aprobado" : "En revisión") : "Sin enviar"
-				}
-				participantes={
-					<>
-						<InvitarProyecto path={path} action={action} roles={ROLES_SALA} />
-						{miembros}
-					</>
-				}
-				wallet={wallet}
-				alcance={
-					<ScopeEditor
-						key={scope?.revision}
-						room={room}
-						path={path}
-						busy={action.busy}
-						run={action.run}
-					/>
-				}
-				revision={resumenAlcance}
-			/>
+			<div className="grid gap-5">
+				<ConfiguracionProyecto
+					nombre={room.name}
+					aviso={aviso}
+					hayCliente={room.members.some((miembro) => miembro.role === "client")}
+					walletLista={Boolean(signer)}
+					walletDeActivacionLista={walletDeActivacionLista}
+					estadoAlcance={
+						scope ? (scope.accepted ? "Aprobado" : "En revisión") : "Sin enviar"
+					}
+					participantes={
+						<>
+							<InvitarProyecto path={path} action={action} roles={ROLES_SALA} />
+							{miembros}
+						</>
+					}
+					wallet={wallet}
+					alcance={
+						<ScopeEditor
+							key={scope?.revision}
+							room={room}
+							path={path}
+							busy={action.busy}
+							run={action.run}
+						/>
+					}
+					revision={resumenAlcance}
+				/>
+				<AgreementPanel
+					room={room}
+					path={path}
+					wallet={signer?.publicKey ?? null}
+				/>
+			</div>
 		)
 	}
 
@@ -257,6 +265,11 @@ function RoomContent({
 						</section>
 					)}
 					{miembros}
+					<AgreementPanel
+						room={room}
+						path={path}
+						wallet={signer?.publicKey ?? null}
+					/>
 				</div>
 			) : (
 				<>
@@ -304,6 +317,11 @@ function RoomContent({
 								walletDeActivacionLista={walletDeActivacionLista}
 								activate={activate}
 								mostrarGrafo={false}
+							/>
+							<AgreementPanel
+								room={room}
+								path={path}
+								wallet={signer?.publicKey ?? null}
 							/>
 						</div>
 					)}
