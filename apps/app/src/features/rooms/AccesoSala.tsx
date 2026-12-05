@@ -265,7 +265,7 @@ export function AccesoSala({ session }: { session?: Session }) {
 						{entornoLocal ? (
 							<a
 								className="font-etiqueta text-[11px] text-texto-secundario underline underline-offset-4 hover:text-texto"
-								href="http://localhost:8035"
+								href="http://localhost:8025"
 								target="_blank"
 								rel="noreferrer"
 							>
