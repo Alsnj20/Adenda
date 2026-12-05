@@ -65,6 +65,20 @@ export function formatAgreementAmount(stroops: string): string {
 const NO_SCOPE_HINT =
 	"El acuerdo fiduciario estará disponible cuando la empresa publique el alcance del proyecto."
 
+export function hintSinAcuerdo(params: {
+	error: string | null
+	view: AgreementView | null
+	status: string
+}): string {
+	if (!params.error && !params.view && params.status !== "draft") {
+		return "Esta sala se activó sin alcance versionado: no hay acuerdo para firmar."
+	}
+	if (params.error?.includes("scope") || params.error?.includes("alcance")) {
+		return NO_SCOPE_HINT
+	}
+	return params.error ?? NO_SCOPE_HINT
+}
+
 export function AgreementPanel({
 	room,
 	path,
@@ -164,9 +178,7 @@ export function AgreementPanel({
 
 			{!loading && (error || !view) && (
 				<p className="m-0 text-sm text-texto-secundario">
-					{error?.includes("scope") || error?.includes("alcance")
-						? NO_SCOPE_HINT
-						: (error ?? NO_SCOPE_HINT)}
+					{hintSinAcuerdo({ error, view, status: room.status })}
 				</p>
 			)}
 
