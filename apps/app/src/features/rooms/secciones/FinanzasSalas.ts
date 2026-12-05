@@ -15,7 +15,7 @@ export function useFinanzasSalas(userId: string, proyectos?: RoomSummary[]) {
 		({ chain_project_id }) => chain_project_id,
 	)
 	const consultas = useQueries({
-		queries: registrados.map(({ project_id }) => ({
+		queries: visibles.map(({ project_id }) => ({
 			queryKey: ["room", userId, project_id],
 			queryFn: () =>
 				roomApi<Room>(`/api/rooms/${encodeURIComponent(project_id)}`),

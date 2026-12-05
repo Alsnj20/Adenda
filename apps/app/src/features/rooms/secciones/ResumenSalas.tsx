@@ -72,6 +72,14 @@ export function ResumenSalas({
 			titulo: string
 			accion: string
 		}[] = []
+		if (sala.role === "client" && sala.scope && !sala.scope.accepted) {
+			items.push({
+				clave: `alcance-${sala.projectId}`,
+				proyectoId: sala.projectId,
+				titulo: `Aprobar alcance (rev. ${sala.scope.revision}) · ${sala.name}`,
+				accion: "Revisar alcance",
+			})
+		}
 		if (sala.pendingAmendment) {
 			items.push({
 				clave: `adenda-${sala.projectId}`,
@@ -285,6 +293,13 @@ export function ResumenSalas({
 										>
 											{estadosProyecto[proyecto.status]}
 										</span>
+										{sala?.role === "client" &&
+											sala.scope &&
+											!sala.scope.accepted && (
+												<span className="rounded-control bg-accion px-2.5 py-0.5 font-etiqueta text-[11px] font-medium text-accion-texto uppercase">
+													Alcance por aprobar
+												</span>
+											)}
 										{sala?.pendingAmendment && (
 											<span className="rounded-control bg-revision-fondo px-2.5 py-0.5 text-xs font-normal text-revision-texto">
 												Adenda #{sala.pendingAmendment.id}
