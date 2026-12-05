@@ -76,9 +76,15 @@ export interface AnchorAssetRule {
 export interface AnchorInfo {
 	server: string
 	withdraw: Record<string, AnchorAssetRule>
+	deposit: Record<string, AnchorAssetRule>
 }
 
 export interface InteractiveWithdraw {
+	id: string
+	url: string
+}
+
+export interface InteractiveDeposit {
 	id: string
 	url: string
 }
@@ -325,7 +331,17 @@ export async function fetchAnchorInfo(
 		if (typeof rule.max_amount === "number") entry.maxAmount = rule.max_amount
 		withdraw[code] = entry
 	}
-	return { server, withdraw }
+	const depositRaw = asRecord(body?.deposit) ?? {}
+	const deposit: Record<string, AnchorAssetRule> = {}
+	for (const [code, ruleRaw] of Object.entries(depositRaw)) {
+		const rule = asRecord(ruleRaw)
+		if (!rule) continue
+		const entry: AnchorAssetRule = { enabled: rule.enabled === true }
+		if (typeof rule.min_amount === "number") entry.minAmount = rule.min_amount
+		if (typeof rule.max_amount === "number") entry.maxAmount = rule.max_amount
+		deposit[code] = entry
+	}
+	return { server, withdraw, deposit }
 }
 
 export function assertWithdrawRange(
@@ -338,6 +354,30 @@ export function assertWithdrawRange(
 		throw new AdendaApiError(
 			409,
 			`El anchor no ofrece retiro demo de ${assetCode}.`,
+		)
+	}
+	if (
+		(rule.minAmount !== undefined && amount < rule.minAmount) ||
+		(rule.maxAmount !== undefined && amount > rule.maxAmount)
+	) {
+		const min = rule.minAmount ?? 0
+		const max = rule.maxAmount ?? Number.POSITIVE_INFINITY
+		throw new AdendaApiError(
+			409,
+			`Monto fuera del rango demo del anchor (${min}–${max} ${assetCode}).`,
+		)
+	}
+}
+export function assertDepositRange(
+	info: AnchorInfo,
+	assetCode: string,
+	amount: number,
+): void {
+	const rule = info.deposit[assetCode]
+	if (!rule?.enabled) {
+		throw new AdendaApiError(
+			409,
+			`El anchor no ofrece depósito demo de ${assetCode}.`,
 		)
 	}
 	if (
@@ -419,6 +459,64 @@ export async function postInteractiveWithdraw(
 	throw new AdendaApiError(
 		502,
 		"Respuesta inesperada del anchor al iniciar el retiro.",
+	)
+}
+/**
+ * POST {server}/transactions/deposit/interactive.
+ * Returns the popup URL the wallet must open for the anchor KYC flow.
+ * Throws AnchorAuthError when the anchor demands SEP-10 auth first.
+ * NOTE: never forwards `account` — the demo SEP-10 JWT is bound to an
+ * ephemeral key and the anchor 400s mismatches; the interactive popup
+ * collects the user account. See withdrawals.ts NOTE.
+ */
+export async function postInteractiveDeposit(
+	server: string,
+	params: { assetCode: string; amount: string },
+	options?: { fetchFn?: AnchorFetch; authToken?: string },
+): Promise<InteractiveDeposit> {
+	const fetchFn = options?.fetchFn ?? defaultFetch
+	const body: Record<string, string> = {
+		asset_code: params.assetCode,
+		amount: params.amount,
+	}
+	const headers: Record<string, string> = {}
+	if (options?.authToken) headers.Authorization = `Bearer ${options.authToken}`
+	let res: Response
+	try {
+		res = await fetchFn(`${server}/transactions/deposit/interactive`, {
+			method: "POST",
+			headers,
+			body: encodeForm(body),
+		})
+	} catch {
+		throw new AdendaApiError(502, "No se pudo iniciar el depósito en el anchor.")
+	}
+	const payload = asRecord(await res.json().catch(() => null))
+	if (res.status === 401 || res.status === 403) {
+		if (
+			payload?.type === "authentication_required" ||
+			typeof payload?.error === "string"
+		) {
+			throw new AnchorAuthError(
+				"El anchor exige autenticación SEP-10: completa el flujo en la ventana del anchor.",
+			)
+		}
+	}
+	if (!res.ok || !payload) {
+		const detail =
+			typeof payload?.error === "string" ? payload.error : `HTTP ${res.status}`
+		throw new AdendaApiError(502, `El anchor rechazó el depósito: ${detail}`)
+	}
+	if (
+		payload.type === "interactive_customer_info_needed" &&
+		typeof payload.id === "string" &&
+		typeof payload.url === "string"
+	) {
+		return { id: payload.id, url: payload.url }
+	}
+	throw new AdendaApiError(
+		502,
+		"Respuesta inesperada del anchor al iniciar el depósito.",
 	)
 }
 

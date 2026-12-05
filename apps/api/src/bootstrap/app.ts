@@ -6,6 +6,7 @@ import { corsAndOriginGuard } from "../http/context"
 import { notFound, onError } from "../http/errors"
 import { createAccountRoutes } from "../routes/accounts"
 import { createAgreementRoutes } from "../routes/agreement"
+import { createDepositRoutes } from "../routes/deposits"
 import { createPublicRoutes } from "../routes/public"
 import { createRoomRoutes } from "../routes/rooms"
 import {
@@ -35,6 +36,7 @@ export function createApp(
 	app.route("/", createRoomStatusRoutes(sql, statusDeps))
 	app.route("/", createRoomRoutes(sql))
 	app.route("/", createWithdrawalRoutes(sql))
+	app.route("/", createDepositRoutes(sql))
 	return app
 }
 
