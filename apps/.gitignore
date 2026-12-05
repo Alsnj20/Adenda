@@ -15,6 +15,7 @@ dist-ssr
 
 # dependencies
 node_modules/
+.pnpm-store/
 
 # logs
 logs
@@ -29,6 +30,9 @@ lerna-debug.log*
 .env
 .env.*
 !.env.example
+# Prod deploy secret (gitignored); the template below is safe to commit.
+.env.prod
+!.env.prod.example
 
 # easy way to create temporary local-only files and folders
 *.local.*

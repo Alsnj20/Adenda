@@ -1,6 +1,6 @@
 import {
-	subscribeToEvents,
 	type SubscriptionEvent,
+	subscribeToEvents,
 } from "@stellar-scaffold/app-lib"
 import { useEffect } from "react"
 

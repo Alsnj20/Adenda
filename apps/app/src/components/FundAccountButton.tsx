@@ -1,5 +1,6 @@
 import { fundAccount } from "@stellar-scaffold/app-lib"
-import React, { useTransition } from "react"
+import type React from "react"
+import { useTransition } from "react"
 import { useNotification } from "../hooks/useNotification.ts"
 import { useWallet } from "../hooks/useWallet.ts"
 
@@ -20,6 +21,7 @@ const FundAccountButton: React.FC = () => {
 
 	return (
 		<button
+			type="button"
 			disabled={isPending}
 			onClick={handleFundAccount}
 			title="Fund your account with test XLM via Friendbot"

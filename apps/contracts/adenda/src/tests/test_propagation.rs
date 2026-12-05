@@ -20,8 +20,10 @@ fn agregar_nodo(
             funded_amount: 0,
             deadline: 1_000,
             dependencies: Vec::from_slice(entorno, dependencias),
-            tranches: Vec::new(entorno),
             status: NodeStatus::Draft,
+            delivered_at: 0,
+            meta_hash: None,
+            evidence_hash: None,
         },
     );
 }
