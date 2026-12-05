@@ -7,10 +7,13 @@ import {
 	addNode,
 	createProject,
 	getAdendaConfig,
+	getLastTxHash,
 	getProject,
 } from "../../lib/adenda-client"
-import { panel } from "../../styles/controles"
+import { shortAddr } from "../../lib/adenda-format"
+import { botonPrimario, panel } from "../../styles/controles"
 import {
+	CompartirEnlaceSala,
 	ConfiguracionProyecto,
 	InvitarProyecto,
 	MiembrosProyecto,
@@ -24,7 +27,9 @@ import {
 } from "./proyecto/CabeceraProyectoSala"
 import { DineroBellSala } from "./proyecto/DineroBellSala"
 import { ROLES_SALA } from "./proyecto/modeloProyectoSala"
+import { ResumenActoresYLogSala } from "./proyecto/ResumenActoresYLogSala"
 import { TableroHitosSala } from "./proyecto/TableroHitosSala"
+import { appendRoomTxLog } from "./proyecto/txLogSala"
 import { useRoomOperations } from "./proyecto/useRoomOperations"
 import { type Room, roomApi } from "./room-api"
 import { ActionMessage, useRoomAction } from "./room-ui"
@@ -59,7 +64,13 @@ function RoomContent({
 	path: string
 	refetch: () => Promise<unknown>
 }) {
-	const { address, networkPassphrase, signTransaction, signMessage } = useWallet()
+	const {
+		address,
+		activeActor,
+		networkPassphrase,
+		signTransaction,
+		signMessage,
+	} = useWallet()
 	const action = useRoomAction(refetch)
 	const [pestana, setPestana] = useState<PestanaSala>("hitos")
 	const [draftId, setDraftId] = useState(
@@ -104,6 +115,13 @@ function RoomContent({
 						signTransaction,
 					})
 				).projectId
+		if (!savedId) {
+			appendRoomTxLog(
+				room.projectId,
+				getLastTxHash(),
+				`Crear proyecto #${projectId}`,
+			)
+		}
 		sessionStorage.setItem(
 			`adenda:activation:${room.projectId}`,
 			String(projectId),
@@ -125,6 +143,11 @@ function RoomContent({
 				deadline: BigInt(node.deadline),
 				dependencies: node.dependencies.map(BigInt),
 			})
+			appendRoomTxLog(
+				room.projectId,
+				getLastTxHash(),
+				`Registrar entregable · ${node.title}`,
+			)
 		}
 		await roomApi(`${path}/activate`, { chainProjectId: String(projectId) })
 		sessionStorage.removeItem(`adenda:activation:${room.projectId}`)
@@ -165,7 +188,42 @@ function RoomContent({
 		/>
 	)
 
-	const aviso = <ActionMessage error={action.error} notice={action.notice} />
+	const bannerVincularWallet = address && !linked && !wrongNetwork && (
+		<div
+			role="region"
+			aria-label="Vincular wallet a la sala"
+			className="adenda-entrar flex flex-wrap items-center justify-between gap-3 rounded-panel border border-solid border-accion/40 bg-navegacion px-5 py-4 text-texto-inverso"
+		>
+			<div className="grid gap-0.5">
+				<span className="font-etiqueta text-[10px] tracking-[0.14em] text-accion uppercase">
+					Paso rápido · 1 clic
+				</span>
+				<p className="m-0 text-sm text-texto-inverso">
+					Tu wallet{" "}
+					<strong>
+						{activeActor ? `${activeActor.label} · ` : ""}
+						{shortAddr(address)}
+					</strong>{" "}
+					aún no está vinculada a tu cuenta en esta sala.
+				</p>
+			</div>
+			<button
+				type="button"
+				className={botonPrimario}
+				disabled={action.busy}
+				onClick={() => void action.run(linkWallet, "Wallet vinculada.")}
+			>
+				Vincular wallet
+			</button>
+		</div>
+	)
+
+	const aviso = (
+		<>
+			{bannerVincularWallet}
+			<ActionMessage error={action.error} notice={action.notice} />
+		</>
+	)
 
 	const resumenAlcance = (
 		<AlcanceProyectoSala
@@ -192,6 +250,12 @@ function RoomContent({
 				}
 				participantes={
 					<>
+						<CompartirEnlaceSala
+							joinCode={room.joinCode}
+							path={path}
+							action={action}
+							roles={ROLES_SALA}
+						/>
 						<InvitarProyecto path={path} action={action} roles={ROLES_SALA} />
 						{miembros}
 					</>
@@ -226,6 +290,8 @@ function RoomContent({
 			/>
 
 			{aviso}
+
+			<ResumenActoresYLogSala room={room} activeAddress={address} />
 
 			{(esBorrador || !linked || wrongNetwork) && wallet}
 

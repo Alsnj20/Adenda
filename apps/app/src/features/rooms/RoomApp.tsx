@@ -22,26 +22,41 @@ import {
 import { MarcoAdenda, estadoNav } from "../../components/MarcoAdenda"
 import { useWallet } from "../../hooks/useWallet"
 import LandingPage from "../../pages/LandingPage"
-import { useEstadoEmpresa } from "./AccesoEmpresa"
 import { AccesoSala } from "./AccesoSala"
 import { MisProyectos } from "./MisProyectos"
+import {
+	CLASE_BADGE_ROL_SALA,
+	type ClaveIconoNav,
+	derivarRolEfectivoSala,
+	ETIQUETA_ROL_SALA,
+	navItemsPorRol,
+	puedeCrearProyecto,
+} from "./modeloRolSala"
+import { useEstadoEmpresa } from "./NuevoProyectoAdmin"
 import { roomApi } from "./room-api"
 import { ActionMessage, useRoomAction } from "./room-ui"
 import { RoomPage } from "./RoomPage"
-import { SelectorWalletTopbar } from "./SelectorWalletHibrida"
 import { ConfiguracionSalas } from "./secciones/ConfiguracionSalas"
+import { DepositosClienteSalas } from "./secciones/DepositosClienteSalas"
+import { DisputasArbitroSalas } from "./secciones/DisputasArbitroSalas"
+import { EntregablesProveedorSalas } from "./secciones/EntregablesProveedorSalas"
+import { useProyectosSala } from "./secciones/ProyectosSala"
 import { ResumenSalas } from "./secciones/ResumenSalas"
 import { SquadsSalas } from "./secciones/SquadsSalas"
 import { TesoreriaSalas } from "./secciones/TesoreriaSalas"
+import { SelectorWalletTopbar } from "./SelectorWalletHibrida"
+import { UnirseSala } from "./UnirseSala"
+import { useEventosSala } from "./useEventosSala"
 
 type Session = { user: { id: string; email: string } } | null
 
-const seccionesPrincipales = [
-	{ ruta: "/overview", etiqueta: "Overview", Icono: IconoOverview },
-	{ ruta: "/proyectos", etiqueta: "Proyectos", Icono: IconoProyectos },
-	{ ruta: "/tesoreria", etiqueta: "Tesorería", Icono: IconoTesoreria },
-	{ ruta: "/squads", etiqueta: "Squads", Icono: IconoSquads },
-] as const
+const ICONOS_NAV: Record<ClaveIconoNav, () => JSX.Element> = {
+	overview: IconoOverview,
+	proyectos: IconoProyectos,
+	tesoreria: IconoTesoreria,
+	squads: IconoSquads,
+	configuracion: IconoConfiguracion,
+}
 
 function inicialesDeCorreo(email: string): string {
 	const local = email.split("@")[0] ?? "AD"
@@ -77,6 +92,10 @@ export function RoomApp() {
 			<Route path="/" element={<LandingPage roomWorkflow />} />
 			<Route path="/auth" element={<AccesoSala session={session.data} />} />
 			<Route path="/invite" element={<AccesoSala session={session.data} />} />
+			<Route
+				path="/join/:code"
+				element={<UnirseSala session={session.data} />}
+			/>
 			<Route
 				path="/registro"
 				element={
@@ -147,19 +166,37 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 	const [busquedaTop, setBusquedaTop] = useState("")
 	const enProyecto = Boolean(useMatch("/rooms/:id"))
 	const solicitud = useEstadoEmpresa(session.user.id)
+	const proyectosQuery = useProyectosSala(session.user.id)
 	const empresa = solicitud.data?.status === "approved"
+	const rolesUsuario = proyectosQuery.data?.projects.map((p) => p.role) ?? []
+	const rolEfectivo = derivarRolEfectivoSala(empresa, rolesUsuario)
+	const itemsNav = navItemsPorRol(rolEfectivo)
+	const principales = itemsNav.filter((item) => !item.esConfiguracion)
+	const itemConfig = itemsNav.find((item) => item.esConfiguracion)
+	const esAdminCreador = puedeCrearProyecto(rolEfectivo)
+	const eventos = useEventosSala(true)
 
 	const tituloSeccion = enProyecto
 		? "Proyecto"
 		: location.pathname.startsWith("/proyectos")
-			? "Proyectos"
+			? rolEfectivo === "business"
+				? "Proyectos"
+				: "Mis proyectos"
 			: location.pathname.startsWith("/tesoreria")
 				? "Tesorería"
-				: location.pathname.startsWith("/squads")
-					? "Squads"
-					: location.pathname.startsWith("/configuracion")
-						? "Configuración"
-						: "Overview"
+				: location.pathname.startsWith("/depositos")
+					? "Depósitos"
+					: location.pathname.startsWith("/entregables")
+						? "Mis entregables"
+						: location.pathname.startsWith("/disputas")
+							? "Disputas"
+							: location.pathname.startsWith("/squads")
+								? "Squads"
+								: location.pathname.startsWith("/configuracion")
+									? "Configuración"
+									: rolEfectivo === "business"
+										? "Overview"
+										: "Resumen"
 
 	const nombreCorto = nombreDeCorreo(session.user.email)
 	const iniciales = inicialesDeCorreo(session.user.email)
@@ -211,32 +248,37 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 			}
 			navegacion={(cerrar, colapsado) => (
 				<nav className="grid gap-1" aria-label="Navegación principal">
-					{seccionesPrincipales.map(({ ruta, etiqueta, Icono }) => (
-						<NavLink
-							key={ruta}
-							to={ruta}
-							title={colapsado ? etiqueta : undefined}
-							className={({ isActive }) =>
-								estadoNav(isActive || (ruta === "/proyectos" && enProyecto))
-							}
-							onClick={cerrar}
-						>
-							<Icono />
-							{!colapsado && <span>{etiqueta}</span>}
-						</NavLink>
-					))}
+					{principales.map(({ ruta, etiqueta, icono }) => {
+						const Icono = ICONOS_NAV[icono]
+						return (
+							<NavLink
+								key={ruta}
+								to={ruta}
+								title={colapsado ? etiqueta : undefined}
+								className={({ isActive }) =>
+									estadoNav(isActive || (ruta === "/proyectos" && enProyecto))
+								}
+								onClick={cerrar}
+							>
+								<Icono />
+								{!colapsado && <span>{etiqueta}</span>}
+							</NavLink>
+						)
+					})}
 
 					<div className="my-3 border-0 border-t border-solid border-texto-inverso/10" />
 
-					<NavLink
-						to="/configuracion"
-						title={colapsado ? "Configuración" : undefined}
-						className={({ isActive }) => estadoNav(isActive)}
-						onClick={cerrar}
-					>
-						<IconoConfiguracion />
-						{!colapsado && <span>Configuración</span>}
-					</NavLink>
+					{itemConfig && (
+						<NavLink
+							to={itemConfig.ruta}
+							title={colapsado ? itemConfig.etiqueta : undefined}
+							className={({ isActive }) => estadoNav(isActive)}
+							onClick={cerrar}
+						>
+							<IconoConfiguracion />
+							{!colapsado && <span>{itemConfig.etiqueta}</span>}
+						</NavLink>
+					)}
 				</nav>
 			)}
 			perfil={(colapsado) => (
@@ -251,7 +293,7 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 									{nombreCorto}
 								</span>
 								<span className="truncate text-xs text-texto-inverso-suave">
-									{empresa ? "Empresa" : session.user.email}
+									{ETIQUETA_ROL_SALA[rolEfectivo]}
 								</span>
 							</div>
 						)}
@@ -271,19 +313,29 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 				</div>
 			)}
 			cuenta={
-				<div className="flex min-w-0 flex-wrap items-center justify-end gap-2.5">
+				<div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+					<span
+						className={`inline-flex h-7 items-center rounded-control px-2.5 font-etiqueta text-[11px] font-medium ${CLASE_BADGE_ROL_SALA[rolEfectivo]}`}
+					>
+						{ETIQUETA_ROL_SALA[rolEfectivo]}
+					</span>
+					<span className="hidden max-w-[180px] truncate font-etiqueta text-xs text-texto-secundario sm:inline">
+						{session.user.email}
+					</span>
 					<SelectorWalletTopbar
 						busy={action.busy}
 						onRun={(work, notice) => void action.run(work, notice)}
 					/>
-					<Link
-						to="/proyectos"
-						title="Ir a proyectos"
-						aria-label="Ir a proyectos"
-						className="inline-flex size-9 items-center justify-center rounded-control bg-accion font-etiqueta text-base font-medium text-accion-texto no-underline hover:bg-accion/85"
-					>
-						+
-					</Link>
+					{esAdminCreador && (
+						<Link
+							to="/proyectos"
+							title="Nuevo proyecto"
+							aria-label="Nuevo proyecto"
+							className="inline-flex size-9 items-center justify-center rounded-control bg-accion font-etiqueta text-base font-medium text-accion-texto no-underline hover:bg-accion/85"
+						>
+							+
+						</Link>
+					)}
 				</div>
 			}
 		>
@@ -296,12 +348,25 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 							userId={session.user.id}
 							correo={session.user.email}
 							empresa={empresa}
+							rol={rolEfectivo}
 						/>
 					}
 				/>
 				<Route
 					path="/tesoreria"
 					element={<TesoreriaSalas userId={session.user.id} />}
+				/>
+				<Route
+					path="/depositos"
+					element={<DepositosClienteSalas userId={session.user.id} />}
+				/>
+				<Route
+					path="/entregables"
+					element={<EntregablesProveedorSalas userId={session.user.id} />}
+				/>
+				<Route
+					path="/disputas"
+					element={<DisputasArbitroSalas userId={session.user.id} />}
 				/>
 				<Route
 					path="/squads"
@@ -327,6 +392,28 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 				/>
 				<Route path="*" element={<Navigate to="/overview" replace />} />
 			</Routes>
+
+			{eventos.toastVisible && (
+				<div
+					role="status"
+					aria-live="polite"
+					className="adenda-entrar fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-control border border-solid border-accion/40 bg-navegacion px-4 py-3 text-xs text-texto-inverso shadow-lg"
+				>
+					<span
+						aria-hidden="true"
+						className="adenda-pulso-vivo size-2 shrink-0 rounded-full bg-accion"
+					/>
+					<span>Actualizado · Hay novedades en tus proyectos</span>
+					<button
+						type="button"
+						aria-label="Cerrar aviso"
+						onClick={eventos.dismissToast}
+						className="cursor-pointer border-0 bg-transparent p-0 font-etiqueta text-xs text-texto-inverso-suave hover:text-texto-inverso"
+					>
+						×
+					</button>
+				</div>
+			)}
 		</MarcoAdenda>
 	)
 }

@@ -24,6 +24,57 @@ import { type RoomOperationsController } from "./useRoomOperations"
 
 type FiltroHitos = "todos" | "accion" | "revision" | "pagados"
 
+function motivosBloqueoEntregable(
+	room: Room,
+	node: Room["deliverables"][number],
+	ops: RoomOperationsController,
+	signerAddress?: string | null,
+): string[] {
+	const status = node.status.toLowerCase()
+	if (status === "released" || status === "cancelled") return []
+
+	const motivos: string[] = []
+	const amount = node.amount ? BigInt(node.amount) : 0n
+	const funded = node.fundedAmount ? BigInt(node.fundedAmount) : 0n
+
+	const depsPendientes = (node.dependencies ?? []).filter((depId) => {
+		const dep = room.deliverables.find((d) => d.id === depId)
+		if (!dep) return false
+		return !["approved", "released"].includes(dep.status.toLowerCase())
+	})
+	for (const depId of depsPendientes) {
+		motivos.push(`Espera aprobación del entregable #${depId}`)
+	}
+
+	if (status === "draft" || (amount > 0n && funded < amount)) {
+		motivos.push("Falta fondear")
+	}
+
+	if (status === "funded" || status === "disputed") {
+		if (!signerAddress) {
+			motivos.push("Conecta y vincula tu wallet")
+		} else if (
+			(ops.isProvider || ops.isBusiness) &&
+			node.payee &&
+			node.payee !== signerAddress
+		) {
+			motivos.push("Solo la wallet del proveedor puede entregar")
+		} else if (status === "disputed" && ops.isArbiter && !ops.expectedArbiter) {
+			motivos.push("Solo la wallet del árbitro puede resolver")
+		}
+	}
+
+	if (status === "delivered" && ops.isClient && !ops.expectedClient) {
+		motivos.push("Solo la wallet del cliente puede aprobar")
+	}
+
+	if (status === "approved" && ops.isBusiness && !ops.expectedBusiness) {
+		motivos.push("Solo la wallet de la empresa puede liberar")
+	}
+
+	return motivos
+}
+
 export function TableroHitosSala({
 	room,
 	ops,
@@ -191,6 +242,12 @@ export function TableroHitosSala({
 													: 0
 											const seleccionado = nodoSeleccionado?.id === node.id
 											const perm = puedeActuar(node)
+											const bloqueos = motivosBloqueoEntregable(
+												room,
+												node,
+												ops,
+												signerAddress,
+											)
 											const etiquetaAccion = perm?.ownDelivery
 												? "Entregar"
 												: perm?.review
@@ -224,6 +281,18 @@ export function TableroHitosSala({
 														<span className="font-etiqueta text-[11px] text-texto-secundario">
 															#{node.id}
 														</span>
+														{bloqueos.length > 0 && (
+															<div className="mt-1.5 flex flex-wrap gap-1">
+																{bloqueos.map((motivo) => (
+																	<span
+																		key={motivo}
+																		className="inline-flex rounded-control bg-revision-fondo px-2 py-0.5 text-[10px] text-revision-texto"
+																	>
+																		{motivo}
+																	</span>
+																))}
+															</div>
+														)}
 													</td>
 													<td className="py-3.5 pr-3 align-top text-xs text-texto-secundario">
 														{node.payee
@@ -314,6 +383,12 @@ export function TableroHitosSala({
 							node={nodoSeleccionado}
 							ops={ops}
 							perm={puedeActuar(nodoSeleccionado)}
+							bloqueos={motivosBloqueoEntregable(
+								room,
+								nodoSeleccionado,
+								ops,
+								signerAddress,
+							)}
 						/>
 					)}
 				</aside>
@@ -327,6 +402,7 @@ function DetalleEntregableRail({
 	node,
 	ops,
 	perm,
+	bloqueos,
 }: {
 	room: Room
 	node: Room["deliverables"][number]
@@ -337,6 +413,7 @@ function DetalleEntregableRail({
 		resolve: boolean
 		finalize: boolean
 	} | null
+	bloqueos: string[]
 }) {
 	const amount = node.amount ? BigInt(node.amount) : null
 	const funded = node.fundedAmount ? BigInt(node.fundedAmount) : 0n
@@ -401,6 +478,19 @@ function DetalleEntregableRail({
 				<p className="m-0 rounded-control bg-revision-fondo px-3 py-2 text-xs text-revision-texto">
 					{cuentaRegresiva}
 				</p>
+			)}
+
+			{bloqueos.length > 0 && (
+				<div className="grid gap-1.5 rounded-control bg-revision-fondo/70 p-3 text-xs text-revision-texto">
+					<span className="font-etiqueta text-[10px] tracking-wider uppercase">
+						Bloqueos actuales
+					</span>
+					<ul className="m-0 grid list-none gap-1 p-0">
+						{bloqueos.map((motivo) => (
+							<li key={motivo}>• {motivo}</li>
+						))}
+					</ul>
+				</div>
 			)}
 
 			{node.disputes && node.disputes.length > 0 && (

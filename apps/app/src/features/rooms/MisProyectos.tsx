@@ -1,23 +1,19 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import {
-	botonPrimario,
-	botonSecundario,
 	campo,
 	panel,
 } from "../../styles/controles"
-import { NuevoProyectoEmpresa } from "./AccesoEmpresa"
-import { type Account, type RoomSummary, roomApi } from "./room-api"
-import { ActionMessage, useRoomAction } from "./room-ui"
+import { NuevoProyectoEmpresa } from "./NuevoProyectoAdmin"
+import { type RoomSummary, roomApi } from "./room-api"
+import { ActionMessage } from "./room-ui"
 import {
 	IndicadoresSalas,
 	estadosProyecto as estados,
 	TarjetaSala,
 	useProyectosSala,
 } from "./secciones/ProyectosSala"
-
-const solicitudAprobada = "Solicitud aprobada"
 
 export function MisProyectos({
 	userId,
@@ -26,24 +22,13 @@ export function MisProyectos({
 	userId: string
 	empresa: boolean
 }) {
-	const queryClient = useQueryClient()
 	const rooms = useProyectosSala(userId)
-	const applications = useQuery({
-		queryKey: ["business-applications", userId],
-		queryFn: () =>
-			roomApi<{ accounts: Account[] }>("/api/admin/business-accounts"),
-		retry: false,
-	})
 	const operatorRooms = useQuery({
 		queryKey: ["operator-bell-rooms", userId],
 		queryFn: () =>
 			roomApi<{ projects: RoomSummary[] }>("/api/admin/bell/rooms"),
 		retry: false,
 	})
-	const action = useRoomAction()
-	const solicitudes = applications.data?.accounts.filter(
-		(item) => item.status === "pending" || item.status === "approved",
-	)
 
 	const [searchParams] = useSearchParams()
 	const queryParam = searchParams.get("q") ?? ""
@@ -77,11 +62,7 @@ export function MisProyectos({
 					<div className="[&>button]:w-full sm:[&>button]:w-fit">
 						<NuevoProyectoEmpresa userId={userId} />
 					</div>
-				) : (
-					<Link to="/configuracion" className={`${botonSecundario} w-fit`}>
-						Cuenta de empresa
-					</Link>
-				)}
+				) : null}
 			</header>
 			<IndicadoresSalas proyectos={proyectos} />
 			<section
@@ -123,7 +104,7 @@ export function MisProyectos({
 						</h3>
 						<p className="m-0 text-sm text-texto-secundario">
 							Si te invitaron a un proyecto, abre el enlace de tu correo para
-							unirte. Para crear uno, necesitas acceso como empresa.
+							unirte. Pide a un administrador que te comparta el enlace de la sala.
 						</p>
 					</div>
 				)}
@@ -171,89 +152,6 @@ export function MisProyectos({
 					</div>
 				)}
 			</section>
-			{solicitudes && (
-				<section
-					aria-labelledby="titulo-solicitudes-empresa"
-					className={`${panel} grid gap-4`}
-				>
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<h2
-							id="titulo-solicitudes-empresa"
-							className="m-0 font-marca text-lg font-normal text-texto"
-						>
-							Solicitudes de empresa
-						</h2>
-						<span className="rounded-control bg-rosa-suave px-2.5 py-0.5 font-etiqueta text-[11px] text-texto uppercase">
-							Operador
-						</span>
-					</div>
-					<span className="sr-only" role="status">
-						{action.notice === solicitudAprobada ? solicitudAprobada : ""}
-					</span>
-					<ActionMessage
-						error={action.error}
-						notice={
-							action.notice === solicitudAprobada ? undefined : action.notice
-						}
-					/>
-					{solicitudes.length === 0 && (
-						<p className="m-0 text-sm text-texto-secundario">
-							No hay solicitudes para mostrar.
-						</p>
-					)}
-					{solicitudes.map((item) => (
-						<div
-							key={item.userId}
-							className="flex flex-wrap items-center justify-between gap-3 border-0 border-t border-solid border-borde/60 pt-3"
-						>
-							<span
-								className={`min-w-0 wrap-anywhere ${item.status === "approved" ? "text-texto-secundario" : ""}`}
-							>
-								{item.email}
-							</span>
-							{item.status === "approved" ? (
-								<span className="inline-flex min-h-11 items-center rounded-control bg-superficie-menta px-4 py-2 text-sm font-medium text-exito-texto">
-									{solicitudAprobada}
-								</span>
-							) : (
-								<div className="flex flex-wrap gap-2">
-									{(["approved", "rejected"] as const).map((status) => (
-										<button
-											className={
-												status === "approved" ? botonPrimario : botonSecundario
-											}
-											key={status}
-											type="button"
-											disabled={action.busy}
-											onClick={() =>
-												void action.run(
-													async () => {
-														await roomApi(
-															`/api/admin/business-accounts/${item.userId}`,
-															{ status },
-															"PATCH",
-														)
-														await applications.refetch()
-														if (item.userId === userId)
-															await queryClient.invalidateQueries({
-																queryKey: ["mi-solicitud-empresa", userId],
-															})
-													},
-													status === "approved"
-														? solicitudAprobada
-														: "Solicitud rechazada.",
-												)
-											}
-										>
-											{status === "approved" ? "Aprobar" : "Rechazar"}
-										</button>
-									))}
-								</div>
-							)}
-						</div>
-					))}
-				</section>
-			)}
 			{operatorRooms.data && operatorRooms.data.projects.length > 0 && (
 				<section className={`${panel} grid gap-3`}>
 					<h2 className="m-0 font-marca text-lg font-normal text-texto">

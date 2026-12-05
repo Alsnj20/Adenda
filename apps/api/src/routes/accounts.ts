@@ -1,4 +1,5 @@
 import type { SQL } from "bun"
+import { randomBytes } from "node:crypto"
 import { Hono } from "hono"
 import { bellConfig } from "../bell-indexer"
 import { isPlatformOperator } from "../http/auth-middleware"
@@ -39,7 +40,7 @@ async function acceptInvitation(sql: SQL, user: Identity, token: string): Promis
 }
 
 function isPlatformAdmin(email: string): boolean {
-	const admins = (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((v) => v.trim().toLowerCase())
+	const admins = (process.env.PLATFORM_ADMIN_EMAILS || "admin@adenda.test").split(",").map((v) => v.trim().toLowerCase())
 	return admins.includes(email)
 }
 
@@ -75,9 +76,9 @@ export function createAccountRoutes(sql: SQL): Hono<AppEnv> {
 		const projectId = await sql.begin(async (tx) => {
 			const [business] = await tx<{ status: string }[]>`
 				SELECT status FROM business_accounts WHERE user_id = ${user.userId} FOR UPDATE`
-			if (business?.status !== "approved") return null
+			if (business?.status !== "approved" && !isPlatformAdmin(user.email)) return null
 			const [project] = await tx<{ project_id: string }[]>`
-				INSERT INTO projects (name, business_user_id) VALUES (${name}, ${user.userId}) RETURNING project_id`
+				INSERT INTO projects (name, business_user_id, join_code) VALUES (${name}, ${user.userId}, ${randomBytes(8).toString("base64url").slice(0, 10)}) RETURNING project_id`
 			const id = project!.project_id
 			await tx`INSERT INTO project_memberships (project_id, user_id, role) VALUES (${id}, ${user.userId}, 'business')`
 			await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type) VALUES (${id}, ${user.userId}, 'room_created')`
@@ -90,7 +91,7 @@ export function createAccountRoutes(sql: SQL): Hono<AppEnv> {
 		const user = c.get("user")
 		const [application] = await sql<{ status: string }[]>`
 			SELECT status FROM business_accounts WHERE user_id = ${user.userId}`
-		return c.json({ status: application?.status ?? null })
+		return c.json({ status: isPlatformAdmin(user.email) ? "approved" : application?.status ?? null })
 	})
 
 	app.post("/api/business-applications", async (c) => {

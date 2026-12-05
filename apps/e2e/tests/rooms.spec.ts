@@ -101,11 +101,11 @@ for (const scenario of ["approve", "decline", "wrong network"] as const) {
 		await page.goto(`/rooms/${projectId}`)
 		if (scenario === "wrong network") {
 			await expect(page.getByText("Selecciona Testnet antes de firmar.")).toBeVisible()
-			await expect(page.getByRole("button", { name: "Vincular wallet" })).toBeDisabled()
+			await expect(page.getByRole("button", { name: "Vincular wallet" }).first()).toBeDisabled()
 			expect(requested).toBe(false)
 			return
 		}
-		await page.getByRole("button", { name: "Vincular wallet" }).click()
+		await page.getByRole("button", { name: "Vincular wallet" }).first().click()
 		if (scenario === "approve") {
 			await expect.poll(() => linked).toBe(true)
 		} else {

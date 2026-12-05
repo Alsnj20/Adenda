@@ -331,6 +331,151 @@ export function WalletProyecto({
 	)
 }
 
+export function CompartirEnlaceSala({
+	joinCode,
+	path,
+	action,
+	roles,
+}: {
+	joinCode?: string | null
+	path: string
+	action: AccionProyecto
+	roles: Record<Role, string>
+}) {
+	const [copiado, setCopiado] = useState(false)
+	const [email, setEmail] = useState("")
+	const [shareRole, setShareRole] = useState<"client" | "provider" | "arbiter">(
+		"client",
+	)
+	const [ultimoEnvio, setUltimoEnvio] = useState<string | null>(null)
+
+	if (!joinCode) return null
+
+	const shareUrl = `${window.location.origin}/join/${joinCode}`
+
+	const copiarEnlace = async () => {
+		await navigator.clipboard?.writeText(shareUrl).catch(() => {})
+		setCopiado(true)
+		window.setTimeout(() => setCopiado(false), 2000)
+	}
+
+	return (
+		<section className={`${panel} grid min-w-0 gap-5 sm:p-6`}>
+			<div className="grid gap-1.5">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<span className="font-etiqueta text-[10px] tracking-[0.14em] text-texto-secundario uppercase">
+						Acceso rápido a la sala
+					</span>
+					<a
+						href="http://localhost:8035"
+						target="_blank"
+						rel="noreferrer"
+						className="font-etiqueta text-[11px] text-verde-ir underline underline-offset-4"
+					>
+						Abrir Mailpit (localhost:8035) →
+					</a>
+				</div>
+				<h2 className="m-0 font-marca text-lg font-normal text-texto">
+					Compartir enlace de la sala
+				</h2>
+				<p className="m-0 text-xs text-texto-secundario">
+					Comparte este enlace para que cliente, proveedores o árbitro se unan
+					y elijan su rol sin aprobaciones previas.
+				</p>
+			</div>
+
+			<div className="flex flex-wrap items-center gap-2 bg-fondo-niebla p-3">
+				<code className="min-w-0 flex-1 font-etiqueta text-xs break-all text-texto">
+					{shareUrl}
+				</code>
+				<button
+					type="button"
+					className={botonPrimario}
+					onClick={() => void copiarEnlace()}
+				>
+					{copiado ? "Copiado ✓" : "Copiar enlace"}
+				</button>
+			</div>
+
+			<form
+				className="grid gap-3 border-0 border-t border-solid border-borde/60 pt-4"
+				onSubmit={(event) => {
+					event.preventDefault()
+					const destino = email.trim()
+					void action.run(async () => {
+						await roomApi<{ sent: true }>(`${path}/share-link`, {
+							email: destino,
+							role: shareRole,
+						})
+						setUltimoEnvio(destino)
+						setEmail("")
+					}, `Enlace enviado a ${destino} · Revisa Mailpit (http://localhost:8035).`)
+				}}
+			>
+				<h3 className="m-0 font-marca text-base font-normal text-texto">
+					Enviar enlace por correo (Mailpit)
+				</h3>
+				<div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
+					<label className="grid gap-1.5 text-xs text-texto-secundario">
+						Correo destinatario
+						<input
+							className={`${campo} w-full`}
+							type="email"
+							placeholder="cliente@adenda.test"
+							value={email}
+							onChange={(event) => setEmail(event.target.value)}
+							required
+						/>
+					</label>
+					<label className="grid gap-1.5 text-xs text-texto-secundario">
+						Rol sugerido
+						<select
+							className={`${campo} w-full`}
+							value={shareRole}
+							onChange={(event) =>
+								setShareRole(
+									event.target.value as "client" | "provider" | "arbiter",
+								)
+							}
+						>
+							{(["client", "provider", "arbiter"] as const).map((role) => (
+								<option key={role} value={role}>
+									{roles[role]}
+								</option>
+							))}
+						</select>
+					</label>
+					<button
+						type="submit"
+						className={botonSecundario}
+						disabled={action.busy}
+					>
+						Enviar enlace
+					</button>
+				</div>
+				{ultimoEnvio && (
+					<p
+						role="status"
+						className="m-0 flex flex-wrap items-center gap-2 rounded-control bg-exito-fondo px-3 py-2 text-xs text-exito-texto"
+					>
+						<span>
+							Correo enviado a <strong>{ultimoEnvio}</strong> en Mailpit.
+						</span>
+						<a
+							href="http://localhost:8035"
+							target="_blank"
+							rel="noreferrer"
+							className="font-etiqueta text-exito-texto underline underline-offset-4"
+						>
+							Ver en http://localhost:8035 →
+						</a>
+					</p>
+				)}
+			</form>
+		</section>
+	)
+}
+
 export function InvitarProyecto({
 	path,
 	action,

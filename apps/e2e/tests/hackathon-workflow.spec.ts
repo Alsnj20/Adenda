@@ -46,14 +46,17 @@ async function fetchLatestMailFor(
 async function signInWithMailpitOtp(page: Page, email: string) {
 	await page.getByLabel("Correo electrónico").fill(email)
 	await page.getByRole("button", { name: "Enviar código" }).click()
-	await expect(page.getByLabel("Código", { exact: true })).toBeVisible()
+	const otpInput = page.getByLabel(/Código/)
+	await expect(otpInput).toBeVisible()
 	const mail = await fetchLatestMailFor(email, (_sub, text) =>
 		/\b\d{6}\b/.test(text),
 	)
 	const code = mail.text.match(/\b(\d{6})\b/)?.[1]
 	if (!code) throw new Error(`No 6-digit OTP found in email to ${email}`)
-	await page.getByLabel("Código", { exact: true }).fill(code)
-	await page.getByRole("button", { name: "Entrar", exact: true }).click()
+	await otpInput.fill(code)
+	await page
+		.getByRole("button", { name: /^(Entrar|Verificar y elegir rol)$/ })
+		.click()
 }
 
 test("hybrid testnet keyring links wallet in 1 click via SEP-53 without Freighter popup", async ({
@@ -87,10 +90,12 @@ test("hybrid testnet keyring links wallet in 1 click via SEP-53 without Freighte
 		switch (path) {
 			case "/api/auth/get-session":
 				return route.fulfill({
-					json: { user: { id: "u-pm", email: "pm@adenda.demo" } },
+					json: { user: { id: "u-pm", email: "admin@adenda.test" } },
 				})
-			case "/api/company/request":
+			case "/api/business-applications":
 				return route.fulfill({ json: { status: "approved" } })
+			case "/api/events/summary":
+				return route.fulfill({ json: { version: "v1" } })
 			case `/api/rooms/${projectId}`:
 				return route.fulfill({
 					json: {
@@ -98,11 +103,12 @@ test("hybrid testnet keyring links wallet in 1 click via SEP-53 without Freighte
 						name: "Portal Minero Demo",
 						role: "business",
 						status: "draft",
+						joinCode: "demo1234",
 						chainProjectId: null,
 						contractId: null,
 						wallets: linked ? [address] : [],
 						members: [
-							{ userId: "u-pm", email: "pm@adenda.demo", role: "business" },
+							{ userId: "u-pm", email: "admin@adenda.test", role: "business" },
 						],
 						scope: null,
 						deliverables: [],
@@ -134,110 +140,127 @@ test("hybrid testnet keyring links wallet in 1 click via SEP-53 without Freighte
 	await page.goto(`/rooms/${projectId}`)
 	await page.getByRole("button", { name: /Wallet/i }).first().click()
 	await expect(page.getByText(address)).toBeVisible()
-	await page.getByRole("button", { name: "Vincular wallet" }).click()
+	await page.getByRole("button", { name: "Vincular wallet" }).first().click()
 	await expect.poll(() => linked).toBe(true)
 })
 
-test.describe("live hackathon rooms + Mailpit + hybrid keyring flow", () => {
+test.describe("live multi-browser hackathon rooms + Mailpit join links + role views", () => {
 	test.skip(!RUN_LIVE, "Set ADENDA_E2E_LIVE=1 with Docker stack running")
 
-	test("Landing -> Mailpit OTP -> Create Room -> Invite Client -> Hybrid SEP-53 Wallet Link", async ({
+	test("Admin creates room -> emails /join link -> Client & Provider join in parallel browsers with role-adaptive views & live sync", async ({
 		browser,
 	}) => {
 		const runId = Date.now().toString(36)
-		const companyEmail = `empresa.${runId}@adenda.test`
 		const clientEmail = `cliente.${runId}@adenda.test`
+		const providerEmail = `datos.${runId}@adenda.test`
 		const roomName = `Portal Minero ${runId}`
-
-		const companyCtx = await browser.newContext()
-		const page = await companyCtx.newPage()
-
-		await page.goto("/")
-		await expect(
-			page.getByRole("link", { name: "Entrar a Adenda", exact: true }),
-		).toBeVisible()
-		await page.getByRole("link", { name: "Entrar a Adenda", exact: true }).click()
-		await expect(page).toHaveURL(/\/auth/)
-
-		await signInWithMailpitOtp(page, companyEmail)
-		await expect(page).toHaveURL(/\/overview/)
-
-		await page.goto("/configuracion")
-		await page.getByRole("button", { name: "Solicitar acceso" }).click()
-		await expect(page.getByText(/revisión/i).first()).toBeVisible()
 
 		const adminCtx = await browser.newContext()
 		const adminPage = await adminCtx.newPage()
-		await adminPage.goto("/auth")
+
+		await adminPage.goto("/")
+		await expect(
+			adminPage.getByRole("link", { name: "Entrar a Adenda", exact: true }),
+		).toBeVisible()
+		await adminPage
+			.getByRole("link", { name: "Entrar a Adenda", exact: true })
+			.click()
+		await expect(adminPage).toHaveURL(/\/auth/)
+
 		await signInWithMailpitOtp(adminPage, "admin@adenda.test")
 		await expect(adminPage).toHaveURL(/\/overview/)
+		await expect(
+			adminPage.getByRole("link", { name: "Tesorería" }),
+		).toBeVisible()
+
 		await adminPage.goto("/proyectos")
-		const solicitudesRegion = adminPage.getByRole("region", {
-			name: "Solicitudes de empresa",
-		})
-		await expect(solicitudesRegion.getByText(companyEmail)).toBeVisible({
-			timeout: 10_000,
-		})
-		await solicitudesRegion
-			.locator("div", { hasText: companyEmail })
-			.getByRole("button", { name: "Aprobar" })
-			.first()
-			.click()
-		await adminCtx.close()
+		await adminPage.getByRole("button", { name: /Nuevo proyecto/i }).click()
+		await adminPage.getByLabel("Nombre del proyecto").fill(roomName)
+		await adminPage.getByRole("button", { name: "Crear proyecto" }).click()
+		await expect(adminPage).toHaveURL(/\/rooms\//)
+		await expect(
+			adminPage.getByRole("heading", { name: roomName }),
+		).toBeVisible()
 
-		await page.goto("/proyectos")
-		await page.getByRole("button", { name: /Nuevo proyecto/i }).click()
-		await page.getByLabel("Nombre del proyecto").fill(roomName)
-		await page.getByRole("button", { name: "Crear proyecto" }).click()
-		await expect(page).toHaveURL(/\/rooms\//)
-		await expect(page.getByRole("heading", { name: roomName })).toBeVisible()
+		await adminPage.getByLabel("Correo destinatario").fill(clientEmail)
+		await adminPage.getByLabel("Rol sugerido").selectOption("client")
+		await adminPage.getByRole("button", { name: "Enviar enlace" }).click()
+		await expect(adminPage.getByText(clientEmail).first()).toBeVisible()
 
-		await page.getByLabel("Correo de la persona invitada").fill(clientEmail)
-		await page.getByRole("button", { name: "Enviar invitación" }).click()
-		await expect(page.getByText("Invitación enviada.")).toBeVisible()
+		await adminPage.getByLabel("Correo destinatario").fill(providerEmail)
+		await adminPage.getByLabel("Rol sugerido").selectOption("provider")
+		await adminPage.getByRole("button", { name: "Enviar enlace" }).click()
+		await expect(adminPage.getByText(providerEmail).first()).toBeVisible()
 
-		const inviteMail = await fetchLatestMailFor(clientEmail, (_sub, text) =>
-			text.includes("/invite?token="),
+		const clientMail = await fetchLatestMailFor(clientEmail, (_sub, text) =>
+			text.includes("/join/"),
 		)
-		const inviteUrl = inviteMail.text.match(
-			/https?:\/\/[^\s"'<>]+\/invite\?token=[A-Za-z0-9._-]+/,
+		const clientJoinUrl = clientMail.text.match(
+			/https?:\/\/[^\s"'<>]+\/join\/[A-Za-z0-9._-]+(?:\?role=[a-z]+)?/,
 		)?.[0]
-		expect(inviteUrl).toBeTruthy()
+		expect(clientJoinUrl).toBeTruthy()
 
-		await page.getByRole("button", { name: /Wallet/i }).first().click()
-		await page.getByRole("button", { name: "Vincular wallet" }).click()
-		await expect(page.getByText(/Vinculada/)).toBeVisible({ timeout: 10_000 })
+		const providerMail = await fetchLatestMailFor(providerEmail, (_sub, text) =>
+			text.includes("/join/"),
+		)
+		const providerJoinUrl = providerMail.text.match(
+			/https?:\/\/[^\s"'<>]+\/join\/[A-Za-z0-9._-]+(?:\?role=[a-z]+)?/,
+		)?.[0]
+		expect(providerJoinUrl).toBeTruthy()
 
 		const clientCtx = await browser.newContext()
 		const clientPage = await clientCtx.newPage()
-		await clientPage.goto(inviteUrl!)
-		await expect(clientPage.getByLabel("Correo electrónico")).toHaveValue(
-			clientEmail,
-		)
-		await clientPage.getByRole("button", { name: "Enviar código" }).click()
-		await expect(
-			clientPage.getByLabel("Código", { exact: true }),
-		).toBeVisible()
-		const clientOtpMail = await fetchLatestMailFor(clientEmail, (_sub, text) =>
-			/\b\d{6}\b/.test(text),
-		)
-		const clientOtp = clientOtpMail.text.match(/\b(\d{6})\b/)?.[1]
-		expect(clientOtp).toBeTruthy()
-		await clientPage.getByLabel("Código", { exact: true }).fill(clientOtp!)
-		await clientPage.getByRole("button", { name: "Entrar", exact: true }).click()
-
-		await expect(clientPage).toHaveURL(/\/rooms\//)
+		await clientPage.goto(clientJoinUrl!)
 		await expect(
 			clientPage.getByRole("heading", { name: roomName }),
 		).toBeVisible()
+		await signInWithMailpitOtp(clientPage, clientEmail)
+		await clientPage.getByRole("button", { name: /Entrar a la sala/i }).click()
+		await expect(clientPage).toHaveURL(/\/rooms\//)
+		await expect(
+			clientPage.getByRole("link", { name: "Depósitos" }),
+		).toBeVisible()
+		await expect(
+			clientPage.getByRole("link", { name: "Tesorería" }),
+		).toHaveCount(0)
 
-		await clientPage.getByRole("button", { name: /Cliente/i }).first().click()
-		await clientPage.getByRole("button", { name: "Vincular wallet" }).click()
-		await expect(clientPage.getByText(/Vinculada/)).toBeVisible({
+		await clientPage
+			.getByRole("button", { name: "Vincular wallet" })
+			.first()
+			.click()
+		await expect(clientPage.getByText(/Vinculada/).first()).toBeVisible({
 			timeout: 10_000,
 		})
 
+		const providerCtx = await browser.newContext()
+		const providerPage = await providerCtx.newPage()
+		await providerPage.goto(providerJoinUrl!)
+		await expect(
+			providerPage.getByRole("heading", { name: roomName }),
+		).toBeVisible()
+		await signInWithMailpitOtp(providerPage, providerEmail)
+		const clienteRadio = providerPage.getByRole("radio", { name: /Cliente/i })
+		await expect(clienteRadio).toBeDisabled()
+		await providerPage
+			.getByRole("button", { name: /Entrar a la sala/i })
+			.click()
+		await expect(providerPage).toHaveURL(/\/rooms\//)
+		await expect(
+			providerPage.getByRole("link", { name: "Mis entregables" }),
+		).toBeVisible()
+		await expect(
+			providerPage.getByRole("link", { name: "Depósitos" }),
+		).toHaveCount(0)
+
+		await expect(
+			adminPage.getByText(clientEmail).first(),
+		).toBeVisible({ timeout: 10_000 })
+		await expect(
+			adminPage.getByText(providerEmail).first(),
+		).toBeVisible({ timeout: 10_000 })
+
+		await providerCtx.close()
 		await clientCtx.close()
-		await companyCtx.close()
+		await adminCtx.close()
 	})
 })

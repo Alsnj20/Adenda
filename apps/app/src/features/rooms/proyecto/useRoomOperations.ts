@@ -32,6 +32,7 @@ import { parseUsdc } from "../../../lib/adenda-format"
 import { sha256Hex } from "../../../lib/adenda-hash"
 import { type BellState, type Room, roomApi } from "../room-api"
 import { useRoomAction } from "../room-ui"
+import { appendRoomTxLog } from "./txLogSala"
 
 export interface PendingEvidenceLog {
 	nodeId: string
@@ -88,12 +89,22 @@ export function useRoomOperations({
 	const runSigned = (
 		work: (wallet: TxSigner) => Promise<unknown>,
 		successMessage?: string,
+		txLabel?: string,
 	) => {
 		void action.run(async () => {
 			if (!signer || cfg.networkPassphrase !== Networks.TESTNET) {
 				throw new Error("Conecta una wallet vinculada y selecciona Testnet.")
 			}
+			const beforeHash = getLastTxHash()
 			await work(signer)
+			const afterHash = getLastTxHash()
+			if (afterHash && afterHash !== beforeHash) {
+				appendRoomTxLog(
+					room.projectId,
+					afterHash,
+					txLabel ?? successMessage ?? "Transacción firmada",
+				)
+			}
 		}, successMessage)
 	}
 
@@ -144,6 +155,13 @@ export function useRoomOperations({
 			if (!txHash) {
 				throw new Error("La transacción confirmada no devolvió su hash.")
 			}
+			const labelKind =
+				kind === "deliver"
+					? `Entrega #${nodeId}`
+					: kind === "dispute"
+						? `Disputa #${nodeId}`
+						: `Resolución #${nodeId}`
+			appendRoomTxLog(room.projectId, txHash, labelKind)
 			const log = { nodeId, action: kind, ...evidence, txHash }
 			setPendingLog(log)
 			await storeLog(log)
@@ -175,6 +193,13 @@ export function useRoomOperations({
 		if (result.status !== "PENDING" && result.status !== "DUPLICATE") {
 			throw new Error(
 				"Stellar no aceptó el depósito. Revisa el estado antes de volver a enviarlo.",
+			)
+		}
+		if (result.hash) {
+			appendRoomTxLog(
+				room.projectId,
+				result.hash,
+				`Depósito Bell (${amountText})`,
 			)
 		}
 	}

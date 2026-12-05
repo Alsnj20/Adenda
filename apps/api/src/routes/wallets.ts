@@ -43,11 +43,21 @@ export function createWalletRoutes(sql: SQL): Hono<AppEnv> {
 					AND session_id = ${user.sessionId} AND expires_at > now() FOR UPDATE`
 			if (!challenge || !verifyWalletMessage(challenge.public_key, challenge.message, signature)) return null
 			await tx`DELETE FROM wallet_challenges WHERE challenge_id = ${challengeId}`
-			const [link] = await tx<{ public_key: string }[]>`
-				INSERT INTO wallet_links (user_id, network, public_key, verified_at)
-				VALUES (${user.userId}, 'testnet', ${challenge.public_key}, now())
-				ON CONFLICT (network, public_key) DO UPDATE SET verified_at = EXCLUDED.verified_at
-				WHERE wallet_links.user_id = EXCLUDED.user_id RETURNING public_key`
+			const allowReassign =
+				process.env.NODE_ENV !== "production" &&
+				process.env.ALLOW_DEMO_WALLET_REASSIGN === "true"
+			const [link] = allowReassign
+				? await tx<{ public_key: string }[]>`
+					INSERT INTO wallet_links (user_id, network, public_key, verified_at)
+					VALUES (${user.userId}, 'testnet', ${challenge.public_key}, now())
+					ON CONFLICT (network, public_key) DO UPDATE SET
+						user_id = EXCLUDED.user_id, verified_at = EXCLUDED.verified_at
+					RETURNING public_key`
+				: await tx<{ public_key: string }[]>`
+					INSERT INTO wallet_links (user_id, network, public_key, verified_at)
+					VALUES (${user.userId}, 'testnet', ${challenge.public_key}, now())
+					ON CONFLICT (network, public_key) DO UPDATE SET verified_at = EXCLUDED.verified_at
+					WHERE wallet_links.user_id = EXCLUDED.user_id RETURNING public_key`
 			return link?.public_key ?? false
 		})
 		if (result === false) return c.json({ error: "Wallet belongs to another account" }, 409)

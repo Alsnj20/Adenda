@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { useWallet } from "../../../hooks/useWallet"
 import { shortAddr } from "../../../lib/adenda-format"
 import { botonPrimario, panel } from "../../../styles/controles"
-import { AccesoEmpresa, type useEstadoEmpresa } from "../AccesoEmpresa"
+import type { useEstadoEmpresa } from "../NuevoProyectoAdmin"
 import { ActionMessage, useRoomAction } from "../room-ui"
 import { SelectorWalletInline } from "../SelectorWalletHibrida"
 import { reiniciarTourBienvenida } from "../TourBienvenida"
@@ -49,10 +49,8 @@ export function ConfiguracionSalas({
 	const estadoEmpresa = solicitud.data?.status
 	const rolCuenta =
 		estadoEmpresa === "approved"
-			? "Empresa · Aprobada"
-			: estadoEmpresa === "pending"
-				? "Solicitud en revisión"
-				: "Participante"
+			? "Administrador"
+			: "Participante"
 
 	const copiarDireccion = async () => {
 		if (!address) return
@@ -273,7 +271,6 @@ export function ConfiguracionSalas({
 						)}
 					</section>
 
-					<AccesoEmpresa userId={userId} solicitud={solicitud} />
 				</div>
 			</div>
 		</div>

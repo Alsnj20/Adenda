@@ -12,6 +12,7 @@ export interface Room {
 	chain_project_id: string | null
 	chain_network: string
 	contract_id: string | null
+	join_code: string | null
 	role: Role | null
 }
 
@@ -68,12 +69,12 @@ export function normalizeScope(raw: unknown): Scope | null {
 export async function getRoom(sql: SQL, user: Identity, id: string, byChainId = false): Promise<Room | undefined> {
 	const [room] = byChainId
 		? await sql<Room[]>`
-			SELECT p.project_id, p.metadata_pid::text, p.name, p.status, p.chain_project_id::text, p.chain_network, p.contract_id, m.role
+			SELECT p.project_id, p.metadata_pid::text, p.name, p.status, p.chain_project_id::text, p.chain_network, p.contract_id, p.join_code, m.role
 			FROM projects p LEFT JOIN project_memberships m ON m.project_id = p.project_id
 				AND m.user_id = ${user.userId} AND m.status = 'active'
 			WHERE p.chain_project_id = ${id} AND p.contract_id = ${contractId()} AND p.chain_network = 'testnet'`
 		: await sql<Room[]>`
-			SELECT p.project_id, p.metadata_pid::text, p.name, p.status, p.chain_project_id::text, p.chain_network, p.contract_id, m.role
+			SELECT p.project_id, p.metadata_pid::text, p.name, p.status, p.chain_project_id::text, p.chain_network, p.contract_id, p.join_code, m.role
 			FROM projects p LEFT JOIN project_memberships m ON m.project_id = p.project_id
 				AND m.user_id = ${user.userId} AND m.status = 'active'
 			WHERE p.project_id = ${id}`

@@ -5,6 +5,8 @@ import { requireSession, type AuthProvider } from "../http/auth-middleware";
 import { corsAndOriginGuard } from "../http/context";
 import { notFound, onError } from "../http/errors";
 import { createAccountRoutes } from "../routes/accounts";
+import { createEventRoutes } from "../routes/events";
+import { createJoinAcceptRoutes, createJoinPreviewRoutes } from "../routes/join";
 import { createPublicRoutes } from "../routes/public";
 import { createRoomRoutes } from "../routes/rooms";
 import { createWalletRoutes } from "../routes/wallets";
@@ -16,10 +18,13 @@ export function createApp(sql: SQL, auth: AuthProvider = defaultAuth): Hono {
 	app.notFound(notFound);
 	app.use("*", corsAndOriginGuard);
 	app.route("/", createPublicRoutes(sql, auth));
+	app.route("/", createJoinPreviewRoutes(sql));
 	app.use("/api/*", requireSession(sql, auth));
 	app.route("/", createWalletRoutes(sql));
 	app.route("/", createAccountRoutes(sql));
 	app.route("/", createRoomRoutes(sql));
+	app.route("/", createJoinAcceptRoutes(sql));
+	app.route("/", createEventRoutes(sql));
 	return app;
 }
 

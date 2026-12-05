@@ -13,12 +13,12 @@ describe("migrations 001-005 on PGlite", () => {
 			await runMigrations(sql)
 			const applied = await sql<{ version: string }[]>`
 				SELECT version FROM schema_migrations ORDER BY version`
-			expect(applied.map((r) => r.version)).toEqual(["001", "002", "003", "004", "005"])
+			expect(applied.map((r) => r.version)).toEqual(["001", "002", "003", "004", "005", "006"])
 
 			await runMigrations(sql)
 			const after = await sql<{ version: string }[]>`
 				SELECT version FROM schema_migrations ORDER BY version`
-			expect(after.map((r) => r.version)).toEqual(["001", "002", "003", "004", "005"])
+			expect(after.map((r) => r.version)).toEqual(["001", "002", "003", "004", "005", "006"])
 		} finally {
 			await sql.close()
 		}

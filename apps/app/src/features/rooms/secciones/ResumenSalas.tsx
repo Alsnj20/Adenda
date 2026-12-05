@@ -1,7 +1,15 @@
 import { Link } from "react-router-dom"
 import { botonPrimario, botonSecundario, panel } from "../../../styles/controles"
-import { fechaBreve } from "../../proyectos/modelo"
-import { NuevoProyectoEmpresa } from "../AccesoEmpresa"
+import {
+	CLASE_BADGE_ROL_SALA,
+	ETIQUETA_ROL_SALA,
+	puedeCrearProyecto,
+	type RolEfectivoSala,
+	subtituloResumenPorRol,
+} from "../modeloRolSala"
+import { NuevoProyectoEmpresa } from "../NuevoProyectoAdmin"
+import { resumenPorRol } from "../rol/modeloResumenRol"
+import { useSalasRol } from "../rol/useRolEfectivo"
 import { ActionMessage } from "../room-ui"
 import { TourBienvenida } from "../TourBienvenida"
 import { formatoMontoSala, useFinanzasSalas } from "./FinanzasSalas"
@@ -11,6 +19,13 @@ import {
 	rolesProyecto,
 	useProyectosSala,
 } from "./ProyectosSala"
+
+const FONDOS_KPI = [
+	{ fondo: "bg-[#F7FDF8]", punto: "bg-accion" },
+	{ fondo: "bg-[#FFFCF5]", punto: "bg-sol" },
+	{ fondo: "bg-[#FAF8FF]", punto: "bg-uva" },
+	{ fondo: "bg-[#F6FBFF]", punto: "bg-aqua" },
+] as const
 
 function nombreSaludo(correo?: string): string {
 	if (!correo) return "Equipo"
@@ -22,73 +37,27 @@ export function ResumenSalas({
 	userId,
 	correo,
 	empresa,
+	rol,
 }: {
 	userId: string
 	correo?: string
 	empresa: boolean
+	rol: RolEfectivoSala
 }) {
 	const consulta = useProyectosSala(userId)
 	const proyectos = consulta.data?.projects
 	const finanzas = useFinanzasSalas(userId, proyectos)
-	const salasPorId = new Map(
-		finanzas.salas.map((sala) => [sala.projectId, sala]),
-	)
+	const { salas, wallets, cargando } = useSalasRol(userId)
+	const salasPorId = new Map(salas.map((sala) => [sala.projectId, sala]))
 	const finanzasPorId = new Map(
 		finanzas.conFondos.map((item) => [item.sala.projectId, item]),
 	)
-	const ahora = BigInt(Math.floor(Date.now() / 1000))
-	const entregables = finanzas.salas.flatMap((sala) =>
+	const resumen = resumenPorRol(rol, salas, wallets, formatoMontoSala)
+	const esCreador = empresa || puedeCrearProyecto(rol)
+
+	const entregables = salas.flatMap((sala) =>
 		sala.deliverables.map((entregable) => ({ sala, entregable })),
 	)
-	const enRevision = entregables.filter(({ entregable }) =>
-		["delivered", "disputed"].includes(entregable.status?.toLowerCase() ?? ""),
-	).length
-
-	const proximo = entregables.reduce<
-		{ fecha: bigint; titulo: string; proyecto: string } | undefined
-	>((anterior, { sala, entregable }) => {
-		const fecha = BigInt(entregable.deadline ?? "0")
-		if (
-			fecha < ahora ||
-			["approved", "released", "cancelled"].includes(
-				entregable.status?.toLowerCase() ?? "",
-			)
-		) {
-			return anterior
-		}
-		return !anterior || fecha < anterior.fecha
-			? { fecha, titulo: entregable.title, proyecto: sala.name }
-			: anterior
-	}, undefined)
-
-	const pendientes = finanzas.salas.flatMap((sala) => {
-		const items: {
-			clave: string
-			proyectoId: string
-			titulo: string
-			accion: string
-		}[] = []
-		if (sala.pendingAmendment) {
-			items.push({
-				clave: `adenda-${sala.projectId}`,
-				proyectoId: sala.projectId,
-				titulo: `Aprobar cambio #${sala.pendingAmendment.id} · ${sala.name}`,
-				accion: "Revisar",
-			})
-		}
-		const porPagar = sala.deliverables.filter(
-			(item) => item.status?.toLowerCase() === "approved",
-		).length
-		if (porPagar > 0) {
-			items.push({
-				clave: `pagos-${sala.projectId}`,
-				proyectoId: sala.projectId,
-				titulo: `Pagar lote (${porPagar}) · ${sala.name}`,
-				accion: "Pagar",
-			})
-		}
-		return items
-	})
 
 	const actividad = [
 		...entregables
@@ -108,82 +77,92 @@ export function ResumenSalas({
 	].slice(0, 6)
 
 	const totalProyectos = proyectos?.length ?? 0
-	const destinoHero = pendientes[0]
-		? `/rooms/${pendientes[0].proyectoId}`
-		: "/proyectos"
+	const destinoHero = resumen.pendientes[0]
+		? `/rooms/${resumen.pendientes[0].proyectoId}`
+		: rol === "client"
+			? "/depositos"
+			: rol === "provider"
+				? "/entregables"
+				: rol === "arbiter"
+					? "/disputas"
+					: "/proyectos"
+
+	const etiquetaHero =
+		resumen.pendientes.length > 0
+			? resumen.pendientes[0]!.accion
+			: rol === "client"
+				? "Ver depósitos"
+				: rol === "provider"
+					? "Ver entregables"
+					: rol === "arbiter"
+						? "Ver disputas"
+						: "Ver proyectos"
 
 	return (
 		<div className="grid gap-6">
 			<TourBienvenida userId={userId} />
 			<section className="flex flex-wrap items-center justify-between gap-4 rounded-panel bg-navegacion px-6 py-6 text-texto-inverso">
-				<div className="grid gap-1.5">
+				<div className="grid gap-2">
+					<div className="flex flex-wrap items-center gap-2">
+						<span
+							className={`rounded-control px-2 py-0.5 font-etiqueta text-[10px] tracking-wider uppercase ${
+								rol === "business"
+									? "bg-accion text-accion-texto"
+									: CLASE_BADGE_ROL_SALA[rol]
+							}`}
+						>
+							{ETIQUETA_ROL_SALA[rol]}
+						</span>
+						<span className="font-etiqueta text-xs text-texto-inverso-suave">
+							{totalProyectos} {totalProyectos === 1 ? "proyecto" : "proyectos"}
+							{resumen.pendientes.length > 0 &&
+								` · ${resumen.pendientes.length} ${resumen.pendientes.length === 1 ? "pendiente" : "pendientes"}`}
+						</span>
+					</div>
 					<h1 className="m-0 font-marca text-[clamp(1.25rem,2.3vw,1.65rem)] leading-snug font-normal text-texto-inverso">
-						Hola, {nombreSaludo(correo)} — {totalProyectos}{" "}
-						{totalProyectos === 1 ? "proyecto" : "proyectos"}
-						{pendientes.length > 0 &&
-							` · ${pendientes.length} ${pendientes.length === 1 ? "pendiente" : "pendientes"}`}
+						Hola, {nombreSaludo(correo)}
 					</h1>
 					<p className="m-0 font-app text-sm text-accion">
-						Asegurado{" "}
-						{finanzas.tieneTotales ? formatoMontoSala(finanzas.asegurado) : "—"}{" "}
-						· En revisión {finanzas.tieneTotales ? enRevision : "—"} · Por
-						fondear{" "}
-						{finanzas.tieneTotales
-							? formatoMontoSala(finanzas.porFondear)
-							: "—"}
+						{subtituloResumenPorRol(rol)}
 					</p>
 				</div>
-				<Link to={destinoHero} className={botonPrimario}>
-					{pendientes.length > 0 ? "Revisar" : "Ver proyectos"}
-				</Link>
+				<div className="flex flex-wrap items-center gap-2.5">
+					{esCreador && <NuevoProyectoEmpresa userId={userId} />}
+					<Link to={destinoHero} className={botonPrimario}>
+						{etiquetaHero}
+					</Link>
+				</div>
 			</section>
-
-			<p className="m-0 text-sm text-texto-secundario">
-				Tus proyectos, dinero y pendientes en un vistazo
-			</p>
 
 			<dl
 				aria-label="Indicadores globales"
-				className="m-0 grid grid-cols-2 gap-4 tabular-nums xl:grid-cols-4"
+				className={`m-0 grid grid-cols-2 gap-4 tabular-nums ${
+					resumen.kpis.length === 3 ? "xl:grid-cols-3" : "xl:grid-cols-4"
+				}`}
 			>
-				<div className="grid content-start gap-2 rounded-panel border-0 bg-[#F7FDF8] p-5 sm:p-6">
-					<dt className="flex items-center gap-2 font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-						<span aria-hidden="true" className="size-1.5 shrink-0 bg-accion" />
-						Asegurado total
-					</dt>
-					<dd className="m-0 font-marca text-[1.75rem] leading-tight font-normal text-texto">
-						{finanzas.tieneTotales ? formatoMontoSala(finanzas.asegurado) : "—"}
-					</dd>
-				</div>
-				<div className="grid content-start gap-2 rounded-panel border-0 bg-[#FFFCF5] p-5 sm:p-6">
-					<dt className="flex items-center gap-2 font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-						<span aria-hidden="true" className="size-1.5 shrink-0 bg-sol" />
-						En revisión
-					</dt>
-					<dd className="m-0 font-marca text-[1.75rem] leading-tight font-normal text-texto">
-						{finanzas.tieneTotales ? enRevision : "—"}
-					</dd>
-				</div>
-				<div className="grid content-start gap-2 rounded-panel border-0 bg-[#FAF8FF] p-5 sm:p-6">
-					<dt className="flex items-center gap-2 font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-						<span aria-hidden="true" className="size-1.5 shrink-0 bg-uva" />
-						Por fondear
-					</dt>
-					<dd className="m-0 font-marca text-[1.75rem] leading-tight font-normal text-texto">
-						{finanzas.tieneTotales
-							? formatoMontoSala(finanzas.porFondear)
-							: "—"}
-					</dd>
-				</div>
-				<div className="grid content-start gap-2 rounded-panel border-0 bg-[#F6FBFF] p-5 sm:p-6">
-					<dt className="flex items-center gap-2 font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-						<span aria-hidden="true" className="size-1.5 shrink-0 bg-aqua" />
-						Vence
-					</dt>
-					<dd className="m-0 font-marca text-[1.5rem] leading-tight font-normal text-texto">
-						{proximo ? `${proximo.titulo} · ${fechaBreve(proximo.fecha)}` : "—"}
-					</dd>
-				</div>
+				{resumen.kpis.map((kpi, idx) => {
+					const estilo = FONDOS_KPI[idx % FONDOS_KPI.length]!
+					return (
+						<div
+							key={kpi.titulo}
+							className={`grid content-start gap-2 rounded-panel border-0 p-5 sm:p-6 ${estilo.fondo}`}
+						>
+							<dt className="flex items-center gap-2 font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
+								<span
+									aria-hidden="true"
+									className={`size-1.5 shrink-0 ${estilo.punto}`}
+								/>
+								{kpi.titulo}
+							</dt>
+							<dd className="m-0 font-marca text-[1.75rem] leading-tight font-normal text-texto">
+								{cargando && salas.length === 0 ? "—" : kpi.valor}
+							</dd>
+							<span className="text-xs text-texto-secundario">
+								{kpi.detalle}
+							</span>
+						</div>
+					)
+				})}
 			</dl>
 
 			<ActionMessage error={consulta.error?.message} />
@@ -195,12 +174,12 @@ export function ResumenSalas({
 				>
 					<SinProyectos
 						descripcion={
-							empresa
-								? "Crea tu primer proyecto para invitar al cliente y al equipo, o acepta una invitación."
-								: "Si te invitaron, abre el enlace de tu correo para unirte al proyecto."
+							esCreador
+								? "Crea tu primer proyecto para compartir el enlace de la sala con cliente, proveedores y árbitro."
+								: "Abre el enlace de la sala que te compartieron para unirte."
 						}
 					/>
-					{empresa ? (
+					{esCreador ? (
 						<div
 							className={`${panel} flex flex-col items-center justify-center gap-3 text-center`}
 						>
@@ -212,25 +191,7 @@ export function ResumenSalas({
 							</p>
 							<NuevoProyectoEmpresa userId={userId} />
 						</div>
-					) : (
-						<div
-							className={`${panel} flex flex-col items-center justify-center gap-3 text-center`}
-						>
-							<span className="font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-								Acceso empresa
-							</span>
-							<p className="m-0 font-marca text-lg font-normal text-texto">
-								¿Eres una empresa?
-							</p>
-							<p className="m-0 max-w-xs text-xs text-texto-secundario">
-								Solicita acceso para crear tus propios proyectos, invitar
-								clientes y gestionar pagos.
-							</p>
-							<Link to="/configuracion#acceso-empresa" className={botonPrimario}>
-								Solicitar cuenta de empresa
-							</Link>
-						</div>
-					)}
+					) : null}
 				</div>
 			) : (
 				<section
@@ -238,7 +199,7 @@ export function ResumenSalas({
 					aria-label="Tus proyectos"
 					className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
 				>
-					{(proyectos ?? []).slice(0, empresa ? 5 : 6).map((proyecto, idx) => {
+					{(proyectos ?? []).slice(0, esCreador ? 5 : 6).map((proyecto, idx) => {
 						const sala = salasPorId.get(proyecto.project_id)
 						const fin = finanzasPorId.get(proyecto.project_id)
 						const pct =
@@ -278,13 +239,18 @@ export function ResumenSalas({
 										>
 											{estadosProyecto[proyecto.status]}
 										</span>
+										{proyecto.role && (
+											<span className="rounded-control bg-info-fondo px-2.5 py-0.5 text-xs font-normal text-info-texto">
+												{rolesProyecto[proyecto.role]}
+											</span>
+										)}
 										{sala?.pendingAmendment && (
 											<span className="rounded-control bg-revision-fondo px-2.5 py-0.5 text-xs font-normal text-revision-texto">
 												Adenda #{sala.pendingAmendment.id}
 											</span>
 										)}
 										{proyecto.chain_project_id && (
-											<span className="rounded-control bg-info-fondo px-2.5 py-0.5 text-xs font-normal text-info-texto">
+											<span className="rounded-control bg-fondo-niebla px-2.5 py-0.5 font-etiqueta text-xs text-texto-secundario">
 												Stellar #{proyecto.chain_project_id}
 											</span>
 										)}
@@ -324,7 +290,7 @@ export function ResumenSalas({
 						)
 					})}
 
-					{empresa ? (
+					{esCreador ? (
 						<div
 							className={`${panel} flex min-h-56 flex-col items-center justify-center gap-3 text-center`}
 						>
@@ -339,38 +305,18 @@ export function ResumenSalas({
 							</p>
 							<NuevoProyectoEmpresa userId={userId} />
 						</div>
-					) : (
-						<div
-							className={`${panel} flex min-h-56 flex-col items-center justify-center gap-3 text-center`}
-						>
-							<span className="font-etiqueta text-[11px] tracking-wider text-texto-secundario uppercase">
-								Acceso empresa
-							</span>
-							<p className="m-0 font-marca text-lg font-normal text-texto">
-								¿Eres una empresa?
-							</p>
-							<p className="m-0 max-w-xs text-xs text-texto-secundario">
-								Solicita acceso para crear tus propios proyectos.
-							</p>
-							<Link
-								to="/configuracion#acceso-empresa"
-								className={botonPrimario}
-							>
-								Solicitar cuenta de empresa
-							</Link>
-						</div>
-					)}
+					) : null}
 				</section>
 			)}
 
 			<div className="grid items-start gap-4 lg:grid-cols-2">
 				<section className={`${panel} grid gap-4`}>
 					<h2 className="m-0 font-marca text-lg font-normal text-texto">
-						Pendientes
+						Pendientes para ti
 					</h2>
-					{pendientes.length > 0 ? (
+					{resumen.pendientes.length > 0 ? (
 						<ul className="m-0 grid list-none gap-3 p-0 text-sm">
-							{pendientes.map(({ clave, proyectoId, titulo, accion }) => (
+							{resumen.pendientes.map(({ clave, proyectoId, titulo, accion }) => (
 								<li
 									key={clave}
 									className="flex flex-wrap items-center justify-between gap-3"
@@ -386,9 +332,9 @@ export function ResumenSalas({
 						</ul>
 					) : (
 						<p className="m-0 text-sm text-texto-secundario">
-							{finanzas.pendientes
+							{cargando
 								? "Cargando pendientes…"
-								: "Todo al día. No hay adendas ni pagos pendientes."}
+								: "Todo al día. No tienes acciones pendientes."}
 						</p>
 					)}
 				</section>
