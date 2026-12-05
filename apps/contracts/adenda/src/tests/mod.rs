@@ -6,3 +6,5 @@ pub mod test_disputes;
 pub mod test_funding;
 pub mod test_security;
 pub mod test_settlement;
+
+mod test_propagation;

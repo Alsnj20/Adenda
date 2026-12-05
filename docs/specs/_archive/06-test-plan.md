@@ -1,20 +1,54 @@
 # 06 · Plan de pruebas — Adenda v1
 
-**Estado:** propuesta para revisión · **Fecha:** 2026-11-29.
-Depende de: `01–05`. Contrato: 17 tests verdes (`cargo test --manifest-path apps/contracts/adenda/Cargo.toml`).
+**Estado:** cobertura verificada en `main` el 2026-11-30. Depende de las specs `01–05`.
 
 ## 1. Contrato Soroban (Rust, `cargo test`)
 
-### 1.1 Cubierto hoy (17)
+### 1.1 Cobertura integrada en `main`
 
-| Área | Tests | Qué prueban |
-|---|---|---|
-| DAG | 3 | dep inexistente, ciclo por adenda, bloqueo hasta aprobar deps |
-| Adenda | 5 | atomicidad sin firma, atomicidad sin fondeo, no-afectado no firma, doble firma/fondeo tardío, preview == ejecución |
-| Settlement | 2 | release exige approval+fondeo, cancel liquida+reembolsa |
-| Fondeo (02 §4/§8) | 7 | génesis→approve→release, parcial→total, overfunding/extraño/released, overfunding adenda sin residuo, approve rechaza Draft, deadline pasado, payee inmutable |
+La suite registrada ejecuta **14 pruebas**. El [PR #2](https://github.com/Alsnj20/Adenda/pull/2) agregó cuatro casos en [`test_propagation.rs`](../../apps/contracts/adenda/src/tests/test_propagation.rs).
 
-### 1.2 Faltante — implementar con cada feature (orden)
+| Área | Pruebas | Cobertura |
+|---|---:|---|
+| DAG | 3 | Dependencia inexistente, ciclo introducido por una adenda y aprobación en orden de dependencias. |
+| Adenda | 5 | Activación condicionada a firmas y fondeo, firmantes afectados, doble firma, fondeo tardío y consistencia entre la simulación y la ejecución. |
+| Liquidación | 2 | Pago condicionado a aprobación y fondeo, y cálculo del reembolso al cancelar. |
+| Propagación y firmantes | 4 | Convergencia de ramas, independencia del orden de cambios, deduplicación de cuentas y rechazo de nodos afectados inexistentes. |
+
+- **DAG-01.** Un nodo alcanzado por dos rutas se incluye una vez. Tres cambios simultáneos producen el mismo conjunto de afectados en los seis órdenes posibles.
+- **DAG-02.** El financiador y los proveedores afectados directa o indirectamente se incluyen una vez por cuenta, incluso si una cuenta cumple varios roles. Un nodo afectado inexistente interrumpe el cálculo con un error.
+
+El archivo `test_funding.rs` contiene siete casos de fondeo que aún quedan fuera del módulo de pruebas registrado en `main`.
+
+### 1.2 Ejecución
+
+Desde la raíz de `Adenda`:
+
+```sh
+cargo +stable test --locked --manifest-path apps/contracts/adenda/Cargo.toml
+cargo +stable test --locked --manifest-path apps/contracts/adenda/Cargo.toml test_propagation
+```
+
+El primer comando ejecuta toda la suite registrada. El segundo filtra las pruebas de propagación. También se puede filtrar por el nombre de un caso. El SDK ejecuta las pruebas en memoria, sin Docker, billetera ni un RPC externo.
+
+### 1.3 Bóveda Bell (pendiente de integración)
+
+El [PR #1](https://github.com/Alsnj20/Adenda/pull/1) depende de `feat/bell-hardened-demo`. En su commit `a635043` se verificaron **35 pruebas aprobadas y una ignorada**. Los resultados de bóveda corresponden a esa rama.
+
+| Caso | Resultado verificado |
+|---|---|
+| BEL-03 | La acreditación requiere autorización del administrador de plataforma. Con autorización del administrador del proyecto o del financiador, se rechaza y el estado se conserva. |
+| BEL-04 | Liberar un pago y cancelar un proyecto conserva el fondeo de otro proyecto que usa el mismo token. |
+| ATM-02 | Si falla la segunda transferencia de un lote, se revierten el primer pago y los cambios de estado. |
+| FIN-01 | Al cancelar con 1 200 unidades acreditadas, se devuelven 1 000 y quedan 200 en la bóveda. El caso queda ignorado en la suite normal hasta corregir el reembolso. |
+
+En la rama del PR, ejecutar `test_bell_vault` como filtro para las pruebas de bóveda. Para reproducir FIN-01:
+
+```sh
+cargo +stable test --locked --manifest-path apps/contracts/adenda/Cargo.toml fin_01 -- --ignored
+```
+
+### 1.4 Casos del plan por feature
 
 | # | Tests | Al implementar |
 |---|---|---|
@@ -24,9 +58,6 @@ Depende de: `01–05`. Contrato: 17 tests verdes (`cargo test --manifest-path ap
 | T4 | Tranches: define Σ≠10000 rechaza; release parcial; cancel con tramos mixtos | W6 (fuera v1-core) |
 | T5 | Fuzz ligero: N=50 nodos, adenda toca 20, coverage/impact consistentes | robustez pre-testnet |
 | T6 | `preview` no escribe (comparar storage hash antes/después) | invariante lectura |
-
-Comando único: `cargo test --manifest-path apps/contracts/adenda/Cargo.toml` (< 60 s).
-Sinforking de red: todo con mocks/RPC simulado del SDK.
 
 ## 2. Frontend (hoy: sin runner)
 
@@ -64,5 +95,5 @@ en las 4 payees → cancelar un 2do proyecto y verificar reembolso exacto.
 Testnet: desplegar contrato + USDC SAC de testnet → friendbot a las 5 identidades → repetir W2
 completo (firma multiparte real, 2 browsers o 2 perfiles) → grabar.
 
-Criterio de salida v1: 17 + T1–T3 verdes, e2e 1–4 verdes en local, W2 manual verde en testnet.
+Criterio de salida v1: suite contractual completa, incluidos T1–T3 y los siete casos de fondeo, e2e 1–4 verdes en local y W2 manual verde en testnet.
 T4–T6 y e2e 5: nice-to-have (T4 es W6, fuera de v1-core).
