@@ -106,12 +106,14 @@ export function TableroHitosSala({
 						type="button"
 						className={botonPrimario}
 						disabled={ops.action.busy}
-						onClick={() =>
-							void ops.action.run(
-								() => ops.storeLog(ops.pendingLog ?? ""),
-								"Evidencia registrada.",
-							)
-						}
+						onClick={() => {
+							const pendiente = ops.pendingLog
+							if (pendiente)
+								void ops.action.run(
+									() => ops.storeLog(pendiente),
+									"Evidencia registrada.",
+								)
+						}}
 					>
 						Reintentar registro de evidencia
 					</button>

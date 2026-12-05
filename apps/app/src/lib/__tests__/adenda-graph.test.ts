@@ -58,8 +58,13 @@ describe("adenda-graph", () => {
 		])
 
 		// Deterministic left-to-right X progression
-		expect(layout.layers[0]?.[0]?.x).toBeLessThan(layout.layers[1]?.[0]?.x)
-		expect(layout.layers[1]?.[0]?.x).toBeLessThan(layout.layers[2]?.[0]?.x)
+		const x0 = layout.layers[0]?.[0]?.x
+		const x1 = layout.layers[1]?.[0]?.x
+		const x2 = layout.layers[2]?.[0]?.x
+		if (x0 === undefined || x1 === undefined || x2 === undefined)
+			throw new Error("expected positioned nodes in the first three layers")
+		expect(x0).toBeLessThan(x1)
+		expect(x1).toBeLessThan(x2)
 		expect(layout.width).toBeGreaterThan(0)
 		expect(layout.height).toBeGreaterThan(0)
 	})

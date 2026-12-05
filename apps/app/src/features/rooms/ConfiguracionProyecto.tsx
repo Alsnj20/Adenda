@@ -67,6 +67,7 @@ export function ConfiguracionProyecto({
 	})
 	const indicacionActual =
 		indicaciones[pasoActual as (typeof pasosConfiguracion)[number]["numero"]]
+	const destinoActual = indicacionActual.destino
 
 	return (
 		<div className="grid gap-5 text-texto [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-foco">
@@ -177,13 +178,13 @@ export function ConfiguracionProyecto({
 							<p className="m-0 leading-relaxed text-texto-secundario">
 								{indicacionActual.detalle}
 							</p>
-							{indicacionActual.destino && (
+							{destinoActual && (
 								<button
 									type="button"
 									className="mt-1 w-fit cursor-pointer border-0 bg-transparent p-0 text-start font-etiqueta text-[11px] text-verde-ir underline underline-offset-4"
-									onClick={() => cambiarPaso(indicacionActual.destino?.numero)}
+									onClick={() => cambiarPaso(destinoActual.numero)}
 								>
-									{indicacionActual.destino.etiqueta} →
+									{destinoActual.etiqueta} →
 								</button>
 							)}
 						</div>

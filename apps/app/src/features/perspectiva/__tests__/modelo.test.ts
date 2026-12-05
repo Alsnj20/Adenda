@@ -119,6 +119,7 @@ describe("modelo de perspectiva y flujos", () => {
 	it("filtra entregables de proveedor y detecta roles", () => {
 		const activo = crearProyectoDemo()
 		const payee2 = activo.tablero.nodes[1]?.payee
+		if (!payee2) throw new Error("demo project needs a second node payee")
 		const lista = filtrarEntregablesProveedor(
 			[activo],
 			payee2,

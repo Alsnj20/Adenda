@@ -274,6 +274,7 @@ const ProjectPage: FC = () => {
 	}
 
 	const gruposPorBeneficiario = agruparNodosPorBeneficiario(t.dashboard.nodes)
+	const pid = t.pid
 	const sortedAmendments = [...t.amendments].sort((a, b) => {
 		if (a.executed !== b.executed) return a.executed ? 1 : -1
 		return Number(b.id - a.id)
@@ -532,7 +533,7 @@ const ProjectPage: FC = () => {
 								</span>
 							</h2>
 							<NodeTable
-								projectId={t.pid}
+								projectId={pid}
 								project={t.project}
 								nodes={grupo.nodos}
 								role={t.role}

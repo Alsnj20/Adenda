@@ -62,7 +62,7 @@ export function TourBienvenida({ userId }: { userId: string }) {
 	const [indice, setIndice] = useState(0)
 	const [rect, setRect] = useState<RectSpotlight | null>(null)
 
-	const paso = PASOS_TOUR[indice]
+	const paso = PASOS_TOUR[indice] ?? PASOS_TOUR[0]
 
 	const cerrar = useCallback(() => {
 		try {

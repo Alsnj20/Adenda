@@ -516,6 +516,7 @@ export function RoomOperations({
 							key={deposit.eventId}
 							deposit={deposit}
 							room={room}
+							contractId={contractId}
 							path={path}
 							canClaim={bell.data.canOperate && bell.data.inSync}
 							disabled={unavailable || !operatorConnected}
@@ -581,6 +582,7 @@ export function RoomOperations({
 function BellDeposit({
 	deposit,
 	room,
+	contractId,
 	path,
 	canClaim,
 	disabled,
@@ -588,6 +590,7 @@ function BellDeposit({
 }: {
 	deposit: Deposit
 	room: Room
+	contractId: string
 	path: string
 	canClaim: boolean
 	disabled: boolean

@@ -52,7 +52,7 @@ export function ScrollytellingPasos() {
 		})
 	}
 
-	const actual = PASOS_HISTORIA[pasoActivo]
+	const actual = PASOS_HISTORIA[pasoActivo] ?? PASOS_HISTORIA[0]
 
 	return (
 		<section

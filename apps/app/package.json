@@ -12,7 +12,7 @@
     "format": "biome check --write .",
     "format:check": "biome check .",
     "prepare": "husky",
-    "typecheck": "tsc",
+    "typecheck": "tsc -b",
     "test": "vitest run"
   },
   "dependencies": {

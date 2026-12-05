@@ -88,7 +88,7 @@ jobs:
           cache_dependency_path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       # Same commands devs run: app/package.json "test" is `vitest run`,
-      # "typecheck" is `tsc`.
+      # "typecheck" is `tsc -b`.
       - run: pnpm test
         working-directory: apps/app
       - run: pnpm typecheck
