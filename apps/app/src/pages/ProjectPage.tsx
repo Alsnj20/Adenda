@@ -1,4 +1,5 @@
-import { type FC, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { type FC, type FormEvent, useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { AmendmentWizard } from "../components/AmendmentWizard"
 import { DagGraph } from "../components/DagGraph"
@@ -9,13 +10,19 @@ import { BovedaBellProyecto } from "../features/tablero/BovedaBellProyecto"
 import { DetalleEntregable } from "../features/tablero/DetalleEntregable"
 import { ListaAdendasProyecto } from "../features/tablero/ListaAdendasProyecto"
 import { ModalCancelarProyecto } from "../features/tablero/ModalCancelarProyecto"
+import { agruparNodosPorBeneficiario } from "../features/tablero/nodosPorBeneficiario"
 import { useTableroProyecto } from "../features/tablero/useTableroProyecto"
+import { useNotification } from "../hooks/useNotification"
+import { getApiBaseUrl } from "../lib/adenda-api"
+import type { NodeView } from "../lib/adenda-client"
 import { parseAdendaError } from "../lib/adenda-errors"
-import { shortAddr } from "../lib/adenda-format"
+import { formatUsdc, shortAddr } from "../lib/adenda-format"
+import { resolveRoomByChainPid } from "../lib/rooms-client"
 import { findActorByPublicKey } from "../lib/testnet-signer"
 import {
 	botonPrimario,
 	botonSecundario,
+	campo,
 	enlaceAccion,
 	panel,
 } from "../styles/controles"
@@ -34,6 +41,179 @@ const ProjectPage: FC = () => {
 	const navigate = useNavigate()
 	const [vista, setVista] = useState<VistaTablero>("todo")
 	const t = useTableroProyecto(pidParam)
+
+	const { addNotification } = useNotification()
+	const pidNumero = t.pid != null ? Number(t.pid) : null
+	const salaQuery = useQuery({
+		queryKey: ["sala-pausa", pidNumero],
+		enabled: pidNumero != null,
+		staleTime: 15_000,
+		queryFn: async (): Promise<{
+			roomId: string
+			status: string
+			role: string | null
+		} | null> => {
+			if (pidNumero == null) return null
+			const roomId = await resolveRoomByChainPid(pidNumero)
+			if (!roomId) return null
+			const res = await fetch(`${getApiBaseUrl()}/api/rooms/${roomId}`, {
+				credentials: "include",
+				headers: { Accept: "application/json" },
+			})
+			if (!res.ok) return null
+			const data = (await res.json()) as {
+				status?: unknown
+				role?: unknown
+			}
+			return {
+				roomId,
+				status: typeof data.status === "string" ? data.status : "",
+				role: typeof data.role === "string" ? data.role : null,
+			}
+		},
+	})
+	const sala = salaQuery.data ?? null
+	const pausado = sala?.status === "paused"
+	const esNegocioSala = sala?.role === "business"
+	const [modalPausa, setModalPausa] = useState<null | {
+		modo: "pausar" | "reanudar"
+	}>(null)
+	const [motivoPausa, setMotivoPausa] = useState("")
+	const [bloqueoLiberar, setBloqueoLiberar] = useState<string[]>([])
+	const [bloqueoDisputa, setBloqueoDisputa] = useState<string[]>([])
+	const [motivosDisputa, setMotivosDisputa] = useState<Record<string, string>>(
+		{},
+	)
+	const [pausaError, setPausaError] = useState<string | null>(null)
+	const [pausaOcupada, setPausaOcupada] = useState(false)
+
+	useEffect(() => {
+		if (!modalPausa) return
+		const alTeclado = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !pausaOcupada) setModalPausa(null)
+		}
+		window.addEventListener("keydown", alTeclado)
+		return () => window.removeEventListener("keydown", alTeclado)
+	}, [modalPausa, pausaOcupada])
+
+	const enviarEstadoSala = async (
+		estado: "paused" | "active",
+		motivo: string,
+	): Promise<boolean> => {
+		if (!sala) return false
+		setPausaOcupada(true)
+		setPausaError(null)
+		try {
+			const res = await fetch(
+				`${getApiBaseUrl()}/api/rooms/${sala.roomId}/status`,
+				{
+					method: "PATCH",
+					credentials: "include",
+					headers: {
+						"Content-Type": "application/json",
+						Accept: "application/json",
+					},
+					body: JSON.stringify({ status: estado, reason: motivo }),
+				},
+			)
+			const data = (await res.json()) as {
+				ok?: boolean
+				code?: string
+				releaseFirst?: string[]
+				disputeRequired?: string[]
+				error?: string
+			}
+			if (res.ok) {
+				setBloqueoLiberar([])
+				setBloqueoDisputa([])
+				setMotivoPausa("")
+				setModalPausa(null)
+				await salaQuery.refetch()
+				addNotification(
+					estado === "paused" ? "Sala pausada." : "Sala reanudada.",
+					"success",
+				)
+				return true
+			}
+			if (res.status === 409 && data.code === "release_first") {
+				setBloqueoLiberar(
+					Array.isArray(data.releaseFirst) ? data.releaseFirst : [],
+				)
+			}
+			if (res.status === 409 && data.code === "dispute_required") {
+				setBloqueoDisputa(
+					Array.isArray(data.disputeRequired) ? data.disputeRequired : [],
+				)
+			}
+			setPausaError(
+				typeof data.error === "string"
+					? data.error
+					: "No se pudo cambiar el estado de la sala.",
+			)
+			return false
+		} catch {
+			setPausaError("Sin conexión con el backend de salas.")
+			return false
+		} finally {
+			setPausaOcupada(false)
+		}
+	}
+
+	const confirmarPausa = () => {
+		if (!motivoPausa.trim() || motivoPausa.length > 500 || !sala) return
+		void enviarEstadoSala(
+			modalPausa?.modo === "reanudar" ? "active" : "paused",
+			motivoPausa.trim(),
+		)
+	}
+
+	const liberarYLuegoPausar = (ids: string[]) => {
+		const motivo = motivoPausa.trim() || "Pausa tras liberar aprobados"
+		void (async () => {
+			await t.handleReleaseBatch(ids.map((id) => BigInt(id)))
+			await enviarEstadoSala("paused", motivo)
+		})()
+	}
+
+	const abrirDisputaBloqueadora = (nid: string) => {
+		const nodo = t.dashboard?.nodes.find((n) => n.id.toString() === nid)
+		const motivo = (motivosDisputa[nid] ?? "").trim()
+		if (!nodo || !motivo) return
+		void t.handleDisputeNode(nodo, motivo)
+	}
+
+	const avisarPausa = (accion: string) => {
+		addNotification(
+			`Sala pausada: ${accion} bloqueado hasta reanudar la sala.`,
+			"warning",
+		)
+		return Promise.resolve()
+	}
+	const alAprobar: (nodo: NodeView) => Promise<void> = pausado
+		? () => avisarPausa("la aprobación")
+		: t.handleApproveNode
+	const alCobrar: (ids: bigint[]) => Promise<void> = pausado
+		? () => avisarPausa("el cobro")
+		: t.handleReleaseBatch
+	const alReclamar: (nodo: NodeView, monto: bigint) => Promise<void> = pausado
+		? () => avisarPausa("el reclamo")
+		: t.handleClaimDeposit
+	const alEntregar: (nodo: NodeView, reintento: boolean) => Promise<void> =
+		pausado ? () => avisarPausa("la entrega") : t.handleSubmitDelivery
+	const alFinalizar: (nodo: NodeView) => Promise<void> = pausado
+		? () => avisarPausa("la finalización")
+		: t.handleFinalizeDelivery
+	const alDisputar: (nodo: NodeView, motivo: string) => Promise<void> = pausado
+		? () => avisarPausa("la disputa")
+		: t.handleDisputeNode
+	const alResolver: (nodo: NodeView, aprueba: boolean) => Promise<void> =
+		pausado ? () => avisarPausa("la resolución") : t.handleResolveDispute
+	const alGuardarMeta: (e: FormEvent) => Promise<void> = pausado
+		? () => avisarPausa("el guardado")
+		: t.handleSaveNodeMeta
+	const alFondear: (e: FormEvent) => Promise<void> = pausado
+		? () => avisarPausa("el fondeo")
+		: t.handlePushGenesisUsdc
 
 	if (t.pid == null) {
 		return (
@@ -93,6 +273,7 @@ const ProjectPage: FC = () => {
 		)
 	}
 
+	const gruposPorBeneficiario = agruparNodosPorBeneficiario(t.dashboard.nodes)
 	const sortedAmendments = [...t.amendments].sort((a, b) => {
 		if (a.executed !== b.executed) return a.executed ? 1 : -1
 		return Number(b.id - a.id)
@@ -165,6 +346,11 @@ const ProjectPage: FC = () => {
 									Cancelado y reembolsado
 								</span>
 							)}
+							{pausado && !isCancelled && (
+								<span className="rounded-control bg-revision-fondo px-2.5 py-1 text-xs font-semibold text-revision-texto">
+									Pausado
+								</span>
+							)}
 						</div>
 						<p className="m-0 text-sm text-texto-secundario">
 							Proyecto #{t.pid.toString()} · PM:{" "}
@@ -190,7 +376,7 @@ const ProjectPage: FC = () => {
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-						{t.role.isAdmin && !isCancelled && (
+						{t.role.isAdmin && !isCancelled && !pausado && (
 							<button
 								type="button"
 								className={`${botonPrimario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
@@ -198,6 +384,21 @@ const ProjectPage: FC = () => {
 								disabled={Boolean(t.busyAction)}
 							>
 								+ Nueva adenda
+							</button>
+						)}
+						{esNegocioSala && !isCancelled && sala && (
+							<button
+								type="button"
+								className={`${botonSecundario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+								onClick={() => {
+									setBloqueoLiberar([])
+									setBloqueoDisputa([])
+									setPausaError(null)
+									setModalPausa({ modo: pausado ? "reanudar" : "pausar" })
+								}}
+								disabled={pausaOcupada || salaQuery.isFetching}
+							>
+								{pausado ? "Reanudar sala" : "Pausar sala"}
 							</button>
 						)}
 						<button
@@ -257,6 +458,17 @@ const ProjectPage: FC = () => {
 				</div>
 			)}
 
+			{pausado && !isCancelled && (
+				<div
+					className="rounded-panel border border-borde bg-revision-fondo px-4 py-3 text-sm text-revision-texto"
+					role="status"
+				>
+					<strong>Sala pausada:</strong> las acciones on-chain (proponer,
+					fondear, firmar y liberar) están bloqueadas hasta reanudar. Las
+					lecturas y los reportes siguen disponibles.
+				</div>
+			)}
+
 			<KpiBar
 				dashboard={t.dashboard}
 				vaultBalance={t.vaultBalance}
@@ -300,28 +512,44 @@ const ProjectPage: FC = () => {
 						bellOperatorActor={t.bellOperatorActor}
 						onPushAmountChange={t.setPushAmountInput}
 						onCopyBell={() => void t.handleCopyBellAddress()}
-						onPushUsdc={(e) => void t.handlePushGenesisUsdc(e)}
+						onPushUsdc={alFondear}
 						onSwitchActor={t.handleSwitchActor}
 					/>
 				)}
 
 			{(vista === "todo" || vista === "entregables") && (
-				<NodeTable
-					projectId={t.pid}
-					project={t.project}
-					nodes={t.dashboard.nodes}
-					role={t.role}
-					unallocatedVault={t.unallocatedVault}
-					busyAction={t.busyAction}
-					onSelectNode={t.openNodeDrawer}
-					onClaimDeposit={t.handleClaimDeposit}
-					onApproveNode={t.handleApproveNode}
-					onReleaseBatch={t.handleReleaseBatch}
-					onSubmitDelivery={t.handleSubmitDelivery}
-					onFinalizeDelivery={t.handleFinalizeDelivery}
-					onDisputeNode={t.handleDisputeNode}
-					onResolveDispute={t.handleResolveDispute}
-				/>
+				<div className="grid gap-5">
+					{gruposPorBeneficiario.map((grupo) => (
+						<section key={grupo.clave || "sin-asignar"} className="grid gap-2">
+							<h2 className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm">
+								<span className="font-semibold text-texto">
+									{grupo.etiqueta}
+								</span>
+								<span className="text-texto-secundario">
+									· {grupo.cantidad}{" "}
+									{grupo.cantidad === 1 ? "entregable" : "entregables"} ·{" "}
+									{formatUsdc(grupo.subtotal)}
+								</span>
+							</h2>
+							<NodeTable
+								projectId={t.pid}
+								project={t.project}
+								nodes={grupo.nodos}
+								role={t.role}
+								unallocatedVault={t.unallocatedVault}
+								busyAction={t.busyAction}
+								onSelectNode={t.openNodeDrawer}
+								onClaimDeposit={alReclamar}
+								onApproveNode={alAprobar}
+								onReleaseBatch={alCobrar}
+								onSubmitDelivery={alEntregar}
+								onFinalizeDelivery={alFinalizar}
+								onDisputeNode={alDisputar}
+								onResolveDispute={alResolver}
+							/>
+						</section>
+					))}
+				</div>
 			)}
 
 			{(vista === "todo" || vista === "mapa") && (
@@ -337,9 +565,11 @@ const ProjectPage: FC = () => {
 				<ListaAdendasProyecto
 					pid={t.pid}
 					amendments={sortedAmendments}
-					canPropose={t.role.isAdmin && !isCancelled}
+					canPropose={t.role.isAdmin && !isCancelled && !pausado}
 					getAmendmentMeta={t.getAmendmentMetaFromBundle}
-					onOpenWizard={() => t.setWizardOpen(true)}
+					onOpenWizard={() =>
+						pausado ? avisarPausa("la propuesta") : t.setWizardOpen(true)
+					}
 				/>
 			)}
 
@@ -353,7 +583,7 @@ const ProjectPage: FC = () => {
 					onTitleChange={t.setDrawerTitle}
 					onDescChange={t.setDrawerDesc}
 					onEvidencesChange={t.setDrawerEvidences}
-					onSave={(e) => void t.handleSaveNodeMeta(e)}
+					onSave={alGuardarMeta}
 					onClose={() => t.setSelectedNodeId(null)}
 				/>
 			)}
@@ -368,6 +598,170 @@ const ProjectPage: FC = () => {
 						void t.handleConfirmCancelProject(byArbiter)
 					}
 				/>
+			)}
+
+			{modalPausa && sala && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-navegacion/60 p-4">
+					<div
+						className="grid max-h-[90dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-panel border border-borde bg-superficie p-5 text-texto shadow-xl md:p-6"
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="pausa-modal-title"
+					>
+						<div>
+							<h2
+								id="pausa-modal-title"
+								className="m-0 font-marca text-xl font-bold text-texto"
+							>
+								{modalPausa.modo === "reanudar"
+									? "Reanudar sala"
+									: "Pausar sala"}
+							</h2>
+							<p className="mt-2 mb-0 text-sm text-texto-secundario">
+								{modalPausa.modo === "reanudar"
+									? "La sala vuelve a estado activo y se reabren las acciones on-chain."
+									: "La pausa es off-chain: antes de pausar hay que liquidar (los nodos Approved deben liberarse y los Delivered necesitan disputa abierta). El motivo queda en la auditoría."}
+							</p>
+						</div>
+
+						{bloqueoLiberar.length > 0 && (
+							<div
+								className="grid gap-2 rounded-panel border border-revision-texto/20 bg-revision-fondo p-4 text-sm text-revision-texto"
+								role="alert"
+							>
+								<strong>
+									Nodos aprobados sin liberar: {bloqueoLiberar.join(", ")}
+								</strong>
+								<p className="m-0">
+									Libéralos con release_batch en una transacción y luego
+									reintenta la pausa.
+								</p>
+								<div>
+									<button
+										type="button"
+										className={`${botonSecundario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+										onClick={() => liberarYLuegoPausar(bloqueoLiberar)}
+										disabled={pausaOcupada || Boolean(t.busyAction)}
+									>
+										Liberar ahora y reintentar pausa
+									</button>
+								</div>
+							</div>
+						)}
+
+						{bloqueoDisputa.length > 0 && (
+							<div
+								className="grid gap-3 rounded-panel border border-revision-texto/20 bg-revision-fondo p-4 text-sm text-revision-texto"
+								role="alert"
+							>
+								<strong>
+									Entregados con fondos retenidos: {bloqueoDisputa.join(", ")}
+								</strong>
+								<p className="m-0">
+									Cada nodo Delivered necesita una disputa abierta antes de
+									pausar. Escribe el motivo y abre la disputa, luego reintenta
+									la pausa.
+								</p>
+								{bloqueoDisputa.map((nid) => (
+									<div key={nid} className="grid gap-1">
+										<label
+											className="font-semibold"
+											htmlFor={`pausa-disputa-${nid}`}
+										>
+											Motivo de disputa · Nodo #{nid}
+										</label>
+										<div className="flex flex-wrap gap-2">
+											<input
+												id={`pausa-disputa-${nid}`}
+												type="text"
+												className={`${campo} min-w-0 flex-1 text-sm`}
+												value={motivosDisputa[nid] ?? ""}
+												onChange={(e) =>
+													setMotivosDisputa((prev) => ({
+														...prev,
+														[nid]: e.target.value,
+													}))
+												}
+												placeholder="Ej. entrega incompleta…"
+												disabled={pausaOcupada || Boolean(t.busyAction)}
+											/>
+											<button
+												type="button"
+												className={`${botonSecundario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+												onClick={() => abrirDisputaBloqueadora(nid)}
+												disabled={
+													pausaOcupada ||
+													Boolean(t.busyAction) ||
+													!(motivosDisputa[nid] ?? "").trim()
+												}
+											>
+												Abrir disputa
+											</button>
+										</div>
+									</div>
+								))}
+							</div>
+						)}
+
+						<div className="grid gap-1">
+							<label
+								className="text-sm font-semibold text-texto"
+								htmlFor="pausa-motivo"
+							>
+								Motivo (queda en auditoría, máx. 500 caracteres)
+							</label>
+							<textarea
+								id="pausa-motivo"
+								className="min-h-20 rounded-control border border-borde bg-fondo p-2 text-sm text-texto"
+								value={motivoPausa}
+								maxLength={500}
+								onChange={(e) => setMotivoPausa(e.target.value)}
+								placeholder={
+									modalPausa.modo === "reanudar"
+										? "Ej. alcance revisado, se reanuda la operación…"
+										: "Ej. pausa para revisar el alcance con el cliente…"
+								}
+								disabled={pausaOcupada}
+							/>
+						</div>
+
+						{pausaError && (
+							<p
+								className="m-0 text-sm font-medium text-riesgo-texto"
+								role="alert"
+							>
+								{pausaError}
+							</p>
+						)}
+
+						<div className="flex flex-wrap justify-end gap-2 pt-1">
+							<button
+								type="button"
+								className={`${botonSecundario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+								onClick={() => setModalPausa(null)}
+								disabled={pausaOcupada}
+							>
+								Volver
+							</button>
+							<button
+								type="button"
+								className={`${botonPrimario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+								onClick={confirmarPausa}
+								disabled={
+									pausaOcupada ||
+									!motivoPausa.trim() ||
+									motivoPausa.length > 500
+								}
+							>
+								{pausaOcupada
+									? "Guardando…"
+									: modalPausa.modo === "reanudar"
+										? "Confirmar reanudación"
+										: "Confirmar pausa"}
+							</button>
+						</div>
+					</div>
+				</div>
 			)}
 
 			<AmendmentWizard

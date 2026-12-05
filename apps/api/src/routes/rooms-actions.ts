@@ -27,6 +27,18 @@ export async function handleRoomActions(
 	if (!pid || !contract) return
 	const full = role === "business" || role === "client"
 	const numericPid = Number(pid)
+	// Off-chain pause: while paused, initiation endpoints stay blocked so no
+	// new on-chain activity is recorded. Reads (GET bundle/deposits and the
+	// report generator, which only renders) stay open.
+	if (
+		room.status === "paused" &&
+		!(c.req.method === "GET" || path === "report.pdf")
+	) {
+		return c.json(
+			{ error: "Room is paused; resume it to record new activity" },
+			409,
+		)
+	}
 
 	if (c.req.method === "GET" && path === "bundle") {
 		const bundle = await getBundle(sql, Number(room.metadata_pid), numericPid)

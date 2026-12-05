@@ -1,11 +1,11 @@
-import type { FormEvent, RefObject } from "react"
+import { type FormEvent, type RefObject, useState } from "react"
 import {
 	botonPrimario,
 	botonSecundario,
 	campo,
 	panel,
 } from "../../styles/controles"
-import type { NodeDraft } from "./modelo"
+import { crearBorradoresMitadMitad, type NodeDraft } from "./modelo"
 
 const entradaBase = `${campo} w-full text-base sm:text-sm disabled:cursor-default disabled:bg-fondo disabled:text-texto-secundario user-invalid:border-riesgo-texto user-invalid:bg-riesgo-fondo`
 const entradaMono = `${entradaBase} font-etiqueta text-[0.875rem]`
@@ -19,6 +19,7 @@ interface Props {
 	onAddDraftRow: () => void
 	onRemoveDraftRow: (index: number) => void
 	onUpdateDraft: (index: number, patch: Partial<NodeDraft>) => void
+	onReplaceDrafts: (drafts: NodeDraft[]) => void
 	onSkip: () => void
 	onSubmit: (e: FormEvent<HTMLFormElement>) => void
 }
@@ -32,10 +33,23 @@ export function PasoEntregables({
 	onAddDraftRow,
 	onRemoveDraftRow,
 	onUpdateDraft,
+	onReplaceDrafts,
 	onSkip,
 	onSubmit,
 }: Props) {
 	const pendientes = nodeDrafts.filter((d) => d.createdNodeId == null).length
+	const [total5050, setTotal5050] = useState("")
+	const [payee5050, setPayee5050] = useState("")
+	const [error5050, setError5050] = useState<string | null>(null)
+
+	const aplicarMitadMitad = () => {
+		try {
+			onReplaceDrafts(crearBorradoresMitadMitad(total5050, payee5050))
+			setError5050(null)
+		} catch (err) {
+			setError5050(err instanceof Error ? err.message : "Monto inválido.")
+		}
+	}
 
 	return (
 		<form
@@ -70,6 +84,78 @@ export function PasoEntregables({
 					+ Agregar nodo
 				</button>
 			</div>
+
+			<section
+				aria-label="Plantilla esquema 50/50"
+				className="grid gap-3 rounded-panel border border-borde bg-fondo p-4"
+			>
+				<div>
+					<strong className="font-marca text-base text-texto">
+						Esquema 50/50
+					</strong>
+					<p className="mt-1 mb-0 text-sm text-texto-secundario">
+						Crea dos nodos vinculados: anticipo del 50% (sin dependencias) más
+						entrega del 50% restante (depende del nodo 1, así no se libera sin
+						el anticipo). La división es exacta en stroops: el anticipo redondea
+						hacia abajo y la entrega absorbe el resto.
+					</p>
+				</div>
+				<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+					<div className="flex min-w-0 flex-col gap-1">
+						<label
+							className="text-sm font-semibold text-texto"
+							htmlFor="plantilla-5050-total"
+						>
+							Monto total (USDC)
+						</label>
+						<input
+							id="plantilla-5050-total"
+							type="text"
+							inputMode="decimal"
+							className={entradaBase}
+							value={total5050}
+							onChange={(e) => setTotal5050(e.target.value)}
+							placeholder="8000"
+							disabled={addingNodes}
+						/>
+					</div>
+					<div className="flex min-w-0 flex-col gap-1">
+						<label
+							className="text-sm font-semibold text-texto"
+							htmlFor="plantilla-5050-payee"
+						>
+							Proveedor / Payee (G…)
+						</label>
+						<input
+							id="plantilla-5050-payee"
+							type="text"
+							className={entradaMono}
+							value={payee5050}
+							onChange={(e) => setPayee5050(e.target.value)}
+							placeholder="G..."
+							autoCorrect="off"
+							autoCapitalize="none"
+							spellCheck={false}
+							disabled={addingNodes}
+						/>
+					</div>
+				</div>
+				{error5050 && (
+					<p className="m-0 text-sm font-medium text-riesgo-texto" role="alert">
+						{error5050}
+					</p>
+				)}
+				<div>
+					<button
+						type="button"
+						className={`${botonSecundario} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+						onClick={aplicarMitadMitad}
+						disabled={addingNodes}
+					>
+						Aplicar esquema 50/50
+					</button>
+				</div>
+			</section>
 
 			{progressMsg && (
 				<div

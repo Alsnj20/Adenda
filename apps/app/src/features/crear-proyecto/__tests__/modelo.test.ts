@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
 	crearBorradoresAndesTech,
+	crearBorradoresMitadMitad,
 	crearBorradorVacio,
 	dateIsoToUnixSeconds,
 	parseDepsCsv,
 	resumirBorradores,
+	stroopsAUdcInput,
 	validarBorradoresPendientes,
 } from "../modelo"
 
@@ -58,5 +60,35 @@ describe("crear-proyecto modelo", () => {
 
 		const invalido = { ...crearBorradorVacio(1), dependenciesCsv: "x" }
 		expect(resumirBorradores([invalido]).errorDependencias).toBe(true)
+	})
+
+	it("esquema 50/50 crea anticipo y entrega vinculados con división exacta", () => {
+		const drafts = crearBorradoresMitadMitad("8000", "GPROV")
+		expect(drafts).toHaveLength(2)
+		expect(drafts[0]?.title).toBe("Anticipo 50%")
+		expect(drafts[1]?.title).toBe("Entrega 50%")
+		expect(drafts[0]?.dependenciesCsv).toBe("")
+		expect(drafts[1]?.dependenciesCsv).toBe("1")
+		expect(drafts[0]?.amountUsdc).toBe("4000")
+		expect(drafts[1]?.amountUsdc).toBe("4000")
+		expect(drafts[0]?.payee).toBe("GPROV")
+		expect(drafts[1]?.payee).toBe("GPROV")
+		expect(() => validarBorradoresPendientes(drafts)).not.toThrow()
+		expect(resumirBorradores(drafts).tieneCiclos).toBe(false)
+	})
+
+	it("esquema 50/50 con monto impar no deja polvo (floor + resto)", () => {
+		// 7 stroops -> anticipo 3, entrega 4
+		const drafts = crearBorradoresMitadMitad("0.0000007", "GPROV")
+		expect(drafts[0]?.amountUsdc).toBe(stroopsAUdcInput(3n))
+		expect(drafts[1]?.amountUsdc).toBe(stroopsAUdcInput(4n))
+		expect(drafts[0]?.amountUsdc).toBe("0.0000003")
+		expect(drafts[1]?.amountUsdc).toBe("0.0000004")
+	})
+
+	it("esquema 50/50 rechaza total inválido y proveedor faltante", () => {
+		expect(() => crearBorradoresMitadMitad("0", "GPROV")).toThrow(/mayor a 0/)
+		expect(() => crearBorradoresMitadMitad("monto-malo", "GPROV")).toThrow()
+		expect(() => crearBorradoresMitadMitad("100", "  ")).toThrow(/proveedor/)
 	})
 })

@@ -1,4 +1,4 @@
-import { parseUsdc } from "../../lib/adenda-format"
+import { parseUsdc, USDC_SCALE } from "../../lib/adenda-format"
 import { ANDESTECH_PRESET } from "../../lib/adenda-meta"
 
 export type PasoCreacion = 1 | 2 | 3
@@ -84,6 +84,61 @@ export function crearBorradoresAndesTech(
 		deadlineDate: futureDateIso(presetDays[idx] ?? 30),
 		dependenciesCsv: presetDeps[idx] ?? "",
 	}))
+}
+
+/**
+ * Formatea stroops (7 decimales) a string USDC editable por el wizard.
+ */
+export function stroopsAUdcInput(stroops: bigint): string {
+	if (stroops <= 0n) return "0"
+	const whole = stroops / USDC_SCALE
+	const rest = stroops % USDC_SCALE
+	if (rest === 0n) return whole.toString()
+	const frac = rest.toString().padStart(7, "0").replace(/0+$/, "")
+	return `${whole.toString()}.${frac}`
+}
+
+/**
+ * Plantilla "Esquema 50/50": dos nodos vinculados (anticipo 50% + entrega 50%
+ * con arista de dependencia 2 -> 1). La división es exacta en stroops, sin
+ * polvo: el primer nodo usa floor(total / 2) y el segundo absorbe el resto
+ * (total - floor), así los montos siempre suman el total.
+ */
+export function crearBorradoresMitadMitad(
+	totalUsdc: string,
+	payee: string,
+	payeeEntrega?: string,
+): NodeDraft[] {
+	const total = parseUsdc(totalUsdc)
+	if (total <= 0n) {
+		throw new Error("El monto total debe ser mayor a 0 para el esquema 50/50.")
+	}
+	const proveedor = payee.trim()
+	if (!proveedor) {
+		throw new Error("Falta la dirección del proveedor para el esquema 50/50.")
+	}
+	const proveedorEntrega = payeeEntrega?.trim() || proveedor
+	const anticipo = total / 2n
+	const entrega = total - anticipo
+	return [
+		{
+			...crearBorradorVacio(1),
+			title: "Anticipo 50%",
+			description: "Anticipo del 50% para iniciar el trabajo.",
+			payee: proveedor,
+			amountUsdc: stroopsAUdcInput(anticipo),
+			dependenciesCsv: "",
+		},
+		{
+			...crearBorradorVacio(2),
+			title: "Entrega 50%",
+			description: "Pago del 50% restante contra entrega final.",
+			payee: proveedorEntrega,
+			amountUsdc: stroopsAUdcInput(entrega),
+			deadlineDate: futureDateIso(60),
+			dependenciesCsv: "1",
+		},
+	]
 }
 
 export function validarBorradoresPendientes(drafts: NodeDraft[]): void {

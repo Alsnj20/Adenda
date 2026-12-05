@@ -152,6 +152,9 @@ export function useCrearProyecto() {
 		)
 	}
 
+	const replaceDrafts = (drafts: NodeDraft[]) => {
+		setNodeDrafts(drafts)
+	}
 	const addDraftRow = () => {
 		setNodeDrafts((prev) => [
 			...prev,
@@ -314,6 +317,7 @@ export function useCrearProyecto() {
 		handleLoadAndesTechPreset,
 		handleCreateProject,
 		updateDraft,
+		replaceDrafts,
 		addDraftRow,
 		removeDraftRow,
 		handleAddAllNodes,
