@@ -170,12 +170,16 @@ async function agreementView(app: Hono, projectId: string, session: string) {
 		req(`/api/rooms/${projectId}/agreement`, { session }),
 	)
 	expect(res.status).toBe(200)
-	return (await res.json()) as {
-		hash: string
-		revision: number
-		acceptances: { userId: string; email: string; hash: string }[]
-		acceptedByMe: boolean
+	const body = (await res.json()) as {
+		agreement: {
+			hash: string
+			revision: number
+			acceptances: { userId: string; email: string; hash: string }[]
+			acceptedByMe: boolean
+		} | null
 	}
+	if (!body.agreement) throw new Error("expected agreement view")
+	return body.agreement
 }
 
 describe("off-chain fiduciary agreement per room", () => {
@@ -248,6 +252,22 @@ describe("off-chain fiduciary agreement per room", () => {
 			members: members("asc"),
 		})
 		expect(agreementHash(changed)).not.toBe(agreementHash(first))
+	})
+
+	test("GET agreement without scope returns 200 null state", async () => {
+		const { app, sql, projectId } = await setupRoom()
+		try {
+			await sql`DELETE FROM project_scope_revisions WHERE project_id = ${projectId}`
+			const res = await app.request(
+				req(`/api/rooms/${projectId}/agreement`, { session: "business" }),
+			)
+			expect(res.status).toBe(200)
+			const body = (await res.json()) as { agreement: unknown; hint: string }
+			expect(body.agreement).toBeNull()
+			expect(body.hint).toBe("PUBLISH_SCOPE_FIRST")
+		} finally {
+			await sql.close()
+		}
 	})
 
 	test("accept is idempotent per user+hash and role-gated", async () => {

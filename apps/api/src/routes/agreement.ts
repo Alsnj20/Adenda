@@ -96,10 +96,7 @@ async function handleGetAgreement(
 ) {
 	const agreement = await loadAgreement(sql, room)
 	if (!agreement) {
-		return c.json(
-			{ error: "Publish a scope revision before signing the agreement" },
-			409,
-		)
+		return c.json({ agreement: null, hint: "PUBLISH_SCOPE_FIRST" }, 200)
 	}
 	const slice = filterAgreementForViewer(
 		agreement.payload,
@@ -109,25 +106,27 @@ async function handleGetAgreement(
 		user.wallets,
 	)
 	return c.json({
-		hash: agreement.hash,
-		revision: agreement.revision,
-		scopeHash: agreement.scopeHash,
-		scopeAccepted: agreement.scopeAccepted,
-		name: slice.payload.name,
-		status: slice.payload.status,
-		payoutMode: slice.payload.payoutMode,
-		description: slice.payload.description,
-		deliverables: slice.payload.deliverables,
-		parties: slice.payload.parties.map((party) => ({
-			email: party.email,
-			role: party.role,
-			wallets: party.wallets,
-		})),
-		acceptances: slice.acceptances,
-		otherAcceptanceCount: slice.otherAcceptanceCount,
-		acceptedByMe: slice.acceptances.some(
-			(entry) => entry.userId === user.userId,
-		),
+		agreement: {
+			hash: agreement.hash,
+			revision: agreement.revision,
+			scopeHash: agreement.scopeHash,
+			scopeAccepted: agreement.scopeAccepted,
+			name: slice.payload.name,
+			status: slice.payload.status,
+			payoutMode: slice.payload.payoutMode,
+			description: slice.payload.description,
+			deliverables: slice.payload.deliverables,
+			parties: slice.payload.parties.map((party) => ({
+				email: party.email,
+				role: party.role,
+				wallets: party.wallets,
+			})),
+			acceptances: slice.acceptances,
+			otherAcceptanceCount: slice.otherAcceptanceCount,
+			acceptedByMe: slice.acceptances.some(
+				(entry) => entry.userId === user.userId,
+			),
+		},
 	})
 }
 

@@ -84,7 +84,10 @@ export function AgreementPanel({
 		setLoading(true)
 		setError(null)
 		try {
-			setView(await roomApi<AgreementView>(`${path}/agreement`))
+			const res = await roomApi<{ agreement: AgreementView | null }>(
+				`${path}/agreement`,
+			)
+			setView(res.agreement)
 		} catch (loadError) {
 			setView(null)
 			setError(
