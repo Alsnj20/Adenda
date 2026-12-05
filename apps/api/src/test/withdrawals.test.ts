@@ -122,12 +122,17 @@ function makeAnchorStub(
 				return json({ type: "authentication_required" }, 401)
 			}
 			state.authSeen = true
-			const assetCode =
+			const form =
 				init?.body instanceof FormData
-					? init.body.get("asset_code")
-					: new URLSearchParams(
-							typeof init?.body === "string" ? init.body : "",
-						).get("asset_code")
+					? init.body
+					: new URLSearchParams(typeof init?.body === "string" ? init.body : "")
+			if (form.get("account") != null) {
+				return json(
+					{ error: "'account' does not match the one in the token" },
+					400,
+				)
+			}
+			const assetCode = form.get("asset_code")
 			if (assetCode !== "USDC") {
 				return json({ error: "unsupported asset" }, 400)
 			}
@@ -448,6 +453,27 @@ describe("withdrawals routes (stub anchor hermético)", () => {
 			const rows = await sql<{ details: unknown }[]>`
 				SELECT details FROM anchor_withdrawals`
 			expect(JSON.stringify(rows[0]?.details)).toContain("stub-sep10-jwt")
+		})
+	})
+
+	test("initiate con account omite el reenvío y responde 201", async () => {
+		await withTestDb(async ({ sql }) => {
+			const { stub } = makeAnchorStub()
+			const app = mount(sql, { anchorFetch: stub })
+			const res = await app.request(
+				req("/api/withdrawals", {
+					session: "user",
+					body: {
+						amount: "5",
+						asset_code: "USDC",
+						account: "GAELV7ZYJKLVU65F3CID7QLRGTNCMLEPBSDE2MO3DMAPF6JTYM6KGATI",
+					},
+				}),
+			)
+			expect(res.status).toBe(201)
+			const rows = await sql<{ details: unknown }[]>`
+				SELECT details FROM anchor_withdrawals`
+			expect(JSON.stringify(rows[0]?.details)).toContain("GAELV7ZY")
 		})
 	})
 

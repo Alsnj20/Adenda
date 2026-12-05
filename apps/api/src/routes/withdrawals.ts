@@ -127,13 +127,14 @@ export function createWithdrawalRoutes(
 				guardEnv.NETWORK_PASSPHRASE,
 				deps?.anchorFetch,
 			)
+			// NOTE: no se reenvía `account` al anchor: el JWT SEP-10 demo está
+			// ligado a una llave efímera y el anchor rechaza cuentas distintas
+			// ("account does not match the one in the token"). El popup
+			// interactivo recoge la cuenta del usuario. Producción: SEP-10 con
+			// la wallet del usuario y reenvío de su cuenta.
 			const interactive = await postInteractiveWithdraw(
 				server,
-				{
-					assetCode,
-					amount: stroopsToAmount(stroops),
-					...(account ? { account } : {}),
-				},
+				{ assetCode, amount: stroopsToAmount(stroops) },
 				{ fetchFn: deps?.anchorFetch, authToken: token },
 			)
 			const [updated] = await sql<WithdrawalRow[]>`
@@ -141,7 +142,7 @@ export function createWithdrawalRoutes(
 				SET anchor_transaction_id = ${interactive.id},
 					interactive_url = ${interactive.url},
 					status = 'incomplete',
-					details = ${JSON.stringify({ server, sep10Token: token })}::text::jsonb,
+					details = ${JSON.stringify({ server, sep10Token: token, ...(account ? { account } : {}) })}::text::jsonb,
 					updated_at = now()
 				WHERE withdrawal_id = ${created.withdrawal_id} AND user_id = ${user.userId}
 				RETURNING *`
