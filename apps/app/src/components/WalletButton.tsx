@@ -6,7 +6,7 @@ import {
 import { useWallet } from "../hooks/useWallet"
 
 export const WalletButton = () => {
-	const { address, isPending, balances } = useWallet()
+	const { address, isPending, balances, networkMismatch } = useWallet()
 
 	if (!address) {
 		return (
@@ -22,6 +22,12 @@ export const WalletButton = () => {
 
 	return (
 		<div className="wallet-connected" style={{ opacity: isPending ? 0.6 : 1 }}>
+			{networkMismatch && (
+				<span role="alert" className="font-etiqueta text-xs">
+					Wallet en Mainnet — Adenda usa Testnet. Cambia la red en tu extensión
+					y reconecta.
+				</span>
+			)}
 			<span className="wallet-balance">
 				{balances?.xlm?.balance ?? "-"} XLM
 			</span>

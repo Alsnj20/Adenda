@@ -36,6 +36,7 @@ export interface WalletContextType {
 	usdcBalance: bigint | null
 	isPending: boolean
 	networkPassphrase?: string
+	networkMismatch: boolean
 	signTransaction: typeof kitSignTransaction
 	updateBalances: () => Promise<void>
 	actors: TestnetActor[]
@@ -62,6 +63,7 @@ export const WalletContext = // @ts-ignore
 			throw new Error("WalletProvider not mounted")
 		},
 		isTestnetKeyring: false,
+		networkMismatch: false,
 	})
 
 export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
@@ -94,6 +96,10 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 		? cfg.networkPassphrase
 		: kitPassphrase
 	const isPending = isTestnetKeyring ? false : kitPending
+	const networkMismatch =
+		!isTestnetKeyring &&
+		!!kitPassphrase &&
+		kitPassphrase !== cfg.networkPassphrase
 
 	const selectActor = useCallback((id: string) => {
 		setActiveActorId(id)
@@ -179,9 +185,20 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 					signerAddress: activeActor.publicKey,
 				}
 			}
+			if (networkMismatch) {
+				throw new Error(
+					"Tu wallet está en Mainnet y Adenda usa Testnet. Cambia la red a Testnet dentro de tu extensión y reconecta.",
+				)
+			}
 			return kitSignTransaction(xdrStr, opts)
 		},
-		[isTestnetKeyring, activeActor, networkPassphrase, cfg.networkPassphrase],
+		[
+			isTestnetKeyring,
+			activeActor,
+			networkPassphrase,
+			cfg.networkPassphrase,
+			networkMismatch,
+		],
 	)
 
 	const contextValue = useMemo<WalletContextType>(
@@ -192,6 +209,7 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 			usdcBalance,
 			updateBalances,
 			isPending,
+			networkMismatch,
 			signTransaction,
 			actors,
 			activeActor,
@@ -206,6 +224,7 @@ export const WalletProvider = ({ children }: { children: React.ReactNode }) => {
 			usdcBalance,
 			updateBalances,
 			isPending,
+			networkMismatch,
 			signTransaction,
 			actors,
 			activeActor,
