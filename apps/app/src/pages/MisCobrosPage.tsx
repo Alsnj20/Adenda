@@ -245,7 +245,7 @@ export default function MisCobrosPage() {
 					</section>
 				</div>
 
-				<PanelRetiroOffRamp rol="subcontratista" montoInicial="2500" />
+				<PanelRetiroOffRamp rol="subcontratista" montoInicial="5" />
 			</div>
 		</div>
 	)
