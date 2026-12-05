@@ -199,6 +199,32 @@ export function AccesoSala({ session }: { session?: Session }) {
 							>
 								{sent ? "Entrar" : "Enviar código"}
 							</button>
+							{!sent && import.meta.env.DEV && (
+								<div className="grid gap-2">
+									<span className="text-xs text-texto-secundario">
+										Cuentas demo (seed local):
+									</span>
+									<div className="flex flex-wrap gap-2">
+										{[
+											{ correo: "negocio@adenda.local", rol: "empresa" },
+											{ correo: "cliente@adenda.local", rol: "cliente" },
+											{ correo: "proveedor@adenda.local", rol: "proveedor" },
+											{ correo: "arbitro@adenda.local", rol: "árbitro" },
+										].map(({ correo, rol }) => (
+											<button
+												key={correo}
+												type="button"
+												title={correo}
+												disabled={action.busy}
+												className="min-h-8 cursor-pointer rounded-control border-0 bg-navegacion px-2.5 py-1 font-etiqueta text-[10px] tracking-wider text-texto-inverso-suave uppercase hover:text-texto-inverso"
+												onClick={() => setEmail(correo)}
+											>
+												{rol}
+											</button>
+										))}
+									</div>
+								</div>
+							)}
 
 							{sent && (
 								<button
