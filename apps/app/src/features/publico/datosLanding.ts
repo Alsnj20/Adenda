@@ -106,7 +106,7 @@ export const PREGUNTAS = [
 	{
 		pregunta: "¿Quién paga el gas?",
 		respuesta:
-			"Cada firmante paga su firma; la microcomisión se descuenta solo al liberar.",
+			"Cada firmante paga su firma; el seguro de cobro se descuenta solo al liberar el pago.",
 	},
 	{
 		pregunta: "¿Cómo se resuelven disputas?",

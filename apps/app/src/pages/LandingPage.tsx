@@ -57,14 +57,14 @@ export default function LandingPage({
 							to="/auth"
 							className={`${botonPrimario} transition-transform duration-150 hover:-translate-y-0.5`}
 						>
-							{roomWorkflow ? "Entrar a Adenda" : "Abrir demo"}
+							{roomWorkflow ? "Entrar a Adenda" : "Quiero cobrar"}
 						</Link>
 						{!roomWorkflow && (
 							<Link
 								to="/registro"
 								className="inline-flex min-h-10 items-center rounded-control border border-solid border-texto-inverso/20 bg-panel px-4 py-2 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60"
 							>
-								Crear proyecto
+								Quiero contratar
 							</Link>
 						)}
 					</div>
@@ -79,56 +79,63 @@ export default function LandingPage({
 				<section className="adenda-grid-sutil flex min-h-[calc(100dvh-69px)] flex-col justify-between bg-navegacion text-texto-inverso">
 					<div className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 content-center items-center gap-10 px-4 py-12 md:px-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:gap-14 lg:py-16">
 						<div className="grid gap-6">
-							<span className="adenda-entrar inline-flex w-fit items-center gap-2 border border-solid border-accion/30 bg-accion/10 px-3 py-1 font-etiqueta text-[11px] font-medium tracking-wider text-accion">
+							<span className="adenda-entrar inline-flex w-fit items-center gap-2 border border-solid border-accion/30 bg-accion/10 px-3 py-1 font-etiqueta text-[11px] font-semibold tracking-wider text-accion">
 								<span
 									aria-hidden="true"
 									className="adenda-pulso-vivo size-2 rounded-full bg-accion"
 								/>
-								EN VIVO · STELLAR TESTNET
+								¿QUIERES CONTRATAR O SER SUBCONTRATADO?
 							</span>
 							<h1
-								aria-label="Si tu nodo está en verde, tu plata existe."
-								className="m-0 font-marca text-[clamp(2.5rem,1.5rem+3.8vw,4.75rem)] leading-[1.04] font-normal tracking-tight"
+								aria-label="El cambio se pierde en el chat. Tu plata, asegurada."
+								className="m-0 font-marca text-[clamp(2.5rem,1.5rem+3.8vw,4.75rem)] leading-[1.04] font-bold tracking-tight"
 							>
 								<TextoAnimado
-									texto="Si tu nodo está"
+									texto="El cambio se pierde"
 									pasoMs={20}
 									inicioMs={40}
 								/>{" "}
 								<span className="text-accion">
-									<TextoAnimado texto="en verde" pasoMs={20} inicioMs={360} />
+									<TextoAnimado
+										texto="en el chat."
+										pasoMs={20}
+										inicioMs={360}
+									/>
 								</span>
 								<TextoAnimado
-									texto=", tu plata existe."
+									texto="Tu plata, asegurada."
 									pasoMs={20}
 									inicioMs={520}
 								/>
 							</h1>
 							<p className="adenda-entrar-2 m-0 max-w-xl text-base leading-relaxed text-texto-inverso-suave sm:text-lg">
-								Cada cambio de alcance queda en una adenda. Cuando reúne las
-								firmas requeridas y el fondeo, la nueva versión se activa en una
-								sola transacción en Stellar.
+								Adenda asegura los fondos en la bóveda Bell antes de empezar y
+								<strong className="font-semibold text-texto-inverso">
+									{" "}
+									libera tu pago con release_batch al aprobar cada entregable{" "}
+								</strong>
+								— la plata llega rápido, con seguro de cobro incluido.
 							</p>
 							<div className="adenda-entrar-2 flex flex-wrap items-center gap-3.5 pt-1">
 								<Link
-									to={roomWorkflow ? "/auth" : "/overview"}
-									className={`${botonPrimario} min-h-13 px-8 py-3.5 text-base font-medium transition-transform duration-150 hover:-translate-y-0.5`}
+									to="/registro"
+									className={`${botonPrimario} min-h-13 px-8 py-3.5 text-base font-semibold transition-transform duration-150 hover:-translate-y-0.5`}
 								>
-									{roomWorkflow ? "Entrar a Adenda →" : "Ver demo en vivo →"}
+									{roomWorkflow ? "Entrar a Adenda →" : "Quiero contratar →"}
 								</Link>
 								{roomWorkflow ? (
 									<a
 										href="#como-funciona"
-										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
+										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-semibold text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
 									>
-										Cómo funciona
+										Quiero cobrar como proveedor →
 									</a>
 								) : (
 									<Link
-										to="/registro"
-										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-normal text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
+										to="/overview"
+										className="inline-flex min-h-13 items-center border border-solid border-texto-inverso/20 bg-panel/80 px-6 py-3.5 text-sm font-semibold text-texto-inverso no-underline transition-colors hover:border-accion/60 hover:text-accion"
 									>
-										Crear proyecto
+										Quiero cobrar como proveedor →
 									</Link>
 								)}
 							</div>
@@ -140,7 +147,10 @@ export default function LandingPage({
 					<div className="border-0 border-t border-solid border-panel bg-accion px-4 py-3 text-accion-texto md:px-8">
 						<div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 font-etiqueta text-[11px] font-semibold tracking-wider uppercase">
 							<span>
-								Firmas + fondeo = versión activa · O entra todo o no entra nada
+								<strong className="font-bold">
+									Contrata → Asegura fondos → Cobra rápido
+								</strong>{" "}
+								· Seguro de cobro incluido · O entra todo o no entra nada
 							</span>
 							<a
 								href="#que-es"

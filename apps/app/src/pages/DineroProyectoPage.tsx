@@ -124,7 +124,7 @@ export default function DineroProyectoPage() {
 						{formatUsdc(pagado, { compact: true })}
 					</strong>
 					<span className="text-xs text-texto-secundario">
-						Comisión plataforma:{" "}
+						Seguro de cobro incl.:{" "}
 						{t.contractConfig
 							? `${(t.contractConfig.fee_bps / 100).toFixed(2)}%`
 							: "0.30%"}

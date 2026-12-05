@@ -32,7 +32,7 @@ export function SeccionesLanding({
 						</span>
 						<h2
 							id="titulo-faq"
-							className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3rem)] leading-[1.1] font-normal"
+							className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3rem)] leading-[1.1] font-semibold"
 						>
 							Preguntas que sí importan
 						</h2>
@@ -45,7 +45,7 @@ export function SeccionesLanding({
 								open={idx === 0}
 								className="group py-4 transition-colors"
 							>
-								<summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-marca text-base font-normal text-texto [&::-webkit-details-marker]:hidden">
+								<summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-marca text-base font-semibold text-texto [&::-webkit-details-marker]:hidden">
 									<span>{item.pregunta}</span>
 									<span
 										aria-hidden="true"

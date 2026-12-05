@@ -136,7 +136,7 @@ export function AdendaEnNumeros() {
 					<span className="w-fit bg-accion px-3 py-1 font-etiqueta text-[11px] font-semibold tracking-wider text-accion-texto uppercase">
 						Un ejemplo de adenda, en números
 					</span>
-					<h3 className="m-0 font-marca text-[clamp(1.7rem,2.6vw,2.5rem)] leading-[1.1] font-normal text-texto-inverso">
+					<h3 className="m-0 font-marca text-[clamp(1.7rem,2.6vw,2.5rem)] leading-[1.1] font-semibold text-texto-inverso">
 						Lo que activa el acuerdo entre las partes
 					</h3>
 				</div>
@@ -158,7 +158,7 @@ export function AdendaEnNumeros() {
 							{m.etiqueta}
 						</dt>
 						<dd
-							className={`m-0 font-marca text-[clamp(2.1rem,3.3vw,3.15rem)] leading-none font-normal tracking-tight ${m.texto}`}
+							className={`m-0 font-marca text-[clamp(2.1rem,3.3vw,3.15rem)] leading-none font-bold tracking-tight ${m.texto}`}
 						>
 							<Contador
 								hasta={m.hasta}

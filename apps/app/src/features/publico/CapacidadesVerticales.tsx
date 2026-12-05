@@ -73,7 +73,7 @@ export function CapacidadesVerticales() {
 								</span>
 								<h2
 									id="titulo-capacidades"
-									className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3rem)] leading-[1.1] font-normal text-texto"
+									className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3rem)] leading-[1.1] font-semibold text-texto"
 								>
 									Todo lo que un acuerdo necesita, en un solo lugar
 								</h2>
@@ -117,7 +117,7 @@ export function CapacidadesVerticales() {
 											</div>
 
 											<div className="grid gap-2">
-												<h3 className="m-0 font-marca text-xl font-normal text-texto">
+												<h3 className="m-0 font-marca text-xl font-semibold text-texto">
 													{cap.titulo}
 												</h3>
 												<p className="m-0 text-sm leading-relaxed text-texto-secundario">

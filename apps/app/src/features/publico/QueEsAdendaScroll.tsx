@@ -53,7 +53,7 @@ export function QueEsAdendaScroll({
 						<h2
 							id="titulo-que-es"
 							aria-label="El cambio y su plata, en un solo acuerdo"
-							className="m-0 max-w-2xl font-marca text-[clamp(1.9rem,1.2rem+2.3vw,3rem)] leading-[1.08] font-normal text-texto"
+							className="m-0 max-w-2xl font-marca text-[clamp(1.9rem,1.2rem+2.3vw,3rem)] leading-[1.08] font-semibold text-texto"
 						>
 							{tituloVisible ? (
 								<TextoAnimado
@@ -117,7 +117,7 @@ export function QueEsAdendaScroll({
 										>
 											{bloque.numero} · {bloque.etiqueta}
 										</span>
-										<h3 className="m-0 font-marca text-xl font-normal text-texto sm:text-2xl">
+										<h3 className="m-0 font-marca text-xl font-semibold text-texto sm:text-2xl">
 											{bloque.titulo}
 										</h3>
 									</div>

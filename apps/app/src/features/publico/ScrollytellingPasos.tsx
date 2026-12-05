@@ -68,9 +68,9 @@ export function ScrollytellingPasos() {
 						</span>
 						<h2
 							id="titulo-como-funciona"
-							className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3.15rem)] leading-[1.08] font-normal text-texto-inverso"
+							className="m-0 font-marca text-[clamp(2rem,1.2rem+2.5vw,3.15rem)] leading-[1.08] font-semibold text-texto-inverso"
 						>
-							De la obra al pago en cuatro pasos
+							Contrata → Asegura fondos → Cobra rápido
 						</h2>
 						<p className="m-0 max-w-xl text-sm text-texto-inverso-suave">
 							Desliza con calma para recorrer el ciclo completo de un acuerdo en
@@ -117,7 +117,7 @@ export function ScrollytellingPasos() {
 											>
 												{paso.numero}
 											</span>
-											<h3 className="m-0 font-marca text-2xl font-normal text-texto-inverso sm:text-[1.75rem]">
+											<h3 className="m-0 font-marca text-2xl font-semibold text-texto-inverso sm:text-[1.75rem]">
 												{paso.titulo}
 											</h3>
 										</div>

@@ -23,10 +23,10 @@ export const PASOS_HISTORIA = [
 		id: "fondea",
 		numero: "2",
 		codigo: "02 BÓVEDA",
-		titulo: "Fondea",
-		detalle: "El cliente asegura los fondos antes de iniciar.",
+		titulo: "Asegura",
+		detalle: "Los fondos quedan asegurados antes de empezar.",
 		narrativa:
-			"El fondeo entra a la dirección muxed del contrato Bell y queda atado a los entregables del proyecto. Nadie trabaja sobre promesas vacías.",
+			"El fondeo entra a la dirección muxed del contrato Bell y queda atado a los entregables del proyecto: tu seguro de cobro. Nadie trabaja sobre promesas vacías.",
 		tarjetaTitulo: "W(pid, aid) · Bóveda Bell",
 		tarjetaSub:
 			"Push + Claim conciliado en cadena; reembolso automático si se cancela.",
@@ -63,12 +63,13 @@ export const PASOS_HISTORIA = [
 		id: "cobra",
 		numero: "4",
 		codigo: "04 PAGO",
-		titulo: "Cobra",
-		detalle: "Al aprobar el entregable se libera el pago.",
+		titulo: "Cobra rápido",
+		detalle: "Al aprobar el entregable, la plata llega rápido.",
 		narrativa:
-			"El proveedor sube su evidencia, el cliente aprueba (o cuenta la ventana de 7 días) y la empresa libera varios pagos en una sola firma atómica.",
+			"El proveedor sube su evidencia, el cliente aprueba (o cuenta la ventana de 7 días) y la empresa libera varios pagos en una sola firma atómica con release_batch. Seguro de cobro incluido: la comisión solo se descuenta al liberar.",
 		tarjetaTitulo: "release_batch · 1 TX",
-		tarjetaSub: "Cada proveedor recibe el pago al liberarse su entregable.",
+		tarjetaSub:
+			"Cada proveedor recibe su pago al liberarse su entregable, sin vueltas.",
 		colorTexto: "text-uva",
 		colorBorde: "border-uva",
 		colorFondo: "bg-uva",
@@ -86,7 +87,7 @@ export type IdPaso = PasoHistoria["id"]
 export const SEGMENTOS_REMATE = [
 	{ texto: "CONECTA", clase: "text-accion" },
 	{ texto: "→", clase: "text-texto-inverso-suave" },
-	{ texto: "FONDEA", clase: "text-aqua" },
+	{ texto: "ASEGURA", clase: "text-aqua" },
 	{ texto: "→", clase: "text-texto-inverso-suave" },
 	{ texto: "FIRMA", clase: "text-rosa" },
 	{ texto: "→", clase: "text-texto-inverso-suave" },

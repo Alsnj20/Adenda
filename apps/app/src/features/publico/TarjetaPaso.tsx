@@ -44,7 +44,7 @@ export function TarjetaPaso({
 
 			<div className="relative grid gap-2.5 sm:gap-3">
 				<h3
-					className={`m-0 font-marca leading-[1.08] font-normal text-texto-inverso ${
+					className={`m-0 font-marca leading-[1.08] font-semibold text-texto-inverso ${
 						compacta
 							? "text-xl sm:text-2xl"
 							: "text-[clamp(1.85rem,2.8vw,2.65rem)]"
