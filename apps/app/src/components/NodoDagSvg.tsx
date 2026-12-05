@@ -1,4 +1,4 @@
-import { type NodeView } from "../lib/adenda-client"
+import type { NodeView } from "../lib/adenda-client"
 import { getNodeSemaphore, type SemaphoreColor } from "../lib/adenda-graph"
 
 const PALETA_ESTADO: Record<
@@ -74,6 +74,7 @@ export function NodoDagSvg({
 	const pct = ratioFondeo(node)
 
 	return (
+		/* biome-ignore lint/a11y/useSemanticElements: SVG no admite botones HTML nativos. */
 		<g
 			transform={`translate(${x}, ${y})`}
 			opacity={dimmed ? 0.45 : 1}

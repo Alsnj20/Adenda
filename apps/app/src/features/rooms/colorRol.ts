@@ -1,7 +1,8 @@
-import { type Role } from "./room-api"
+import type { Role } from "./room-api"
 
 const CLASES_ROL: Record<Role, string> = {
-	business: "bg-accion text-accion-texto font-etiqueta uppercase tracking-wider",
+	business:
+		"bg-accion text-accion-texto font-etiqueta uppercase tracking-wider",
 	client: "bg-rosa text-accion-texto font-etiqueta uppercase tracking-wider",
 	provider: "bg-aqua text-accion-texto font-etiqueta uppercase tracking-wider",
 	arbiter: "bg-uva text-accion-texto font-etiqueta uppercase tracking-wider",

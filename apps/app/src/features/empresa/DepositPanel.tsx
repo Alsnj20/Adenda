@@ -89,7 +89,11 @@ export function DepositPanel({
 	const depositoId = deposito?.id
 	const depositoEstado = deposito?.status
 	useEffect(() => {
-		if (!depositoId || depositoEstado === "complete" || depositoEstado === "failed") {
+		if (
+			!depositoId ||
+			depositoEstado === "complete" ||
+			depositoEstado === "failed"
+		) {
 			return
 		}
 		setConsultando(true)

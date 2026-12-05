@@ -94,7 +94,9 @@ export function ScopeEditor({
 		value: string,
 	) => {
 		setRows((prev) =>
-			prev.map((row, pos) => (pos === index ? { ...row, [field]: value } : row)),
+			prev.map((row, pos) =>
+				pos === index ? { ...row, [field]: value } : row,
+			),
 		)
 	}
 
@@ -131,9 +133,7 @@ export function ScopeEditor({
 				})),
 		)
 		setAbiertos((prev) =>
-			prev
-				.filter((i) => i !== delIdx)
-				.map((i) => (i > delIdx ? i - 1 : i)),
+			prev.filter((i) => i !== delIdx).map((i) => (i > delIdx ? i - 1 : i)),
 		)
 	}
 
@@ -251,9 +251,7 @@ export function ScopeEditor({
 							type="button"
 							onClick={() =>
 								setAbiertos(
-									abiertos.length === rows.length
-										? []
-										: rows.map((_, i) => i),
+									abiertos.length === rows.length ? [] : rows.map((_, i) => i),
 								)
 							}
 							className="cursor-pointer border-0 bg-transparent p-0 font-etiqueta text-[11px] text-texto-secundario underline underline-offset-4 hover:text-texto"

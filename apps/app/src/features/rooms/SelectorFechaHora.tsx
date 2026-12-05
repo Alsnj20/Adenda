@@ -2,15 +2,36 @@ import { useEffect, useRef, useState } from "react"
 import { campo } from "../../styles/controles"
 
 const MESES = [
-	"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-	"Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+	"Enero",
+	"Febrero",
+	"Marzo",
+	"Abril",
+	"Mayo",
+	"Junio",
+	"Julio",
+	"Agosto",
+	"Septiembre",
+	"Octubre",
+	"Noviembre",
+	"Diciembre",
 ] as const
 
 const MESES_CORTOS = [
-	"ene", "feb", "mar", "abr", "may", "jun",
-	"jul", "ago", "sep", "oct", "nov", "dic",
+	"ene",
+	"feb",
+	"mar",
+	"abr",
+	"may",
+	"jun",
+	"jul",
+	"ago",
+	"sep",
+	"oct",
+	"nov",
+	"dic",
 ] as const
 
+const HORAS = Array.from({ length: 24 }, (_, hora) => hora)
 const DIAS_SEMANA = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"] as const
 
 const ATAJOS = [
@@ -80,10 +101,7 @@ export function SelectorFechaHora({
 	const primerDiaMes = new Date(vistaAnio, vistaMes, 1)
 	const offsetInicio = (primerDiaMes.getDay() + 6) % 7
 	const diasEnMes = new Date(vistaAnio, vistaMes + 1, 0).getDate()
-	const celdas: Array<number | null> = [
-		...Array.from<null>({ length: offsetInicio }).fill(null),
-		...Array.from({ length: diasEnMes }, (_, i) => i + 1),
-	]
+	const dias = Array.from({ length: diasEnMes }, (_, i) => i + 1)
 
 	const moverMes = (delta: number) => {
 		const d = new Date(vistaAnio, vistaMes + delta, 1)
@@ -178,55 +196,57 @@ export function SelectorFechaHora({
 					/>
 					<div className="fixed inset-x-3 bottom-3 z-50 grid max-h-[85svh] gap-3.5 overflow-y-auto border border-solid border-texto-inverso/15 border-t-4 border-t-accion bg-navegacion p-4 text-texto-inverso shadow-[0_18px_48px_rgba(11,13,11,0.35)] sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-2 sm:max-h-none sm:w-[19.5rem] sm:overflow-visible">
 						<div className="grid grid-cols-4 gap-1.5">
-						{ATAJOS.map((a) => (
+							{ATAJOS.map((a) => (
+								<button
+									key={a.etiqueta}
+									type="button"
+									onClick={() => aplicarAtajo(a.dias)}
+									className="min-h-7 cursor-pointer border-0 bg-panel px-1.5 py-1 font-etiqueta text-[10px] text-texto-inverso-suave transition-colors hover:bg-accion hover:text-accion-texto"
+								>
+									{a.etiqueta}
+								</button>
+							))}
+						</div>
+
+						<div className="flex items-center justify-between gap-2">
 							<button
-								key={a.etiqueta}
 								type="button"
-								onClick={() => aplicarAtajo(a.dias)}
-								className="min-h-7 cursor-pointer border-0 bg-panel px-1.5 py-1 font-etiqueta text-[10px] text-texto-inverso-suave transition-colors hover:bg-accion hover:text-accion-texto"
+								onClick={() => moverMes(-1)}
+								aria-label="Mes anterior"
+								className="grid size-8 cursor-pointer place-items-center border border-solid border-texto-inverso/15 bg-panel font-etiqueta text-xs text-texto-inverso hover:border-accion hover:text-accion"
 							>
-								{a.etiqueta}
+								←
 							</button>
-						))}
-					</div>
-
-					<div className="flex items-center justify-between gap-2">
-						<button
-							type="button"
-							onClick={() => moverMes(-1)}
-							aria-label="Mes anterior"
-							className="grid size-8 cursor-pointer place-items-center border border-solid border-texto-inverso/15 bg-panel font-etiqueta text-xs text-texto-inverso hover:border-accion hover:text-accion"
-						>
-							←
-						</button>
-						<span className="font-marca text-sm font-medium text-texto-inverso">
-							{MESES[vistaMes]} {vistaAnio}
-						</span>
-						<button
-							type="button"
-							onClick={() => moverMes(1)}
-							aria-label="Mes siguiente"
-							className="grid size-8 cursor-pointer place-items-center border border-solid border-texto-inverso/15 bg-panel font-etiqueta text-xs text-texto-inverso hover:border-accion hover:text-accion"
-						>
-							→
-						</button>
-					</div>
-
-					<div className="grid grid-cols-7 gap-1 text-center">
-						{DIAS_SEMANA.map((d) => (
-							<span
-								key={d}
-								className="py-1 font-etiqueta text-[10px] text-texto-inverso-suave uppercase"
-							>
-								{d}
+							<span className="font-marca text-sm font-medium text-texto-inverso">
+								{MESES[vistaMes]} {vistaAnio}
 							</span>
-						))}
-						{celdas.map((dia, idx) =>
-							dia === null ? (
-								<span key={`vacio-${idx}`} />
-							) : (
+							<button
+								type="button"
+								onClick={() => moverMes(1)}
+								aria-label="Mes siguiente"
+								className="grid size-8 cursor-pointer place-items-center border border-solid border-texto-inverso/15 bg-panel font-etiqueta text-xs text-texto-inverso hover:border-accion hover:text-accion"
+							>
+								→
+							</button>
+						</div>
+
+						<div className="grid grid-cols-7 gap-1 text-center">
+							{DIAS_SEMANA.map((d) => (
+								<span
+									key={d}
+									className="py-1 font-etiqueta text-[10px] text-texto-inverso-suave uppercase"
+								>
+									{d}
+								</span>
+							))}
+							{dias.map((dia) => (
 								<button
 									key={dia}
+									style={
+										dia === 1
+											? { gridColumnStart: offsetInicio + 1 }
+											: undefined
+									}
 									type="button"
 									onClick={() => elegirDia(dia)}
 									className={`grid h-8 cursor-pointer place-items-center border border-solid font-etiqueta text-xs transition-colors ${
@@ -241,65 +261,64 @@ export function SelectorFechaHora({
 								>
 									{dia}
 								</button>
-							),
-						)}
-					</div>
+							))}
+						</div>
 
-					<div className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-texto-inverso/12 pt-3">
-						<div className="flex items-center gap-1.5">
-							<span className="font-etiqueta text-[10px] tracking-wider text-texto-inverso-suave uppercase">
-								Hora
-							</span>
-							<select
-								aria-label="Hora"
-								value={hora}
-								onChange={(e) => elegirHora(Number(e.target.value), minuto)}
-								className="h-8 cursor-pointer border border-solid border-texto-inverso/15 bg-panel px-2 font-etiqueta text-xs text-texto-inverso"
-							>
-								{Array.from({ length: 24 }, (_, h) => (
-									<option key={h} value={h}>
-										{pad(h)}
-									</option>
-								))}
-							</select>
-							<span className="font-etiqueta text-xs text-texto-inverso-suave">
-								:
-							</span>
-							<select
-								aria-label="Minutos"
-								value={minuto}
-								onChange={(e) => elegirHora(hora, Number(e.target.value))}
-								className="h-8 cursor-pointer border border-solid border-texto-inverso/15 bg-panel px-2 font-etiqueta text-xs text-texto-inverso"
-							>
-								{[...new Set([0, 15, 30, 45, minuto])]
-									.sort((a, b) => a - b)
-									.map((m) => (
-										<option key={m} value={m}>
-											{pad(m)}
+						<div className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-texto-inverso/12 pt-3">
+							<div className="flex items-center gap-1.5">
+								<span className="font-etiqueta text-[10px] tracking-wider text-texto-inverso-suave uppercase">
+									Hora
+								</span>
+								<select
+									aria-label="Hora"
+									value={hora}
+									onChange={(e) => elegirHora(Number(e.target.value), minuto)}
+									className="h-8 cursor-pointer border border-solid border-texto-inverso/15 bg-panel px-2 font-etiqueta text-xs text-texto-inverso"
+								>
+									{HORAS.map((h) => (
+										<option key={h} value={h}>
+											{pad(h)}
 										</option>
 									))}
-							</select>
-						</div>
+								</select>
+								<span className="font-etiqueta text-xs text-texto-inverso-suave">
+									:
+								</span>
+								<select
+									aria-label="Minutos"
+									value={minuto}
+									onChange={(e) => elegirHora(hora, Number(e.target.value))}
+									className="h-8 cursor-pointer border border-solid border-texto-inverso/15 bg-panel px-2 font-etiqueta text-xs text-texto-inverso"
+								>
+									{[...new Set([0, 15, 30, 45, minuto])]
+										.sort((a, b) => a - b)
+										.map((m) => (
+											<option key={m} value={m}>
+												{pad(m)}
+											</option>
+										))}
+								</select>
+							</div>
 
-						<div className="flex items-center gap-2">
-							{value && (
+							<div className="flex items-center gap-2">
+								{value && (
+									<button
+										type="button"
+										onClick={() => onChange("")}
+										className="cursor-pointer border-0 bg-transparent px-1.5 py-1 font-etiqueta text-[10px] text-texto-inverso-suave hover:text-texto-inverso"
+									>
+										Limpiar
+									</button>
+								)}
 								<button
 									type="button"
-									onClick={() => onChange("")}
-									className="cursor-pointer border-0 bg-transparent px-1.5 py-1 font-etiqueta text-[10px] text-texto-inverso-suave hover:text-texto-inverso"
+									onClick={() => setAbierto(false)}
+									className="min-h-8 cursor-pointer border-0 bg-accion px-3 py-1 font-etiqueta text-[11px] font-semibold text-accion-texto uppercase"
 								>
-									Limpiar
+									Listo
 								</button>
-							)}
-							<button
-								type="button"
-								onClick={() => setAbierto(false)}
-								className="min-h-8 cursor-pointer border-0 bg-accion px-3 py-1 font-etiqueta text-[11px] font-semibold text-accion-texto uppercase"
-							>
-								Listo
-							</button>
+							</div>
 						</div>
-					</div>
 					</div>
 				</>
 			)}

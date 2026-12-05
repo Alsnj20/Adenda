@@ -34,7 +34,10 @@ export function WalletSelect({
 		<label className="grid min-w-0 gap-1.5 text-xs font-medium text-texto-secundario">
 			<span className="inline-flex items-center gap-1.5 text-texto">
 				{puntoColor && (
-					<span className={`size-2 shrink-0 ${puntoColor}`} aria-hidden="true" />
+					<span
+						className={`size-2 shrink-0 ${puntoColor}`}
+						aria-hidden="true"
+					/>
 				)}
 				<span>{label}</span>
 			</span>
@@ -76,7 +79,10 @@ export function TarjetaEntregableForm({
 	abierto: boolean
 	puedeQuitar: boolean
 	alAlternar: () => void
-	alActualizar: (field: Exclude<keyof DraftNode, "dependencies">, value: string) => void
+	alActualizar: (
+		field: Exclude<keyof DraftNode, "dependencies">,
+		value: string,
+	) => void
 	alAlternarDep: (depId: string) => void
 	alQuitar: () => void
 }) {

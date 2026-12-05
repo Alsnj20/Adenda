@@ -1,9 +1,9 @@
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { resolve } from "node:path"
 import { Keypair } from "@stellar/stellar-sdk"
 import type { SQL } from "bun"
 import type { Hono } from "hono"
-import { appOrigin } from "../auth"
+import * as correo from "../auth"
 import { runMigrations } from "../db"
 import { sha256Hex } from "../lib/hash"
 import {
@@ -13,19 +13,6 @@ import {
 	makeTestApp,
 	withTestDb,
 } from "./harness"
-
-declare module "bun:test" {
-	const mock: { module(id: string, factory: () => unknown): void }
-}
-// Hermetic SMTP: the invite endpoint sends mail on success. Bun hoists
-// mock.module above the static imports, so the stubbed transport is used.
-mock.module("nodemailer", () => ({
-	default: {
-		createTransport: () => ({
-			sendMail: async () => ({ messageId: "stubbed-invite" }),
-		}),
-	},
-}))
 
 function createSessions(): Map<string, FakeSession> {
 	return new Map([
@@ -56,10 +43,10 @@ function req(
 	path: string,
 	opts: { method?: string; session?: string; body?: unknown } = {},
 ): Request {
-	const headers: Record<string, string> = { Origin: appOrigin }
+	const headers: Record<string, string> = { Origin: correo.appOrigin }
 	if (opts.session) headers["x-test-session"] = opts.session
 	if (opts.body !== undefined) headers["Content-Type"] = "application/json"
-	return new Request(new URL(path, appOrigin), {
+	return new Request(new URL(path, correo.appOrigin), {
 		method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
 		headers,
 		body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -107,6 +94,17 @@ describe("invite wallet (006)", () => {
 	}, 15_000)
 
 	test("wallet is optional: bad wallet rejected, empty ok, visible via API, preserved after accept", async () => {
+		using envio = spyOn(correo, "sendMail").mockResolvedValue({
+			messageId: "invitacion-prueba",
+			envelope: { from: "adenda@adenda.test", to: [] },
+			accepted: [],
+			rejected: [],
+			pending: [],
+			response: "250 OK",
+			envelopeTime: 0,
+			messageTime: 0,
+			messageSize: 0,
+		})
 		await withTestDb(async ({ sql }) => {
 			const app = makeTestApp(sql, makeFakeAuth(createSessions(), sql))
 			const projectId = await createDraftRoom(sql, app)

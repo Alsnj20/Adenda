@@ -53,7 +53,8 @@ export const PASOS_DEPOSITO_DEMO: PasoDepositoDemo[] = [
 	{
 		clave: "cierre",
 		titulo: "Cierre",
-		descripcion: "El anchor entrega el USDC de prueba; Adenda solo registra el resultado.",
+		descripcion:
+			"El anchor entrega el USDC de prueba; Adenda solo registra el resultado.",
 	},
 ]
 

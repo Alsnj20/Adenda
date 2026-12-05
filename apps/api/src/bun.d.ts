@@ -11,6 +11,14 @@ declare module "bun:test" {
 	export function afterAll(fn: () => void | Promise<void>): void
 	export function beforeEach(fn: () => void | Promise<void>): void
 	export function afterEach(fn: () => void | Promise<void>): void
+	export function spyOn<T extends object, K extends keyof T>(
+		object: T,
+		method: K,
+	): {
+		mockResolvedValue(
+			value: T[K] extends (...args: never[]) => infer R ? Awaited<R> : never,
+		): Disposable
+	}
 	interface TestFn {
 		(name: string, fn: () => void | Promise<void>, timeout?: number): void
 		skipIf(

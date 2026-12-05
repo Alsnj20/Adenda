@@ -1,5 +1,5 @@
 import { type FC, useId, useMemo, useState } from "react"
-import { type NodeView } from "../lib/adenda-client"
+import type { NodeView } from "../lib/adenda-client"
 import { formatUsdc } from "../lib/adenda-format"
 import { layoutAdendaGraph } from "../lib/adenda-graph"
 import { getNodeMeta } from "../lib/adenda-meta"
@@ -194,7 +194,7 @@ export const DagGraph: FC<DagGraphProps> = ({
 						const primero = layer[0]
 						if (!primero) return null
 						return (
-							<g key={`fase-${colIdx}`}>
+							<g key={primero.id}>
 								<text
 									x={primero.x}
 									y={24}

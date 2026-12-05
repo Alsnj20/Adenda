@@ -489,7 +489,10 @@ export async function postInteractiveDeposit(
 			body: encodeForm(body),
 		})
 	} catch {
-		throw new AdendaApiError(502, "No se pudo iniciar el depósito en el anchor.")
+		throw new AdendaApiError(
+			502,
+			"No se pudo iniciar el depósito en el anchor.",
+		)
 	}
 	const payload = asRecord(await res.json().catch(() => null))
 	if (res.status === 401 || res.status === 403) {

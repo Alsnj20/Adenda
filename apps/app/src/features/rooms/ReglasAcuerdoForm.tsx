@@ -1,5 +1,5 @@
 import { campo } from "../../styles/controles"
-import { type Scope } from "./room-api"
+import type { Scope } from "./room-api"
 import { type OpcionWallet, WalletSelect } from "./TarjetaEntregableForm"
 
 const MODOS_PAGO = [
@@ -79,18 +79,22 @@ export function ReglasAcuerdoForm({
 					{MODOS_PAGO.map((opcion) => {
 						const activo = payoutMode === opcion.id
 						return (
-							<button
+							<label
 								key={opcion.id}
-								type="button"
-								role="radio"
-								aria-checked={activo}
-								onClick={() => onPayoutModeChange(opcion.id)}
-								className={`flex cursor-pointer items-start justify-between gap-3 border border-solid p-4 text-left transition-all duration-150 ${
+								className={`flex cursor-pointer items-start justify-between gap-3 border border-solid p-4 text-left focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-navegacion transition-all duration-150 ${
 									activo
 										? "border-navegacion bg-superficie-menta text-texto"
 										: "border-borde bg-superficie text-texto hover:border-navegacion/50 hover:bg-fondo-niebla"
 								}`}
 							>
+								<input
+									type="radio"
+									name="modo-pago"
+									value={opcion.id}
+									checked={activo}
+									onChange={() => onPayoutModeChange(opcion.id)}
+									className="sr-only"
+								/>
 								<span className="grid gap-1">
 									<span className="font-marca text-sm font-medium text-texto">
 										{opcion.titulo}
@@ -109,7 +113,7 @@ export function ReglasAcuerdoForm({
 								>
 									{activo ? "✓" : ""}
 								</span>
-							</button>
+							</label>
 						)
 					})}
 				</div>
