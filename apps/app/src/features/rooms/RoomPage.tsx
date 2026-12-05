@@ -231,8 +231,7 @@ function RoomContent({
 	}
 
 	const esBorrador = room.status === "draft"
-	const pestanaEfectiva: PestanaSala =
-		room.role === "provider" && pestana === "dinero" ? "hitos" : pestana
+	const pestanaEfectiva: PestanaSala = pestana
 
 	return (
 		<div className="grid gap-5">
@@ -289,7 +288,7 @@ function RoomContent({
 							mostrarGrafo={false}
 						/>
 					)}
-					{pestanaEfectiva === "dinero" && room.role !== "provider" && (
+					{pestanaEfectiva === "dinero" && (
 						<DineroBellSala room={room} path={path} ops={ops} />
 					)}
 					{pestanaEfectiva === "adendas" && (
@@ -297,11 +296,7 @@ function RoomContent({
 							room={room}
 							ops={ops}
 							signerAddress={signer?.publicKey}
-							irADinero={
-								room.role !== "provider"
-									? () => setPestana("dinero")
-									: undefined
-							}
+							irADinero={() => setPestana("dinero")}
 						/>
 					)}
 					{pestanaEfectiva === "alcance" && (

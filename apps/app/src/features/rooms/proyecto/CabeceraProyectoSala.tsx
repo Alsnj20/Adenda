@@ -47,15 +47,11 @@ export function CabeceraProyectoSala({
 			etiqueta: "Mapa",
 			subtitulo: "Quién espera a quién",
 		},
-		...(room.role !== "provider"
-			? [
-					{
-						id: "dinero" as const,
-						etiqueta: "Dinero y Bell",
-						subtitulo: "Bóveda y depósitos",
-					},
-				]
-			: []),
+		{
+			id: "dinero" as const,
+			etiqueta: "Dinero y Bell",
+			subtitulo: "Bóveda y depósitos",
+		},
 		{
 			id: "adendas",
 			etiqueta: "Cambios al contrato",
