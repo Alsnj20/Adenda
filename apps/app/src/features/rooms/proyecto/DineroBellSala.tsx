@@ -1,5 +1,6 @@
 import { paymentAssetSymbol } from "@stellar-scaffold/app-lib"
 import { useState } from "react"
+import { useWallet } from "../../../hooks/useWallet"
 import { formatUsdc, parseUsdc, shortAddr } from "../../../lib/adenda-format"
 import {
 	botonPeligro,
@@ -8,6 +9,8 @@ import {
 	campo,
 	panel,
 } from "../../../styles/controles"
+import { DepositPanel } from "../../empresa/DepositPanel"
+import { PanelRetiroOffRamp } from "../../empresa/PanelRetiroOffRamp"
 import type { Deposit, Room } from "../room-api"
 import { ActionMessage } from "../room-ui"
 import {
@@ -16,6 +19,7 @@ import {
 	describirWalletSala,
 	ESTADOS_DEPOSITO,
 	formatoMontoAsset,
+	normalizarEstadoNodo,
 } from "./modeloProyectoSala"
 import type { RoomOperationsController } from "./useRoomOperations"
 
@@ -35,6 +39,26 @@ export function DineroBellSala({
 	const resumen = calcularResumenProyectoSala(room)
 	const pending = room.pendingAmendment
 	const muxed = ops.muxedAddressFor(target)
+	const { address } = useWallet()
+	const fondos = room.deliverables
+		.filter((nodo) => nodo.payee === address)
+		.reduce(
+			(acc, nodo) => {
+				const monto = nodo.amount ? BigInt(nodo.amount) : 0n
+				switch (normalizarEstadoNodo(nodo.status)) {
+					case "Approved":
+						return { ...acc, porCobrar: acc.porCobrar + monto }
+					case "Delivered":
+					case "Disputed":
+						return { ...acc, enRevision: acc.enRevision + monto }
+					case "Released":
+						return { ...acc, recibido: acc.recibido + monto }
+					default:
+						return acc
+				}
+			},
+			{ porCobrar: 0n, enRevision: 0n, recibido: 0n },
+		)
 
 	const copiarMuxed = async () => {
 		if (!muxed) return
@@ -118,6 +142,54 @@ export function DineroBellSala({
 					</div>
 				)}
 			</section>
+			{room.role === "provider" && (
+				<section className={`${panel} grid gap-4 md:p-6`}>
+					<div>
+						<h2 className="m-0 font-marca text-xl font-medium text-texto">
+							Mis fondos
+						</h2>
+						<p className="mt-1 mb-0 text-sm text-texto-secundario">
+							Tus entregables en este proyecto según tu wallet conectada.
+						</p>
+					</div>
+					{!address ? (
+						<p className="m-0 bg-fondo-niebla p-4 text-sm text-texto-secundario">
+							Conecta tu wallet para ver tus fondos.
+						</p>
+					) : (
+						<div className="grid gap-3 text-sm sm:grid-cols-3">
+							<div className="bg-fondo-niebla p-4">
+								<span className="block font-etiqueta text-[11px] text-texto-secundario uppercase">
+									Por cobrar
+								</span>
+								<strong className="mt-1 block font-marca text-lg font-normal text-texto">
+									{formatoMontoAsset(fondos.porCobrar)}
+								</strong>
+							</div>
+							<div className="bg-revision-fondo p-4">
+								<span className="block font-etiqueta text-[11px] text-texto-secundario uppercase">
+									En revisión
+								</span>
+								<strong className="mt-1 block font-marca text-lg font-normal text-revision-texto">
+									{formatoMontoAsset(fondos.enRevision)}
+								</strong>
+							</div>
+							<div className="bg-superficie-menta p-4">
+								<span className="block font-etiqueta text-[11px] text-texto-secundario uppercase">
+									Recibido
+								</span>
+								<strong className="mt-1 block font-marca text-lg font-normal text-exito-texto">
+									{formatoMontoAsset(fondos.recibido)}
+								</strong>
+							</div>
+						</div>
+					)}
+					<p className="m-0 text-xs text-texto-secundario">
+						Libera tus entregables aprobados desde la pestaña Hitos; aquí
+						retiras a fiat lo recibido.
+					</p>
+				</section>
+			)}
 
 			<div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
 				{ops.active && ops.isClient && (
@@ -264,6 +336,14 @@ export function DineroBellSala({
 					)}
 				</section>
 			</div>
+			<PanelRetiroOffRamp
+				rol={room.role === "business" ? "empresa" : "subcontratista"}
+				montoInicial="5"
+			/>
+			<DepositPanel
+				rol={room.role === "business" ? "empresa" : "subcontratista"}
+				montoInicial="5"
+			/>
 
 			{(ops.active && ops.expectedArbiter) ||
 			(room.status === "completed" && (ops.isBusiness || ops.isClient)) ? (
