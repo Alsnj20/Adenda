@@ -19,9 +19,9 @@ export const pasosConfiguracion = [
 		titulo: "Prepara tu wallet para firmar",
 		descripcion:
 			"Selecciona Stellar Testnet en Varial o Freighter, conecta tu cuenta y firma el mensaje de vinculación para asociarla a tu empresa.",
-		acento: "bg-aqua-suave",
-		insignia: "bg-aqua text-texto",
-		bordeActivo: "border-aqua",
+		acento: "bg-superficie-menta",
+		insignia: "bg-accion text-accion-texto",
+		bordeActivo: "border-accion",
 	},
 	{
 		numero: 3,
@@ -31,9 +31,9 @@ export const pasosConfiguracion = [
 		titulo: "Define qué se entrega y cómo se paga",
 		descripcion:
 			"Describe el acuerdo y añade cada entregable con su responsable, monto y fecha. Indica las dependencias si una tarea espera a otra.",
-		acento: "bg-uva-suave",
-		insignia: "bg-uva text-texto",
-		bordeActivo: "border-uva",
+		acento: "bg-superficie-menta",
+		insignia: "bg-accion text-accion-texto",
+		bordeActivo: "border-accion",
 	},
 	{
 		numero: 4,
@@ -43,9 +43,9 @@ export const pasosConfiguracion = [
 		titulo: "Del acuerdo a Stellar",
 		descripcion:
 			"Revisa la versión que recibió el cliente. Con su aprobación podrás activar el proyecto usando la wallet de empresa indicada en el alcance.",
-		acento: "bg-rosa-suave",
-		insignia: "bg-rosa text-texto",
-		bordeActivo: "border-rosa",
+		acento: "bg-superficie-menta",
+		insignia: "bg-accion text-accion-texto",
+		bordeActivo: "border-accion",
 	},
 ] as const
 

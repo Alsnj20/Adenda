@@ -6,6 +6,7 @@ import { useWallet } from "../../../hooks/useWallet"
 import { shortAddr } from "../../../lib/adenda-format"
 import { botonPrimario, panel } from "../../../styles/controles"
 import { AccesoEmpresa, type useEstadoEmpresa } from "../AccesoEmpresa"
+import { claseBadgeRol } from "../colorRol"
 import { ActionMessage, useRoomAction } from "../room-ui"
 import { reiniciarTourBienvenida } from "../TourBienvenida"
 import { rolesProyecto, useProyectosSala } from "./ProyectosSala"
@@ -238,7 +239,9 @@ export function ConfiguracionSalas({
 											{proyecto.name}
 										</Link>
 										{proyecto.role && (
-											<span className="rounded-control bg-info-fondo px-2.5 py-0.5 text-xs font-normal text-info-texto">
+											<span
+												className={`rounded-control px-2.5 py-0.5 text-xs font-medium ${claseBadgeRol(proyecto.role)}`}
+											>
 												{rolesProyecto[proyecto.role]}
 											</span>
 										)}

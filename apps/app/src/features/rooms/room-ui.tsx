@@ -37,10 +37,22 @@ export function ActionMessage({
 }) {
 	if (error)
 		return (
-			<p role="alert" className="text-peligro">
+			<p
+				role="alert"
+				className="m-0 bg-riesgo-fondo px-4 py-3 text-sm text-riesgo-texto"
+			>
 				{error}
 			</p>
 		)
-	if (notice) return <p role="status">{notice}</p>
+	if (notice)
+		return (
+			<p
+				role="status"
+				className="m-0 flex items-center gap-2.5 bg-navegacion px-4 py-3 font-etiqueta text-xs tracking-wide text-accion"
+			>
+				<span aria-hidden="true">✓</span>
+				<span>{notice}</span>
+			</p>
+		)
 	return null
 }

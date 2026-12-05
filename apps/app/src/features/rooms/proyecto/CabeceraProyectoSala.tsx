@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { botonPrimario } from "../../../styles/controles"
 import { IndicadoresProyectos } from "../../proyectos/ResumenProyectos"
+import { claseBadgeRol } from "../colorRol"
 import type { Room } from "../room-api"
 import {
 	calcularResumenProyectoSala,
@@ -95,7 +96,9 @@ export function CabeceraProyectoSala({
 						/>
 						{etiquetaEstadoSala(room.status)}
 					</span>
-					<span className="rounded-control bg-info-fondo px-2.5 py-1 text-xs font-normal text-info-texto">
+					<span
+						className={`rounded-control px-2.5 py-1 text-xs font-medium ${claseBadgeRol(room.role)}`}
+					>
 						{ROLES_SALA[room.role] ?? room.role}
 					</span>
 					{room.chainProjectId && (

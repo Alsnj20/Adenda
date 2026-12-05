@@ -8,6 +8,7 @@ import {
 	campo,
 	panel,
 } from "../../styles/controles"
+import { claseBadgeRol } from "./colorRol"
 import {
 	type EstadoAlcance,
 	GuiaConfiguracionProyecto,
@@ -192,7 +193,6 @@ export function ConfiguracionProyecto({
 				</aside>
 
 				<div className="grid min-w-0 gap-5">
-					{aviso}
 					{pasosConfiguracion.map((paso, indice) => (
 						<section
 							key={paso.numero}
@@ -210,6 +210,8 @@ export function ConfiguracionProyecto({
 							</div>
 						</section>
 					))}
+
+					{aviso}
 
 					<div className="flex flex-wrap items-center justify-between gap-3 pt-2">
 						<div className="flex items-center gap-3">
@@ -433,7 +435,9 @@ export function MiembrosProyecto({
 									<span className="min-w-0 wrap-anywhere text-texto">
 										{member.email}
 									</span>
-									<span className="rounded-control bg-info-fondo px-2 py-0.5 text-xs text-info-texto">
+									<span
+										className={`rounded-control px-2.5 py-0.5 text-xs font-medium ${claseBadgeRol(member.role)}`}
+									>
 										{roles[member.role] || member.role}
 									</span>
 									{coincide && (
@@ -498,7 +502,9 @@ export function MiembrosProyecto({
 								<span className="min-w-0 wrap-anywhere font-semibold text-texto">
 									{invitacion.email}
 								</span>
-								<span className="rounded-control bg-info-fondo px-2 py-0.5 text-info-texto">
+								<span
+									className={`rounded-control px-2 py-0.5 text-[11px] font-medium ${claseBadgeRol(invitacion.role)}`}
+								>
 									{roles[invitacion.role] || invitacion.role}
 								</span>
 								{invitacion.wallet ? (
