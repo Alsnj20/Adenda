@@ -9,7 +9,7 @@ name: adenda-prod
 
 services:
   traefik:
-    image: traefik:v3.4
+    image: traefik:v3.8
     restart: unless-stopped
     ports:
       - "80:80"

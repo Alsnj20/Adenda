@@ -157,7 +157,7 @@ services:
 
   # Single origin for local dev: :8080 -> api (/api*) + vite dev (/*). Direct ports untouched.
   traefik:
-    image: traefik:v3.4
+    image: traefik:v3.8
     container_name: adenda-traefik
     restart: unless-stopped
     ports:

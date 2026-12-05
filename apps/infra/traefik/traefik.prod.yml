@@ -21,8 +21,9 @@ providers:
 certificatesResolvers:
   le:
     acme:
-      # Placeholder: overridden by the compose command flag above.
-      email: acme@example.com
+      # Email comes ONLY from the compose CLI flag
+      # (--certificatesresolvers.le.acme.email). Do NOT set it here:
+      # static file values shadow CLI flags (proven in prod).
       storage: /letsencrypt/acme.json
       httpChallenge:
         entryPoint: web
