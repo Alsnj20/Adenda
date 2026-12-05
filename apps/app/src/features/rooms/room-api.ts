@@ -42,7 +42,14 @@ export interface Room {
 	chainProjectId: string | null
 	contractId: string | null
 	wallets: string[]
-	members: { userId: string; email: string; role: Role; wallets: string[] }[]
+	members: {
+		userId: string
+		email: string
+		role: Role
+		wallets: string[]
+		invitedWallet?: string | null
+	}[]
+	pendingInvitations?: { email: string; role: Role; wallet: string | null }[]
 	scope: {
 		revision: number
 		hash: string

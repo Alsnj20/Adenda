@@ -1,9 +1,23 @@
+import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { PanelRetiroOffRamp } from "../features/empresa/PanelRetiroOffRamp"
+import {
+	type EstadoRetiroDemo,
+	ETIQUETA_ESTADO_RETIRO,
+} from "../features/empresa/retiroDemo"
 import { usePerspectiva } from "../features/perspectiva/usePerspectiva"
 import { useSubcontratista } from "../features/subcontratista/useSubcontratista"
-import { formatUsdc, shortAddr } from "../lib/adenda-format"
+import { getApiBaseUrl } from "../lib/adenda-api"
+import { formatUsdc, parseUsdc, shortAddr } from "../lib/adenda-format"
 import { botonPrimario, botonSecundario, panel } from "../styles/controles"
+
+interface RetiroDemoResumen {
+	id: string
+	assetCode: string
+	amount: string
+	status: EstadoRetiroDemo
+	anchorTransactionId: string | null
+}
 
 export default function MisCobrosPage() {
 	const sub = useSubcontratista()
@@ -21,6 +35,24 @@ export default function MisCobrosPage() {
 	const retirosProveedor = retirosLocales.filter(
 		(r) => r.rol === "subcontratista",
 	)
+	const [retirosDemo, setRetirosDemo] = useState<RetiroDemoResumen[]>([])
+
+	useEffect(() => {
+		let activo = true
+		fetch(`${getApiBaseUrl()}/api/withdrawals`, { credentials: "include" })
+			.then((res) =>
+				res.ok ? (res.json() as Promise<{ withdrawals?: unknown }>) : null,
+			)
+			.then((cuerpo) => {
+				if (activo && cuerpo && Array.isArray(cuerpo.withdrawals)) {
+					setRetirosDemo(cuerpo.withdrawals as RetiroDemoResumen[])
+				}
+			})
+			.catch(() => {})
+		return () => {
+			activo = false
+		}
+	}, [])
 
 	return (
 		<div className="grid gap-6 text-texto">
@@ -34,7 +66,8 @@ export default function MisCobrosPage() {
 					</h1>
 					<p className="m-0 mt-1 text-sm text-texto-secundario">
 						Lo aprobado ya está asegurado: libera el pago a tu wallet con{" "}
-						<code>release_batch</code> o registra una solicitud de retiro.
+						<code>release_batch</code> o retíralo a fiat con el flujo demo del
+						anchor (SEP-24, testnet).
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
@@ -89,7 +122,10 @@ export default function MisCobrosPage() {
 						{formatUsdc(totalRecibido, { compact: true })}
 					</strong>
 					<span className="text-xs text-texto-secundario">
-						{recibidos.length} pagados en USDC
+						{recibidos.length} pagados en USDC ·{" "}
+						<a href="#retiro-anchor" className="font-semibold hover:underline">
+							Retirar a fiat (demo)
+						</a>
 					</span>
 				</div>
 			</section>
@@ -146,9 +182,11 @@ export default function MisCobrosPage() {
 						<h2 className="m-0 font-marca text-lg font-bold">
 							Historial de cobros y retiros
 						</h2>
-						{recibidos.length === 0 && retirosProveedor.length === 0 ? (
+						{recibidos.length === 0 &&
+						retirosProveedor.length === 0 &&
+						retirosDemo.length === 0 ? (
 							<p className="m-0 text-sm text-texto-secundario">
-								Sin cobros liberados ni retiros locales registrados.
+								Sin cobros liberados ni retiros registrados.
 							</p>
 						) : (
 							<ul className="m-0 grid list-none gap-2 p-0 text-sm">
@@ -179,6 +217,27 @@ export default function MisCobrosPage() {
 										<strong className="font-etiqueta">
 											-{formatUsdc(BigInt(ret.montoStroops), { compact: true })}
 										</strong>
+									</li>
+								))}
+								{retirosDemo.map((ret) => (
+									<li
+										key={ret.id}
+										className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-borde bg-fondo px-3 py-2.5"
+									>
+										<span>
+											<strong>Retiro demo SEP-24</strong> · {ret.assetCode}
+											{ret.anchorTransactionId
+												? ` · ${ret.anchorTransactionId.slice(0, 12)}…`
+												: ""}
+										</span>
+										<span className="flex items-center gap-2">
+											<span className="rounded-control bg-revision-fondo px-2 py-0.5 font-etiqueta text-[11px] text-revision-texto">
+												{ETIQUETA_ESTADO_RETIRO[ret.status]}
+											</span>
+											<strong className="font-etiqueta">
+												-{formatUsdc(parseUsdc(ret.amount), { compact: true })}
+											</strong>
+										</span>
 									</li>
 								))}
 							</ul>

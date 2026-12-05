@@ -9,6 +9,7 @@ import {
 	campo,
 	panel,
 } from "../../../styles/controles"
+import { agruparNodosPorBeneficiario } from "../../tablero/nodosPorBeneficiario"
 import type { Room } from "../room-api"
 import { ActionMessage } from "../room-ui"
 import {
@@ -75,6 +76,10 @@ export function TableroHitosSala({
 		}
 		return true
 	})
+	const gruposPorBeneficiario = agruparNodosPorBeneficiario(
+		entregablesFiltrados,
+		room.members,
+	)
 
 	const nodoSeleccionado =
 		room.deliverables.find((n) => n.id === selectedId) ??
@@ -179,120 +184,142 @@ export function TableroHitosSala({
 											<th className="pb-3 text-right font-normal">Acción</th>
 										</tr>
 									</thead>
-									<tbody className="divide-y divide-borde/50">
-										{entregablesFiltrados.map((node) => {
-											const amount = node.amount ? BigInt(node.amount) : null
-											const funded = node.fundedAmount
-												? BigInt(node.fundedAmount)
-												: 0n
-											const pct =
-												amount && amount > 0n
-													? Math.min(100, Number((funded * 100n) / amount))
-													: 0
-											const seleccionado = nodoSeleccionado?.id === node.id
-											const perm = puedeActuar(node)
-											const etiquetaAccion = perm?.ownDelivery
-												? "Entregar"
-												: perm?.review
-													? "Revisar"
-													: perm?.resolve
-														? "Resolver"
-														: perm?.finalize
-															? "Finalizar"
-															: null
-
-											return (
-												<tr
-													key={node.id}
-													onClick={() => setSelectedId(node.id)}
-													className={`cursor-pointer transition-colors ${
-														seleccionado
-															? "bg-superficie-menta"
-															: "hover:bg-fondo-niebla/60"
-													}`}
+									{gruposPorBeneficiario.map((grupo) => (
+										<tbody
+											key={grupo.clave || "sin-asignar"}
+											className="divide-y divide-borde/50"
+										>
+											<tr className="bg-fondo">
+												<td
+													colSpan={7}
+													className="py-2 pr-3 align-middle text-xs"
 												>
-													<td className="py-3.5 pr-3 align-top">
-														<div className="font-normal text-texto">
-															{node.title}
-															{amount != null && (
-																<span className="text-texto-secundario">
-																	{" "}
-																	· {formatoMontoAsset(amount, true)}
+													<span className="font-semibold text-texto">
+														{grupo.etiqueta}
+													</span>{" "}
+													<span className="text-texto-secundario">
+														· {grupo.cantidad}{" "}
+														{grupo.cantidad === 1
+															? "entregable"
+															: "entregables"}{" "}
+														· {formatoMontoAsset(grupo.subtotal, true)}
+													</span>
+												</td>
+											</tr>
+											{grupo.nodos.map((node) => {
+												const amount = node.amount ? BigInt(node.amount) : null
+												const funded = node.fundedAmount
+													? BigInt(node.fundedAmount)
+													: 0n
+												const pct =
+													amount && amount > 0n
+														? Math.min(100, Number((funded * 100n) / amount))
+														: 0
+												const seleccionado = nodoSeleccionado?.id === node.id
+												const perm = puedeActuar(node)
+												const etiquetaAccion = perm?.ownDelivery
+													? "Entregar"
+													: perm?.review
+														? "Revisar"
+														: perm?.resolve
+															? "Resolver"
+															: perm?.finalize
+																? "Finalizar"
+																: null
+
+												return (
+													<tr
+														key={node.id}
+														onClick={() => setSelectedId(node.id)}
+														className={`cursor-pointer transition-colors ${
+															seleccionado
+																? "bg-superficie-menta"
+																: "hover:bg-fondo-niebla/60"
+														}`}
+													>
+														<td className="py-3.5 pr-3 align-top">
+															<div className="font-normal text-texto">
+																{node.title}
+																{amount != null && (
+																	<span className="text-texto-secundario">
+																		{" "}
+																		· {formatoMontoAsset(amount, true)}
+																	</span>
+																)}
+															</div>
+															<span className="font-etiqueta text-[11px] text-texto-secundario">
+																#{node.id}
+															</span>
+														</td>
+														<td className="py-3.5 pr-3 align-top text-xs text-texto-secundario">
+															{node.payee
+																? describirWalletSala(room, node.payee)
+																: "—"}
+														</td>
+														<td className="py-3.5 pr-3 align-top font-etiqueta text-xs text-texto-secundario">
+															{node.dependencies && node.dependencies.length > 0
+																? `espera #${node.dependencies.join(", #")}`
+																: "✓"}
+														</td>
+														<td className="py-3.5 pr-3 align-top">
+															<span
+																className={`inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-xs ${claseInsigniaEstado(node.status)}`}
+															>
+																<span
+																	aria-hidden="true"
+																	className="size-1.5 rounded-full bg-current"
+																/>
+																{etiquetaEstadoSala(node.status)}
+															</span>
+														</td>
+														<td className="py-3.5 pr-3 align-top">
+															<div className="grid w-28 gap-1">
+																<span className="font-etiqueta text-[11px] text-texto-secundario">
+																	{pct}% · {formatoMontoAsset(funded, true)}
+																</span>
+																<div className="h-1.5 bg-fondo-niebla">
+																	<div
+																		className="h-full bg-accion"
+																		style={{ width: `${pct}%` }}
+																	/>
+																</div>
+															</div>
+														</td>
+														<td className="py-3.5 pr-3 align-top font-etiqueta text-xs text-texto-secundario">
+															{node.deadline
+																? new Date(
+																		Number(node.deadline) * 1000,
+																	).toLocaleDateString("es-PE", {
+																		day: "2-digit",
+																		month: "short",
+																	})
+																: "—"}
+														</td>
+														<td className="py-3.5 text-right align-top">
+															{etiquetaAccion ? (
+																<button
+																	type="button"
+																	onClick={(event) => {
+																		event.stopPropagation()
+																		setSelectedId(node.id)
+																	}}
+																	className={botonPrimario}
+																>
+																	{etiquetaAccion}
+																</button>
+															) : (
+																<span className="text-xs text-texto-secundario">
+																	{node.status.toLowerCase() === "released"
+																		? "Pagado ✓"
+																		: "Ver"}
 																</span>
 															)}
-														</div>
-														<span className="font-etiqueta text-[11px] text-texto-secundario">
-															#{node.id}
-														</span>
-													</td>
-													<td className="py-3.5 pr-3 align-top text-xs text-texto-secundario">
-														{node.payee
-															? describirWalletSala(room, node.payee)
-															: "—"}
-													</td>
-													<td className="py-3.5 pr-3 align-top font-etiqueta text-xs text-texto-secundario">
-														{node.dependencies && node.dependencies.length > 0
-															? `espera #${node.dependencies.join(", #")}`
-															: "✓"}
-													</td>
-													<td className="py-3.5 pr-3 align-top">
-														<span
-															className={`inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-xs ${claseInsigniaEstado(node.status)}`}
-														>
-															<span
-																aria-hidden="true"
-																className="size-1.5 rounded-full bg-current"
-															/>
-															{etiquetaEstadoSala(node.status)}
-														</span>
-													</td>
-													<td className="py-3.5 pr-3 align-top">
-														<div className="grid w-28 gap-1">
-															<span className="font-etiqueta text-[11px] text-texto-secundario">
-																{pct}% · {formatoMontoAsset(funded, true)}
-															</span>
-															<div className="h-1.5 bg-fondo-niebla">
-																<div
-																	className="h-full bg-accion"
-																	style={{ width: `${pct}%` }}
-																/>
-															</div>
-														</div>
-													</td>
-													<td className="py-3.5 pr-3 align-top font-etiqueta text-xs text-texto-secundario">
-														{node.deadline
-															? new Date(
-																	Number(node.deadline) * 1000,
-																).toLocaleDateString("es-PE", {
-																	day: "2-digit",
-																	month: "short",
-																})
-															: "—"}
-													</td>
-													<td className="py-3.5 text-right align-top">
-														{etiquetaAccion ? (
-															<button
-																type="button"
-																onClick={(event) => {
-																	event.stopPropagation()
-																	setSelectedId(node.id)
-																}}
-																className={botonPrimario}
-															>
-																{etiquetaAccion}
-															</button>
-														) : (
-															<span className="text-xs text-texto-secundario">
-																{node.status.toLowerCase() === "released"
-																	? "Pagado ✓"
-																	: "Ver"}
-															</span>
-														)}
-													</td>
-												</tr>
-											)
-										})}
-									</tbody>
+														</td>
+													</tr>
+												)
+											})}
+										</tbody>
+									))}
 								</table>
 							)}
 						</section>

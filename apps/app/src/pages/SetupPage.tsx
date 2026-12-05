@@ -88,6 +88,7 @@ const SetupPage: FC = () => {
 						onAddDraftRow={estado.addDraftRow}
 						onRemoveDraftRow={estado.removeDraftRow}
 						onUpdateDraft={estado.updateDraft}
+						onReplaceDrafts={estado.replaceDrafts}
 						onSkip={() => estado.setStep(3)}
 						onSubmit={estado.handleAddAllNodes}
 					/>
