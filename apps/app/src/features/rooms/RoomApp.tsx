@@ -35,6 +35,7 @@ import { ResumenSalas } from "./secciones/ResumenSalas"
 import { SquadsSalas } from "./secciones/SquadsSalas"
 import { TesoreriaSalas } from "./secciones/TesoreriaSalas"
 import { UnirseSala } from "./UnirseSala"
+import { useEventosSala } from "./useEventosSala"
 
 type Session = { user: { id: string; email: string } } | null
 
@@ -102,6 +103,7 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 	const enProyecto = Boolean(useMatch("/rooms/:id"))
 	const solicitud = useEstadoEmpresa(session.user.id)
 	const empresa = solicitud.data?.status === "approved"
+	const eventos = useEventosSala(true)
 
 	const tituloSeccion = enProyecto
 		? "Proyecto"
@@ -296,6 +298,28 @@ function Workspace({ session }: { session: NonNullable<Session> }) {
 				/>
 				<Route path="*" element={<Navigate to="/overview" replace />} />
 			</Routes>
+
+			{eventos.toastVisible && (
+				<div
+					role="status"
+					aria-live="polite"
+					className="adenda-entrar fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-control border border-solid border-accion/40 bg-navegacion px-4 py-3 text-xs text-texto-inverso shadow-lg"
+				>
+					<span
+						aria-hidden="true"
+						className="adenda-pulso-vivo size-2 shrink-0 rounded-full bg-accion"
+					/>
+					<span>Actualizado · Hay novedades en tus proyectos</span>
+					<button
+						type="button"
+						aria-label="Cerrar aviso"
+						onClick={eventos.dismissToast}
+						className="cursor-pointer border-0 bg-transparent p-0 font-etiqueta text-xs text-texto-inverso-suave hover:text-texto-inverso"
+					>
+						×
+					</button>
+				</div>
+			)}
 		</MarcoAdenda>
 	)
 }

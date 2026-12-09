@@ -130,6 +130,10 @@ export interface JoinAcceptResponse {
 	role: Role
 }
 
+export interface EventsSummary {
+	version: string
+}
+
 const errorMessages: Record<string, string> = {
 	"Business account approval required":
 		"Necesitas que aprueben tu cuenta de empresa antes de crear proyectos.",

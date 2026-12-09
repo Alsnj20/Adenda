@@ -18,7 +18,7 @@ function req(path: string, session?: string, body?: unknown, method?: string): R
 }
 
 describe("join links", () => {
-	test("business room, join flow, share-link", async () => {
+	test("business room, join flow, live summary, share-link", async () => {
 		await withTestDb(async ({ sql }) => {
 			const app = makeTestApp(sql, makeFakeAuth(sessions(), sql))
 			const call = async (path: string, session?: string, body?: unknown) => app.request(req(path, session, body))
@@ -42,6 +42,7 @@ describe("join links", () => {
 			expect(await preview.json()).toMatchObject({ projectId, name: "Sala", status: "draft", takenRoles: { client: false, arbiter: false } })
 			expect((await call("/api/join/nope/preview")).status).toBe(404)
 			expect((await call(`/api/join/${code}/accept`, undefined, { role: "client" })).status).toBe(401)
+			const before = ((await (await call("/api/events/summary", "client")).json()) as { version: string }).version
 
 			const accept = (s: string, role: string) => call(`/api/join/${code}/accept`, s, { role })
 			const ok = await accept("client", "client")
@@ -51,6 +52,8 @@ describe("join links", () => {
 			expect((await accept("provider", "provider")).status).toBe(200)
 			expect((await accept("provider2", "provider")).status).toBe(200)
 			expect((await accept("arbiter", "arbiter")).status).toBe(200)
+			const after = ((await (await call("/api/events/summary", "client")).json()) as { version: string }).version
+			expect(after).not.toBe(before)
 			const [proj] = await sql<{ arbiter_user_id: string | null }[]>`SELECT arbiter_user_id FROM projects WHERE project_id = ${projectId}`
 			expect(proj?.arbiter_user_id).toBeTruthy()
 			expect((await accept("business", "business")).status).toBe(400)

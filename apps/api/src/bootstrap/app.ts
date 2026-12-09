@@ -7,6 +7,7 @@ import { notFound, onError } from "../http/errors"
 import { createAccountRoutes } from "../routes/accounts"
 import { createAgreementRoutes } from "../routes/agreement"
 import { createDepositRoutes } from "../routes/deposits"
+import { createEventRoutes } from "../routes/events"
 import { createJoinAcceptRoutes, createJoinPreviewRoutes } from "../routes/join"
 import { createPublicRoutes } from "../routes/public"
 import { createRoomRoutes } from "../routes/rooms"
@@ -38,6 +39,7 @@ export function createApp(
 	app.route("/", createRoomStatusRoutes(sql, statusDeps))
 	app.route("/", createRoomRoutes(sql))
 	app.route("/", createJoinAcceptRoutes(sql))
+	app.route("/", createEventRoutes(sql))
 	app.route("/", createWithdrawalRoutes(sql))
 	app.route("/", createDepositRoutes(sql))
 	return app
