@@ -192,6 +192,7 @@ describe("off-chain fiduciary agreement per room", () => {
 			chain_network: "testnet",
 			metadata_pid: "-1",
 			contract_id: null,
+			join_code: null,
 			role: "business",
 		} satisfies Room
 		const scope: Scope = {
