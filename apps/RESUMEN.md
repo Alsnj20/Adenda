@@ -5,7 +5,7 @@
 - **Nueva rama limpia**: trabajo aislado sobre una rama dedicada tras depurar archivos residuales del scaffold inicial.
 - **Código modular y sin comentarios**: separación clara por dominios (`contracts/`, `api/`, `app/`, `scripts/`), eliminando comentarios redundantes en favor de código autoexplicativo y tipado estricto.
 - **Arquitectura híbrida Contract-First + PostgreSQL**:
-  - **Soroban (on-chain)** actúa como única fuente de verdad financiera, de estados del DAG, firmas y liquidación en USDC.
+  - **Soroban (on-chain)** actúa como única fuente de verdad financiera, de estados del DAG, firmas y liquidación (USDC en mainnet; XLM vía SAC en testnet).
   - **PostgreSQL (off-chain)** persiste metadatos legibles, bitácoras de disputas, depósitos CAP-84 y trazabilidad documental anclada por hash criptográfico.
 
 ---
@@ -23,7 +23,7 @@
 
 ## 3. Qué se hizo en Contratos (`apps/contracts/adenda`)
 
-- **Bell Protocol 30 / CAP-84 (`W…`)**: soporte de fondeo push mediante direcciones de contrato multiplexadas `W(project_id, amendment_id)` y acreditación controlada (`claim_node_deposit` / `claim_push_deposit`).
+ - **Bell Protocol 30 / CAP-84 (`W…`)**: soporte de fondeo push mediante direcciones de contrato multiplexadas `W(project_id, amendment_id)` y acreditación controlada por el operador (`claim_node_deposit_receipt` / `claim_amendment_deposit_receipt` / `refund_deposit_receipt`).
 - **Contabilidad estricta por proyecto (`ProjectAllocated`)**: aislamiento del saldo asignado por proyecto dentro de la bóveda compartida del contrato, evitando fugas entre proyectos (`ProjectUnderfunded #409`).
 - **Seguridad en ciclo de vida de adendas**:
   - Control de adenda única activa (`pending_amendment_id`, error `#308`) y anclaje a versión base (`base_version`).
