@@ -85,6 +85,13 @@ pub fn refund_deposit_receipt(
     let cfg = config::get_config(env);
     cfg.platform_admin.require_auth();
     project::get(env, project_id)?;
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::DepositReceipt(receipt.clone()))
+    {
+        return Err(AdendaError::AlreadyExecuted);
+    }
     if amount <= 0 || sender == env.current_contract_address() {
         return Err(AdendaError::InvalidAmount);
     }

@@ -88,6 +88,18 @@ pub fn hash32(env: &Env, byte: u8) -> BytesN<32> {
     BytesN::from_array(env, &[byte; 32])
 }
 
+pub fn receipt(env: &Env, n: u8) -> BytesN<32> {
+    hash32(env, n)
+}
+
+pub fn alloc(env: &Env, id: u64, amount: i128) -> Vec<(u64, i128)> {
+    Vec::from_array(env, [(id, amount)])
+}
+
+pub fn no_alloc(env: &Env) -> Vec<(u64, i128)> {
+    Vec::new(env)
+}
+
 pub fn update(
     target: u64,
     amount: Option<i128>,
