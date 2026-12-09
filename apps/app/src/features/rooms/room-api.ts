@@ -39,6 +39,7 @@ export interface Room {
 	name: string
 	status: RoomStatus
 	role: Role
+	joinCode?: string | null
 	chainProjectId: string | null
 	contractId: string | null
 	wallets: string[]
@@ -111,6 +112,22 @@ export interface BellState {
 	canClose: boolean
 	canOperate: boolean
 	inSync: boolean
+}
+
+export interface JoinPreview {
+	projectId: string
+	name: string
+	status: RoomStatus
+	takenRoles: {
+		client: boolean
+		arbiter: boolean
+	}
+	members: { role: string }[]
+}
+
+export interface JoinAcceptResponse {
+	projectId: string
+	role: Role
 }
 
 const errorMessages: Record<string, string> = {

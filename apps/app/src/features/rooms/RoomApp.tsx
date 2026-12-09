@@ -34,6 +34,7 @@ import { ConfiguracionSalas } from "./secciones/ConfiguracionSalas"
 import { ResumenSalas } from "./secciones/ResumenSalas"
 import { SquadsSalas } from "./secciones/SquadsSalas"
 import { TesoreriaSalas } from "./secciones/TesoreriaSalas"
+import { UnirseSala } from "./UnirseSala"
 
 type Session = { user: { id: string; email: string } } | null
 
@@ -68,6 +69,10 @@ export function RoomApp() {
 			<Route path="/" element={<LandingPage roomWorkflow />} />
 			<Route path="/auth" element={<AccesoSala session={session.data} />} />
 			<Route path="/invite" element={<AccesoSala session={session.data} />} />
+			<Route
+				path="/join/:code"
+				element={<UnirseSala session={session.data} />}
+			/>
 			<Route path="/registro" element={<Navigate to="/auth" replace />} />
 			<Route
 				path="*"
