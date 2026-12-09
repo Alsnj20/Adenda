@@ -1,32 +1,21 @@
 use soroban_sdk::{Env, Map, Vec};
 
-use crate::core::types::Node;
+use crate::core::types::{Node, NodeStatus};
+use crate::core::utils::contains_u64;
 use crate::error::AdendaError;
 
-/// DAG = Directed Acyclic Graph
-fn contains(list: &Vec<u64>, value: u64) -> bool {
-    for i in 0..list.len() {
-        if list.get(i) == Some(value) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Returns true if `to` is reachable from `from` by following dependency
-/// edges. Uses iterative depth-first traversal with an explicit stack.
 pub fn has_path(env: &Env, nodes: &Map<u64, Node>, from: u64, to: u64) -> bool {
     let mut visited: Vec<u64> = Vec::new(env);
     let mut stack: Vec<u64> = Vec::new(env);
     stack.push_back(from);
-    while stack.len() > 0 {
+    while !stack.is_empty() {
         let Some(cur) = stack.pop_back() else {
             break;
         };
         if cur == to {
             return true;
         }
-        if contains(&visited, cur) {
+        if contains_u64(&visited, cur) {
             continue;
         }
         visited.push_back(cur);
@@ -39,24 +28,30 @@ pub fn has_path(env: &Env, nodes: &Map<u64, Node>, from: u64, to: u64) -> bool {
     false
 }
 
-/// Validates a dependency list before it is applied: every id must exist, and
-/// no entry may reach back to `node_id`, which keeps the graph acyclic.
 pub fn assert_valid_dependencies(
     env: &Env,
     nodes: &Map<u64, Node>,
     node_id: u64,
     dependencies: &Vec<u64>,
 ) -> Result<(), AdendaError> {
+    let mut seen: Vec<u64> = Vec::new(env);
     for dependency in dependencies.iter() {
+        if contains_u64(&seen, dependency) {
+            return Err(AdendaError::InvalidChange);
+        }
         if dependency == node_id {
             return Err(AdendaError::CycleDetected);
         }
-        if nodes.get(dependency).is_none() {
-            return Err(AdendaError::DependencyNotFound);
+        let dep_node = nodes
+            .get(dependency)
+            .ok_or(AdendaError::DependencyNotFound)?;
+        if matches!(dep_node.status, NodeStatus::Cancelled) {
+            return Err(AdendaError::InvalidChange);
         }
         if has_path(env, nodes, dependency, node_id) {
             return Err(AdendaError::CycleDetected);
         }
+        seen.push_back(dependency);
     }
     Ok(())
 }

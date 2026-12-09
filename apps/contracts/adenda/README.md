@@ -1,114 +1,116 @@
-# adenda (contrato Soroban)
+# adenda (Soroban contract)
 
-Adendas multiparte versionadas sobre un DAG de obligaciones de pago.
-Stack: **Soroban SDK 30 / Protocolo 30** (habilita CAP-84 `MuxedAddress` para Bell),
-`#![no_std]`, target `wasm32v1-none`.
+Versioned multiparty amendments over a DAG of payment obligations, with a
+Bell (CAP-84) vault for deposits and batch settlement.
 
-## Por qué está excluido del workspace
+Stack: **Soroban SDK 30 / Protocol 30**, `#![no_std]`, target `wasm32v1-none`.
+Live on testnet: `CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL`
+([explorer](https://stellar.expert/explorer/testnet/contract/CA27ZF2HGA43YQ3DFD3TXWSEQ4ZYMQ6WZGMYHVNZQT3IGHSYJ3ZKJOYL)).
 
-El plugin scaffold embebe toolchain stellar 28.1.0 y compila **todos** los
-miembros del workspace Cargo; el build-script del SDK 30 rechaza toolchains
-< 30 (`requires stellar-cli v30.0.0+`). Por eso `adenda` vive en `contracts/`
-pero está **excluido** del workspace (`exclude = ["contracts/adenda"]`, con
-lockfile y `target/` propios) y se compila/despliega con el CLI 30 directo,
-no vía `stellar scaffold build`. Los contratos ejemplo siguen en SDK 28 +
-scaffold (`stellar-tokens 0.8` pinea SDK ^28).
+## Why it is excluded from the workspace
 
-## Slice implementado: grafo, sin custodia
+The scaffold plugin embeds stellar toolchain 28.1.0 and compiles **every**
+Cargo workspace member; the SDK 30 build-script rejects toolchains < 30
+(`requires stellar-cli v30.0.0+`). So `adenda` lives in `contracts/` but is
+**excluded** from the workspace (`exclude = ["contracts/adenda"]`, own
+lockfile and `target/`) and is built/deployed with the v30 CLI directly, not
+via `stellar scaffold build`.
 
-- ✅ DAG + validación acíclica (DFS), mutación de N nodos por adenda
-- ✅ Firmas solo de afectados + funder, ejecución atómica (todo o nada)
-- ✅ `preview_impact` y `get_dashboard` (tablero Funded/Unfunded, cobertura en bps)
-- ✅ Settlement solo-estado (`release_batch`, `cancel_project` calcula reembolsable)
-- ✅ Fondeo génesis `fund_node` (contable, con cap); `approve_node` exige `Funded`
-- ✅ Validaciones: `deadline` futuro, `payee` inmutable, cap anti-overfunding en `fund_amendment`
-- ✅ SDK 30 listo para Bell (CAP-84) cuando se defina el vault
-- ❌ Sin movimientos de tokens: `fund_*` es contabilidad interna
-- ❌ Sin Trustless Work: vive tras el puerto `modules::vault_adapter`
+## Implemented scope
+
+- ✅ DAG + acyclic validation, N-node mutation per amendment
+- ✅ Signatures from funder + affected payees (downstream cascade), atomic execution
+- ✅ Bell vault: push deposits to muxed `W…` + operator `claim_*_receipt` /
+  `refund_deposit_receipt`, per-project allocation accounting, real SAC transfers
+- ✅ Delivery machine: `submit_delivery` → 7-day review → `finalize_delivery`
+  (permissionless) or `dispute_node` → `resolve_dispute` (arbiter)
+- ✅ Settlement with real transfers: `release_batch`, `cancel_project`,
+  `complete_project`, configurable fee (`fee_bps` ≤ 500, immutable after deploy)
+- ✅ Payout modes `ByDeliverable` / `AllOrNothing`; `preview_impact` + `get_dashboard`
+- ✅ 49 unit tests (`src/tests/`), incl. `test_security` and `test_audit`
+- ❌ Not audited — testnet only (see root `SECURITY.md`)
 
 ## Layout
 
 ```
 src/
-├── lib.rs            # #![no_std] + árbol de módulos
-├── contract.rs       # fachada #[contractimpl] (solo delega)
-├── error.rs          # AdendaError (15 variantes)
-├── core/             # matemática pura: sin storage, auth ni eventos
-│   ├── types.rs      # Project, Node, Amendment, ...
+├── lib.rs            # #![no_std] + module tree
+├── contract.rs       # #[contractimpl] facade (delegates only)
+├── error.rs          # AdendaError (1xx/2xx/3xx/4xx)
+├── core/             # pure math: no storage, auth, or events
+│   ├── types.rs      # Project, Node, Amendment, PayoutMode, ...
 │   ├── dag.rs        # has_path + assert_valid_dependencies
-│   ├── propagation.rs # afectados aguas abajo + firmantes requeridos
-│   └── impact.rs     # simulate: presupuesto/plazo/fondeo
-├── storage/          # acceso tipado (DataKey: Counter/Project/Node/Amendment/Version)
-├── modules/          # casos de uso: auth + core + storage + eventos
-│   ├── project.rs    # create_project, add_node, approve_node
-│   ├── amendment.rs  # create/sign/fund + try_execute atómico
-│   ├── settlement.rs # release_batch, cancel_project (sin transfers)
-│   ├── views.rs      # preview_impact, get_dashboard
-│   └── vault_adapter.rs  # PUERTO financiero (hoy: stub contable)
-├── events/           # AmendmentCreated, SignAdded, VersionActivated,
-│                     # FundsLocked, BatchReleased, ProjectCancelled
-└── tests/            # setup + test_dag + test_amendment + test_settlement + test_propagation
+│   ├── propagation.rs # affected downstream + required signers
+│   ├── impact.rs     # simulate: budget/deadline/funding
+│   └── views.rs      # AmendmentImpact, ProjectDashboard
+├── storage/          # typed access (keys, config, project, node, amendment, vault)
+├── modules/          # use cases: auth + core + storage + events
+│   ├── project.rs    # init, create_project, add_node, approve_node
+│   ├── amendment.rs + amendment_validate.rs + amendment_apply.rs
+│   ├── delivery.rs   # submit/finalize/dispute/resolve
+│   ├── settlement.rs # claim/refund/complete/release/cancel
+│   ├── views.rs      # read-only projections
+│   └── vault_adapter.rs  # ALL token movement + balance invariant
+├── events/           # project, amendment, delivery, settlement
+└── tests/            # setup + dag/amendment/settlement/propagation/funding/disputes/security/audit
 ```
 
 ## Endpoints
 
-| Método | Auth | Efecto |
+Authoritative ABI with params/auth: [`apps/HANDOFF.md`](../../HANDOFF.md) §2.
+
+| Method | Auth | Effect |
 |---|---|---|
-| `create_project(admin, funder) -> u64` | admin | proyecto en v1 + versión guardada |
-| `add_node(pid, payee, amount, deadline, dependencies) -> u64` | admin | nodo Draft (valida dependencias + ciclos) |
-| `approve_node(pid, nid)` | admin | Draft/Funded → Approved (dependencias deben estar Approved/Released) |
-| `create_amendment(pid, changes) -> u64` | admin | valida, calcula firmantes + fondeo, emite evento |
-| `sign_amendment(pid, aid, signer) -> bool` | signer | firma; `true` si con ella se ejecuta |
-| `fund_amendment(pid, aid, from, amount) -> bool` | funder | suma contable; `true` si con ello se ejecuta |
-| `fund_node(pid, nid, from, amount) -> NodeStatus` | funder | acredita nodo génesis (cap en `amount`); Draft→Funded al cubrir |
-| `release_batch(pid, node_ids)` | admin | Approved+fondeado → Released (sin transfers) |
-| `cancel_project(pid) -> i128` | admin | liquida Approved, cancela resto, retorna reembolsable |
-| `preview_impact(pid, changes) -> AmendmentImpact` | — | simulación pura, no escribe |
-| `get_dashboard(pid) -> ProjectDashboard` | — | presupuesto, cobertura_bps, nodos + `blocked` |
+| `create_project(admin, funder, arbiter?, payout_mode, meta_hash?)` | admin | project at v1 |
+| `add_node(pid, payee, amount, deadline, deps, meta_hash?)` | admin | Draft node (genesis only) |
+| `claim_node_deposit_receipt(pid, receipt, amount, allocations)` | platform_admin | credits a Bell push to genesis nodes |
+| `claim_amendment_deposit_receipt(pid, aid, receipt, amount)` | platform_admin | credits a Bell push to a pending amendment; `true` if it executes |
+| `refund_deposit_receipt(pid, receipt, sender, amount)` | platform_admin | returns an unclaimed push |
+| `complete_project(pid)` | platform_admin | closes a fully released project |
+| `approve_node(pid, nid, approver)` | funder or arbiter | funded node → Approved |
+| `submit_delivery(pid, nid, evidence_hash?)` | payee | opens the 7-day review window |
+| `finalize_delivery(pid, nid)` | permissionless (after window) | auto-approves an uncontested delivery |
+| `dispute_node(pid, nid, evidence_hash?)` | funder (within window) | freezes the node for arbitration |
+| `resolve_dispute(pid, nid, approve)` | arbiter | ends the dispute with a verdict |
+| `create_amendment(pid, changes, meta_hash?)` | admin | computes signers + funding, emits event |
+| `sign_amendment(pid, aid, signer)` | required signer | signs; `true` if it executes |
+| `cancel_amendment(pid, aid, caller)` | admin / funder / arbiter | voids a pending amendment, refunds its deposits |
+| `release_batch(pid, node_ids)` | permissionless | Approved + funded → Released, real transfers + fee |
+| `cancel_project(pid, by_arbiter)` | arbiter alone, or admin + funder 2-of-2 | pays Approved, refunds the rest |
+| `preview_impact` / `get_dashboard` / getters | — | pure views, no writes |
 
-## Invariantes clave
+## Key invariants
 
-- Atomicidad: sin firmas completas + fondeo total, el grafo no se mueve.
-- Firmantes = funder + payees de mutados + cascada aguas abajo (dedup).
-- Tocar un Approved lo devuelve a Funded/Draft (re-aprobación obligatoria).
-- Released/Cancelled son inmutables; nodos jamás se borran.
-- `coverage_bps`: 0–10000; presupuesto 0 → 10000.
-- `Approved ⇒ Funded`: solo nodos totalmente fondeados se aprueban (y liberan).
-- Caps: `fund_node ≤ amount`, `fund_amendment ≤ required_funding`; exceso revierte (`Overfunding = 402`).
-- `deadline` debe ser futuro (`InvalidDeadline = 307`); `payee` inmutable tras crear.
+- Atomicity: no full signatures + full funding ⇒ the graph doesn't move.
+- Signers = funder + payees of mutated + downstream-cascade nodes (deduped).
+- Touching an Approved node returns it to Funded/Draft (re-approval required).
+- Released/Cancelled immutable; nodes never deleted; `payee` immutable.
+- Vault: `Σ allocated ≤ token.balance(contract)` on every claim; per-project isolation.
+- `Approved ⇒ Funded`; caps reject overfunding; future-only deadlines; no DAG cycles.
+- Threat model + audit status: root `SECURITY.md`.
 
-## Cómo correr (desde `apps/`)
-
-La suite y el estado de las pruebas de Bell se detallan en el [plan de pruebas](../../../docs/specs/06-test-plan.md).
+## How to run (from `apps/`)
 
 ```sh
-# Pruebas unitarias del contrato
+# Unit tests
 cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml
 
-# Filtrar por módulo o por nombre de prueba
-cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml test_propagation
+# Filter by module or test name
+cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml test_security
 cargo +stable test --locked --manifest-path contracts/adenda/Cargo.toml stays_on_v1_until_last_signature
 
-# compilar (requiere stellar-cli >= 30)
+# Build (requires stellar-cli >= 30)
 stellar contract build --manifest-path contracts/adenda/Cargo.toml
 # → contracts/adenda/target/wasm32v1-none/release/adenda.wasm
 
-# desplegar en red local (o pnpm build:adenda, que hace build+deploy+bindings)
+# Deploy to testnet (or pnpm build:adenda: build+deploy+bindings)
 stellar contract deploy \
   --wasm contracts/adenda/target/wasm32v1-none/release/adenda.wasm \
-  --source-account me --network local
-
-# regenerar cliente TS en app-lib/clients/adenda/
-stellar contract bindings typescript --contract-id <ID> --network local \
-  --output-dir target/adenda-client --overwrite \
-  && pnpm --dir target/adenda-client install --ignore-workspace \
-  && pnpm --dir target/adenda-client run build \
-  && rm -rf app-lib/clients/adenda \
-  && cp -r target/adenda-client app-lib/clients/adenda
+  --source-account me --network testnet
 ```
 
-El cliente TS generado no se edita a mano (se regenera). Como el scaffold
-reescribe `app-lib/clients/index.ts` en cada build sin conocer adenda, el
-frontend debe importar el cliente por su ruta
-(`@stellar-scaffold/app-lib/clients/adenda/dist/index.js`, ver `exports` en
-`app-lib/package.json`), no desde el barrel.
+The generated TS client is not hand-edited (regenerated). Since the scaffold
+rewrites `app-lib/clients/index.ts` on each build without knowing adenda, the
+frontend imports the client by path
+(`@stellar-scaffold/app-lib/clients/adenda/dist/index.js`, see `exports` in
+`app-lib/package.json`), not from the barrel.

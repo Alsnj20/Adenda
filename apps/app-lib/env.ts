@@ -1,5 +1,7 @@
 import { Networks } from "@creit.tech/stellar-wallets-kit"
-import { options } from "./clients"
+const env =
+	(import.meta as ImportMeta & { env?: Record<string, string | undefined> })
+		.env ?? {}
 
 type NetworkType = "mainnet" | "testnet" | "futurenet" | "local"
 
@@ -25,25 +27,23 @@ const KNOWN_NETWORKS = {
 type StellarNetwork = (typeof KNOWN_NETWORKS)[keyof typeof KNOWN_NETWORKS]
 
 /**
- * The network the generated clients were built for. `stellar scaffold` writes
- * `options` into `clients/index.ts` from the network selected in
- * `scaffold.yml`, so the frontend can never disagree with the contracts it
- * calls. An unrecognized passphrase is an error rather than a silent fallback
- * to the local network.
+ * App-lib and the Adenda client share the configured Stellar RPC network.
  */
 const stellarNetworkFor = (passphrase: string): StellarNetwork => {
 	if (passphrase in KNOWN_NETWORKS) {
 		return KNOWN_NETWORKS[passphrase as keyof typeof KNOWN_NETWORKS]
 	}
-	throw new Error(
-		`Unsupported network passphrase in generated clients: "${passphrase}". app-lib supports the local, testnet, futurenet, and mainnet passphrases.`,
-	)
+	throw new Error(`Unsupported Stellar network passphrase: "${passphrase}".`)
 }
 
-export const networkPassphrase = options.networkPassphrase
-export const rpcUrl = options.rpcUrl
-// Plain HTTP is only allowed where `scaffold.yml` allows it (local by default)
-export const allowHttp = options.allowHttp
+export const networkPassphrase =
+	env.PUBLIC_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET
+export const rpcUrl =
+	env.PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org"
+export const allowHttp =
+	env.PUBLIC_STELLAR_ALLOW_HTTP === "true" ||
+	networkPassphrase === Networks.STANDALONE
+export const paymentAssetSymbol = env.PUBLIC_PAYMENT_ASSET_SYMBOL?.trim() || "USDC"
 export const stellarNetwork = stellarNetworkFor(networkPassphrase)
 
 const stellarEncode = (str: string) => {

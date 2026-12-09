@@ -33,6 +33,27 @@ pub struct VersionActivated {
     pub budget: i128,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AmendmentCancelled {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub amendment_id: u64,
+    pub refunded: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExcessRefunded {
+    #[topic]
+    pub project_id: u64,
+    #[topic]
+    pub amendment_id: u64,
+    pub to: Address,
+    pub amount: i128,
+}
+
 pub fn created(
     env: &Env,
     project_id: u64,
@@ -65,6 +86,25 @@ pub fn activated(env: &Env, project_id: u64, amendment_id: u64, version: u64, bu
         amendment_id,
         version,
         budget,
+    }
+    .publish(env);
+}
+
+pub fn cancelled(env: &Env, project_id: u64, amendment_id: u64, refunded: i128) {
+    AmendmentCancelled {
+        project_id,
+        amendment_id,
+        refunded,
+    }
+    .publish(env);
+}
+
+pub fn excess_refunded(env: &Env, project_id: u64, amendment_id: u64, to: &Address, amount: i128) {
+    ExcessRefunded {
+        project_id,
+        amendment_id,
+        to: to.clone(),
+        amount,
     }
     .publish(env);
 }

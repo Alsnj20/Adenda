@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test"
 import type { Keypair } from "@stellar/stellar-sdk"
+import { Networks } from "@stellar/stellar-sdk"
 import { KeypairSigner } from "@stellar/stellar-sdk/contract"
+import { createHash } from "node:crypto"
 
 export interface FakeFreighterOptions {
 	/**
@@ -8,6 +10,7 @@ export interface FakeFreighterOptions {
 	 * with the keypair, `"decline"` rejects as if they clicked Reject.
 	 */
 	onSign: "approve" | "decline"
+	network?: Networks
 }
 
 /** The message Freighter rejects with when the player declines to sign. */
@@ -28,7 +31,7 @@ export const DECLINED = "User declined access"
 export async function connectFakeFreighter(
 	page: Page,
 	keypair: Keypair,
-	{ onSign }: FakeFreighterOptions,
+	{ onSign, network = Networks.TESTNET }: FakeFreighterOptions,
 ) {
 	const signRequests: string[] = []
 
@@ -56,12 +59,23 @@ export async function connectFakeFreighter(
 		},
 	)
 
-	await page.addInitScript((address) => {
+	await page.exposeFunction("__fakeFreighterMessage", (message: string) => {
+		if (onSign === "decline") return { apiError: { code: -4, message: DECLINED } }
+		const digest = createHash("sha256").update("Stellar Signed Message:\n").update(message).digest()
+		return {
+			signedBlob: Buffer.from(keypair.sign(digest)).toString("base64"),
+			signerAddress: keypair.publicKey(),
+		}
+	})
+
+	await page.addInitScript(({ address, network, testnet }) => {
 		type Sign = (xdr: string, passphrase: string) => Promise<object>
 		const sign = (window as unknown as { __fakeFreighterSign: Sign })
 			.__fakeFreighterSign
+		const signMessage = (window as unknown as { __fakeFreighterMessage: (message: string) => Promise<object> })
+			.__fakeFreighterMessage
 
-		localStorage.setItem("@StellarWalletsKit/selectedModuleId", "freighter")
+		localStorage.setItem("@StellarWalletsKit/selectedModuleId", "varial")
 		localStorage.setItem("@StellarWalletsKit/activeAddress", address)
 		Object.assign(window, { freighter: true })
 
@@ -86,6 +100,22 @@ export async function connectFakeFreighter(
 			switch (req.type) {
 				case "REQUEST_CONNECTION_STATUS":
 					return reply({ isConnected: true })
+				case "REQUEST_ALLOWED_STATUS":
+					return reply({ isAllowed: true })
+				case "REQUEST_ACCESS":
+				case "REQUEST_PUBLIC_KEY":
+					return reply({ publicKey: address })
+				case "REQUEST_NETWORK_DETAILS": {
+					const isTestnet = network === testnet
+					return reply({ networkDetails: {
+						network: isTestnet ? "TESTNET" : "PUBLIC",
+						networkName: isTestnet ? "Test SDF Network ; September 2015" : "Public Global Stellar Network ; September 2015",
+						networkUrl: "https://horizon-testnet.stellar.org",
+						networkPassphrase: network,
+					} })
+				}
+				case "SUBMIT_BLOB":
+					return void signMessage(req.blob).then(reply)
 				case "SUBMIT_TRANSACTION":
 					return void sign(req.transactionXdr, req.networkPassphrase).then(
 						reply,
@@ -98,7 +128,7 @@ export async function connectFakeFreighter(
 					})
 			}
 		})
-	}, keypair.publicKey())
+	}, { address: keypair.publicKey(), network, testnet: Networks.TESTNET })
 
 	return { signRequests }
 }
