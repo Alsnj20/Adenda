@@ -1,39 +1,60 @@
-use soroban_sdk::{Env, Map, Vec};
+use soroban_sdk::{Address, Env, Map, Vec};
 
 use crate::core::dag;
 use crate::core::types::{Node, NodeChange, NodeStatus};
 use crate::core::utils::contains_u64;
 use crate::error::AdendaError;
 
-const CREATE_SENTINEL: u64 = u64::MAX;
-
 pub(crate) fn validate_changes(
     env: &Env,
     nodes: &Map<u64, Node>,
     changes: &Vec<NodeChange>,
+    arbiter: &Option<Address>,
 ) -> Result<(), AdendaError> {
     let mut working = nodes.clone();
     let mut seen_targets: Vec<u64> = Vec::new(env);
     let now = env.ledger().timestamp();
+    let mut next_id: u64 = 0;
+    for id in nodes.keys().iter() {
+        if id > next_id {
+            next_id = id;
+        }
+    }
 
     for change in changes.iter() {
         match change.target {
             None => {
-                if change.payee.is_none() {
+                let payee = change.payee.clone().ok_or(AdendaError::InvalidChange)?;
+                if arbiter.as_ref() == Some(&payee) {
                     return Err(AdendaError::InvalidChange);
                 }
-                match change.amount {
-                    Some(a) if a > 0 => {}
+                let amount = match change.amount {
+                    Some(a) if a > 0 => a,
                     _ => return Err(AdendaError::InvalidAmount),
-                }
-                match change.deadline {
+                };
+                let deadline = match change.deadline {
                     None => return Err(AdendaError::InvalidChange),
                     Some(d) if d <= now => return Err(AdendaError::InvalidDeadline),
-                    Some(_) => {}
-                }
-                if let Some(dependencies) = &change.dependencies {
-                    dag::assert_valid_dependencies(env, &working, CREATE_SENTINEL, dependencies)?;
-                }
+                    Some(d) => d,
+                };
+                next_id += 1;
+                let dependencies = change.dependencies.clone().unwrap_or(Vec::new(env));
+                dag::assert_valid_dependencies(env, &working, next_id, &dependencies)?;
+                working.set(
+                    next_id,
+                    Node {
+                        id: next_id,
+                        payee,
+                        amount,
+                        funded_amount: amount,
+                        deadline,
+                        dependencies,
+                        status: NodeStatus::Funded,
+                        delivered_at: 0,
+                        meta_hash: change.meta_hash.clone(),
+                        evidence_hash: None,
+                    },
+                );
             }
             Some(t) => {
                 if contains_u64(&seen_targets, t) || change.payee.is_some() {

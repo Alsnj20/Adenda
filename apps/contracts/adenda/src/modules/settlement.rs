@@ -84,6 +84,7 @@ pub fn refund_deposit_receipt(
 ) -> Result<(), AdendaError> {
     let cfg = config::get_config(env);
     cfg.platform_admin.require_auth();
+    project::get(env, project_id)?;
     if amount <= 0 || sender == env.current_contract_address() {
         return Err(AdendaError::InvalidAmount);
     }
@@ -165,6 +166,7 @@ pub fn release_batch(env: &Env, project_id: u64, node_ids: Vec<u64>) -> Result<(
         if !matches!(n.status, NodeStatus::Approved) || n.funded_amount < n.amount {
             return Err(AdendaError::NotApprovable);
         }
+        project_actions::assert_dependencies_approved(env, project_id, &n.dependencies)?;
         total_amount = total_amount
             .checked_add(n.amount)
             .ok_or(AdendaError::InvalidAmount)?;

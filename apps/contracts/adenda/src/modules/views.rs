@@ -21,7 +21,7 @@ pub fn preview_impact(
         return Err(AdendaError::InvalidChange);
     }
     let nodes = node::load_all(env, project_id, proj.node_count)?;
-    validate_changes(env, &nodes, &changes)?;
+    validate_changes(env, &nodes, &changes, &proj.arbiter)?;
     impact::simulate(env, &nodes, &changes)
 }
 
