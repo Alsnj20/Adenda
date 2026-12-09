@@ -6,8 +6,8 @@ import { bootPgliteSql } from "./harness"
 
 const MIGRATIONS_DIR = resolve(import.meta.dir, "../../migrations")
 
-describe("migrations 001-010 on PGlite", () => {
-	test("empty DB applies 001-010 cleanly and re-running is idempotent", async () => {
+describe("migrations 001-011 on PGlite", () => {
+	test("empty DB applies 001-011 cleanly and re-running is idempotent", async () => {
 		const { sql } = await bootPgliteSql()
 		try {
 			await runMigrations(sql)
@@ -24,6 +24,7 @@ describe("migrations 001-010 on PGlite", () => {
 				"008",
 				"009",
 				"010",
+				"011",
 			])
 
 			await runMigrations(sql)
@@ -40,6 +41,7 @@ describe("migrations 001-010 on PGlite", () => {
 				"008",
 				"009",
 				"010",
+				"011",
 			])
 		} finally {
 			await sql.close()

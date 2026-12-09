@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import type { SQL } from "bun"
 import { Hono } from "hono"
 import { bellConfig } from "../bell-indexer"
@@ -105,7 +106,7 @@ export function createAccountRoutes(sql: SQL): Hono<AppEnv> {
 				SELECT status FROM business_accounts WHERE user_id = ${user.userId} FOR UPDATE`
 			if (business?.status !== "approved") return null
 			const [project] = await tx<{ project_id: string }[]>`
-				INSERT INTO projects (name, business_user_id) VALUES (${name}, ${user.userId}) RETURNING project_id`
+				INSERT INTO projects (name, business_user_id, join_code) VALUES (${name}, ${user.userId}, ${randomBytes(8).toString("base64url").slice(0, 10)}) RETURNING project_id`
 			const id = project?.project_id
 			await tx`INSERT INTO project_memberships (project_id, user_id, role) VALUES (${id}, ${user.userId}, 'business')`
 			await tx`INSERT INTO project_audit_events (project_id, actor_user_id, event_type) VALUES (${id}, ${user.userId}, 'room_created')`

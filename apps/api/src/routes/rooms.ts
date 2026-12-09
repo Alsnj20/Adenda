@@ -23,6 +23,7 @@ import {
 	normalizeScope,
 	type Room,
 } from "./rooms-helpers"
+import { shareLink } from "./rooms-share"
 import { buildRoomView } from "./rooms-view"
 
 async function handleRoom(
@@ -98,6 +99,7 @@ async function handleRoom(
 			? c.json({ revision, hash }, 201)
 			: c.json({ error: "Room is no longer a draft" }, 409)
 	}
+	if (part === "share-link" && c.req.method === "POST") return shareLink(sql, c, id, input)
 	if (part === "activate" && c.req.method === "POST") {
 		return activateRoom(sql, c, room, user, input.chainProjectId)
 	}

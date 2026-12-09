@@ -112,6 +112,7 @@ export async function buildRoomView(sql: SQL, room: Room, user: Identity) {
 		name: room.name,
 		status: room.status,
 		role: room.role,
+		...(room.role === "business" ? { joinCode: room.join_code } : {}),
 		chainProjectId: room.chain_project_id,
 		contractId: room.contract_id,
 		wallets: user.wallets,

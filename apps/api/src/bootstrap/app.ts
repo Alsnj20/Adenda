@@ -7,6 +7,7 @@ import { notFound, onError } from "../http/errors"
 import { createAccountRoutes } from "../routes/accounts"
 import { createAgreementRoutes } from "../routes/agreement"
 import { createDepositRoutes } from "../routes/deposits"
+import { createJoinAcceptRoutes, createJoinPreviewRoutes } from "../routes/join"
 import { createPublicRoutes } from "../routes/public"
 import { createRoomRoutes } from "../routes/rooms"
 import {
@@ -27,6 +28,7 @@ export function createApp(
 	app.notFound(notFound)
 	app.use("*", corsAndOriginGuard)
 	app.route("/", createPublicRoutes(sql, auth))
+	app.route("/", createJoinPreviewRoutes(sql))
 	app.use("/api/*", requireSession(sql, auth))
 	app.route("/", createWalletRoutes(sql))
 	app.route("/", createAccountRoutes(sql))
@@ -35,6 +37,7 @@ export function createApp(
 	// Pause router before rooms: rooms.ts catches /api/rooms/:id/* broadly.
 	app.route("/", createRoomStatusRoutes(sql, statusDeps))
 	app.route("/", createRoomRoutes(sql))
+	app.route("/", createJoinAcceptRoutes(sql))
 	app.route("/", createWithdrawalRoutes(sql))
 	app.route("/", createDepositRoutes(sql))
 	return app
